@@ -260,8 +260,14 @@ internal fun ServersTab(
                         val r = SubscriptionManager.importOrRefresh(context, clean)
                         "اشتراک «${r.subscription.name}» اضافه شد: ${r.addedCount} کانفیگ"
                     } else {
-                        val r = ProfileStore(context).importText(clean)
-                        if (r.importedCount > 0) "${r.importedCount} کانفیگ اضافه شد" else "کانفیگ معتبری پیدا نشد"
+                        val split = com.uacspoofer.mobile.engine.npv.NpvImport.split(clean)
+                        if (split.shadowsocks.isEmpty() && split.quic.isEmpty()) {
+                            val r = ProfileStore(context).importText(clean)
+                            if (r.importedCount > 0) "${r.importedCount} کانفیگ اضافه شد" else "کانفیگ معتبری پیدا نشد"
+                        } else {
+                            // Mixed links (an NPV export, a shared post): each goes to the engine that runs it.
+                            com.uacspoofer.mobile.engine.npv.NpvImport.message(com.uacspoofer.mobile.engine.npv.NpvImport.importText(context, clean))
+                        }
                     }
                 }
             } catch (c: CancellationException) {
@@ -276,10 +282,21 @@ internal fun ServersTab(
     }
     val fileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) scope.launch {
-            val text = withContext(Dispatchers.IO) {
-                runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes().take(512 * 1024).toByteArray().toString(Charsets.UTF_8) } }.getOrNull()
+            val bytes = withContext(Dispatchers.IO) {
+                runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes().take(512 * 1024).toByteArray() } }.getOrNull()
             }
-            importText(text.orEmpty())
+            val name = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                        ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+                }.getOrNull() ?: uri.lastPathSegment
+            }
+            // A locked NPV Tunnel file is refused untouched: only NPV Tunnel opens it.
+            if (bytes != null && com.uacspoofer.mobile.engine.npv.NpvImport.isLocked(name, bytes)) {
+                toast = com.uacspoofer.mobile.engine.npv.NpvImport.message(com.uacspoofer.mobile.engine.npv.NpvImport.Result(locked = true))
+            } else {
+                importText(bytes?.toString(Charsets.UTF_8).orEmpty())
+            }
         }
     }
     val qrLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
