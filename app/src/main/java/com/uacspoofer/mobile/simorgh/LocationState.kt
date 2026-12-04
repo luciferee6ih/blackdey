@@ -142,11 +142,13 @@ object LocationState {
             com.uacspoofer.mobile.engine.geph.GephStatusStore.status,
             com.uacspoofer.mobile.engine.amnezia.AmneziaStatusStore.status,
             com.uacspoofer.mobile.engine.outline.OutlineStatusStore.status,
-        ) { g, a, o ->
+            com.uacspoofer.mobile.engine.openvpn.OpenVpnStatusStore.status,
+        ) { g, a, o, v ->
             listOf(
                 if (g.phase == com.uacspoofer.mobile.engine.geph.GephPhase.CONNECTED) g.countryCode else "",
                 if (a.phase == com.uacspoofer.mobile.engine.amnezia.AmneziaPhase.CONNECTED) a.countryCode else "",
                 if (o.phase == com.uacspoofer.mobile.engine.outline.OutlinePhase.CONNECTED) o.countryCode else "",
+                if (v.phase == com.uacspoofer.mobile.engine.openvpn.OpenVpnPhase.CONNECTED) v.countryCode else "",
             )
         }
         val reported = combine(
@@ -170,6 +172,7 @@ object LocationState {
                 engine.isGeph -> rep[3]
                 engine.isAmnezia -> rep[4]
                 engine.isOutline -> rep[5]
+                engine.isOpenVpn -> rep[6]
                 else -> ""
             }.trim().uppercase(Locale.ROOT).takeIf { it.length == 2 }.orEmpty()
             CurrentLocation(conn, sel, running, exit, engineCode)

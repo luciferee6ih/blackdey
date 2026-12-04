@@ -17,6 +17,7 @@ import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Pets
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.VpnKey
+import androidx.compose.material.icons.outlined.VpnLock
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.text.font.FontWeight
@@ -102,6 +103,7 @@ internal fun EngineMode.identityAccent(): Color = when (this) {
     EngineMode.GEPH -> Color(0xFF8FD16A)
     EngineMode.AMNEZIA -> Color(0xFFB98CFF)
     EngineMode.OUTLINE -> Color(0xFF4FC3B5)
+    EngineMode.OPENVPN -> Color(0xFFF2A65A)
 }
 
 internal fun EngineMode.toHomeRemoteSlot(): HomeRemoteSlot = when (this) {
@@ -114,6 +116,7 @@ internal fun EngineMode.toHomeRemoteSlot(): HomeRemoteSlot = when (this) {
     EngineMode.GEPH -> HomeRemoteSlot.Other
     EngineMode.AMNEZIA -> HomeRemoteSlot.Other
     EngineMode.OUTLINE -> HomeRemoteSlot.Other
+    EngineMode.OPENVPN -> HomeRemoteSlot.Other
 }
 
 @Composable
@@ -127,6 +130,7 @@ internal fun EngineMode.switchContentDescription(): String = when (this) {
     EngineMode.GEPH -> homeText("Geph engine", "موتور Geph")
     EngineMode.AMNEZIA -> homeText("Amnezia engine", "موتور Amnezia")
     EngineMode.OUTLINE -> homeText("Outline engine", "موتور Outline")
+    EngineMode.OPENVPN -> homeText("OpenVPN engine", "موتور OpenVPN")
 }
 
 private fun EngineMode.identityIcon(): ImageVector = when (this) {
@@ -139,6 +143,7 @@ private fun EngineMode.identityIcon(): ImageVector = when (this) {
     EngineMode.GEPH -> Icons.Outlined.Hub
     EngineMode.AMNEZIA -> Icons.Outlined.Security
     EngineMode.OUTLINE -> Icons.Outlined.Key
+    EngineMode.OPENVPN -> Icons.Outlined.VpnLock
 }
 
 private fun EngineMode.shortName(): String = info.latin

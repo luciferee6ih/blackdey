@@ -59,6 +59,7 @@ object LogExport {
         EngineMode.GEPH -> "Engine 7 - Geph"
         EngineMode.AMNEZIA -> "Engine 8 - Amnezia"
         EngineMode.OUTLINE -> "Engine 9 - Outline"
+        EngineMode.OPENVPN -> "Engine 10 - OpenVPN"
     }
 
     /** Writes the text to the place the user picked in the system file dialog. */

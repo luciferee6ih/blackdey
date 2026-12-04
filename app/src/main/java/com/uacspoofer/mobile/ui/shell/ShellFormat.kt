@@ -12,6 +12,7 @@ import androidx.compose.material.icons.outlined.NearMe
 import androidx.compose.material.icons.outlined.Pets
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.VpnKey
+import androidx.compose.material.icons.outlined.VpnLock
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -36,6 +37,7 @@ val EngineMode.icon: ImageVector
         EngineMode.GEPH -> Icons.Outlined.Hub
         EngineMode.AMNEZIA -> Icons.Outlined.Security
         EngineMode.OUTLINE -> Icons.Outlined.Key
+        EngineMode.OPENVPN -> Icons.Outlined.VpnLock
     }
 
 val EngineMode.descFa: String
@@ -49,6 +51,7 @@ val EngineMode.descFa: String
         EngineMode.GEPH -> "Geph رایگان، بدون ایمیل و فایل؛ یا حساب Geph خودتان"
         EngineMode.AMNEZIA -> "سرورهای داخلی، یا کانفیگ AmneziaWG خودتان (.conf، QR، لینک یا کلید vpn://)"
         EngineMode.OUTLINE -> "سرورهای داخلی، یا کلید Outline خودتان (ss://، کلید پویای ssconf:// یا QR)"
+        EngineMode.OPENVPN -> "سرورهای داوطلب VPN Gate بدون فایل، یا پروفایل .ovpn خودتان"
     }
 
 object SubEngines {

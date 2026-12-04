@@ -150,6 +150,29 @@ The manual ClientHello fragmentation presets are adapted from [patterniha/Server
 - Blackdey side: `core/outline/*.go` (SOCKS5 front and process wrapper, AGPL-3.0-only like the app) and `engine/outline` (Kotlin). Bundled data: `app/src/main/assets/outline_pool.json`, the public Shadowsocks keys listed by Shadowmere (https://shadowmere.xyz) when the app was built, so the engine connects with nothing imported; while a tunnel is up the app takes Shadowmere's current list through it (its public API, at most every 30 minutes) and keeps it on the phone. The keys the user imports are tried before the pool. Shadowmere is a name of its owners; this app is not affiliated with or endorsed by Shadowmere or the operators of the listed servers.
 - Outline is a name of its owners; this app is not affiliated with or endorsed by the Outline project or Jigsaw.
 
+## minivpn (OpenVPN engine core)
+
+- Version: tag `v0.0.7` at `5254d6892315db9d6c9b325d2575f1d7700828ee` (module `github.com/ooni/minivpn`)
+- Purpose: the OpenVPN client (TLS control channel, key exchange, CBC/GCM data channel) of the OpenVPN engine (engine 10). Linked into the separate executable `libopenvpn.so` (arm64-v8a, armeabi-v7a), built from `core/openvpn/` in CI; it is exec'd by the app and is not linked into the app process
+- License: GPL-3.0, Copyright the minivpn authors (Ain Ghazal, Simone Basso and others, see `core/openvpn/minivpn/AUTHORS`). GPL-3.0 code may be combined with the app's AGPL-3.0 code (GPL-3.0 section 13 / AGPL-3.0 section 13); the combined `libopenvpn.so` is distributed under the AGPL-3.0 with the minivpn parts remaining under the GPL-3.0
+- Bundled license: `third_party/minivpn-LICENSE.txt` (also `core/openvpn/minivpn/LICENSE`)
+- Upstream: https://github.com/ooni/minivpn
+- Source: modified. `core/openvpn/minivpn/` is a copy of the packages the core links, from that tag, with three changes listed in `core/openvpn/minivpn/PATCHES.md` (intermediate certificates in chain verification, P_DATA_V1 without a pushed peer-id, keepalive ping answered); wired by a `replace` line in `core/openvpn/go.mod`. Build script `core/openvpn/build-android.sh`, CI step in `.github/workflows/build.yml`
+- Go dependencies linked into `libopenvpn.so` (each keeps its own licence; versions in `core/openvpn/go.sum`):
+  - wireguard-go `golang.zx2c4.com/wireguard` v0.0.0-20261024220952-b3bc704ef0ee (its `tun/netstack` userspace stack): MIT, Copyright (C) 2017-2025 WireGuard LLC (`third_party/wireguard-go-LICENSE.txt`)
+  - gVisor `gvisor.dev/gvisor` v0.0.0-20250503011706-39ed1f5ac29c: Apache-2.0, Copyright The gVisor Authors (`third_party/gvisor-LICENSE.txt`)
+  - `github.com/refraction-networking/utls` v1.8.2: BSD-3-Clause (`third_party/utls-LICENSE.txt`)
+  - `github.com/apex/log` v1.9.0: MIT, Copyright (c) 2015 TJ Holowaychuk (`third_party/apex-log-LICENSE.txt`)
+  - `github.com/andybalholm/brotli` v1.0.6: MIT, Copyright the Brotli Authors (`third_party/brotli-go-LICENSE.txt`)
+  - `github.com/klauspost/compress` v1.17.4: BSD-3-Clause and the licences in its LICENSE file (`third_party/klauspost-compress-LICENSE.txt`)
+  - `github.com/pkg/errors` v0.9.1: BSD-2-Clause, Copyright Dave Cheney (`third_party/pkg-errors-LICENSE.txt`)
+  - `github.com/google/btree` v1.1.2: Apache-2.0 (`third_party/google-btree-LICENSE.txt`)
+  - `golang.org/x/crypto` v0.37.0, `golang.org/x/net` v0.39.0, `golang.org/x/sys` v0.32.0, `golang.org/x/time` v0.7.0: BSD-3-Clause, Copyright The Go Authors (`third_party/golang-x-LICENSE.txt`)
+  - The Go runtime and standard library: BSD-3-Clause, Copyright The Go Authors
+- Blackdey side: `core/openvpn/main.go`, `core/openvpn/socks.go` (stack pump, SOCKS5 front and process wrapper, AGPL-3.0-only like the app) and `engine/openvpn` (Kotlin).
+- Bundled data: `app/src/main/assets/vpngate/servers.csv`, a copy of the public server list of the VPN Gate Academic Experiment Project (University of Tsukuba, https://www.vpngate.net/), served by its public API `http://www.vpngate.net/api/iphone/`: volunteer-run relays, each row with the OpenVPN profile VPN Gate publishes for it. The app refreshes it from the same API at run time. VPN Gate is a name of its owners; this app is not affiliated with or endorsed by the VPN Gate project. The profiles the user imports are tried before it.
+- OpenVPN is a registered trademark of OpenVPN Inc.; this app is not affiliated with or endorsed by OpenVPN Inc. and uses no OpenVPN Inc. code.
+
 ## Natural Earth
 
 - Data: Admin 0 – Countries, 1:50m (`ne_50m_admin_0_countries`)

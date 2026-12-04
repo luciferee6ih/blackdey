@@ -67,6 +67,15 @@ jobs:
           export ANDROID_NDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/ndk/26.3.11579264"
           (cd core/outline && go mod verify)
           bash core/outline/build-android.sh arm64-v8a armeabi-v7a
+      # OpenVPN engine: core/openvpn (this repo) on minivpn (GPL-3.0, tag v0.0.7, a pared-down copy
+      # with three fixes in core/openvpn/minivpn, see PATCHES.md) and wireguard-go's netstack (MIT),
+      # pinned in core/openvpn/go.mod + go.sum. Placed as jniLibs/<abi>/libopenvpn.so and exec'd
+      # from nativeLibraryDir like liboutline.so; it serves the tunnel as a loopback SOCKS5.
+      - name: Build OpenVPN core (minivpn v0.0.7) for arm64-v8a and armeabi-v7a
+        run: |
+          export ANDROID_NDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/ndk/26.3.11579264"
+          (cd core/openvpn && go mod verify)
+          bash core/openvpn/build-android.sh arm64-v8a armeabi-v7a
       # Geph engine: geph5-client built from Geph's public source (MPL-2.0), pinned to the tag
       # geph5-client-v0.5.5 = commit cf2d90fbbd933b145c6fe1e426b4c908cdb9ca35, for the two APK ABIs.
       # Placed as jniLibs/<abi>/libgeph.so and exec'd from nativeLibraryDir like libfoxybox.so.

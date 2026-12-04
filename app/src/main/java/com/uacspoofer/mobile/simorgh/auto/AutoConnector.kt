@@ -98,6 +98,8 @@ object AutoConnector {
         EngineMode.AMNEZIA -> 150_000L
         // Up to six keys, each a dynamic-key fetch, TCP reach + request + exit check.
         EngineMode.OUTLINE -> 150_000L
+        // Up to six servers, each dial + TLS handshake + request + exit check.
+        EngineMode.OPENVPN -> 200_000L
         EngineMode.XRAY_CF -> 75_000L
     }
 
@@ -125,6 +127,13 @@ object AutoConnector {
                 it == EngineMode.OUTLINE && (
                     !com.uacspoofer.mobile.engine.outline.OutlineCore.available(app) ||
                         runCatching { com.uacspoofer.mobile.engine.outline.OutlineStore.get(app).snapshot().isEmpty }.getOrDefault(true)
+                    )
+            }
+            // OpenVPN needs its core in this build and something to run: the VPN Gate list or a profile the user added.
+            .filterNot {
+                it == EngineMode.OPENVPN && (
+                    !com.uacspoofer.mobile.engine.openvpn.OpenVpnCore.available(app) ||
+                        runCatching { com.uacspoofer.mobile.engine.openvpn.OpenVpnStore.get(app).snapshot().isEmpty }.getOrDefault(true)
                     )
             }
             .ifEmpty { listOf(EngineModeStore.get(app).snapshot()) }

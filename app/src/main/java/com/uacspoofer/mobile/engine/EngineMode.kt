@@ -17,7 +17,9 @@ enum class EngineMode(val id: String) {
     /** Engine 8: Amnezia, a built-in pool plus the user's own AmneziaWG configs on the amneziawg-go core. */
     AMNEZIA("amnezia"),
     /** Engine 9: Outline, a built-in pool plus the user's own Outline (Shadowsocks) access keys on the Outline SDK core. */
-    OUTLINE("outline");
+    OUTLINE("outline"),
+    /** Engine 10: OpenVPN, the public VPN Gate servers plus the user's own .ovpn profiles on the OpenVPN core. */
+    OPENVPN("openvpn");
 
     val isTor: Boolean get() = this == TOR_WEBTUNNEL
     val isXray: Boolean get() = this == XRAY_CF
@@ -28,6 +30,7 @@ enum class EngineMode(val id: String) {
     val isGeph: Boolean get() = this == GEPH
     val isAmnezia: Boolean get() = this == AMNEZIA
     val isOutline: Boolean get() = this == OUTLINE
+    val isOpenVpn: Boolean get() = this == OPENVPN
 
     fun next(): EngineMode = when (this) {
         XRAY_CF -> TOR_WEBTUNNEL
@@ -38,7 +41,8 @@ enum class EngineMode(val id: String) {
         WIREGUARD -> GEPH
         GEPH -> AMNEZIA
         AMNEZIA -> OUTLINE
-        OUTLINE -> XRAY_CF
+        OUTLINE -> OPENVPN
+        OPENVPN -> XRAY_CF
     }
 
     fun toggled(): EngineMode = next()

@@ -13,6 +13,7 @@ import androidx.compose.material.icons.outlined.Pets
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.VpnKey
+import androidx.compose.material.icons.outlined.VpnLock
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -118,8 +119,15 @@ internal object EngineCatalog {
         icon = Icons.Outlined.Key, mode = EngineMode.OUTLINE,
     )
 
+    /** Engine 10: OpenVPN, the public VPN Gate servers plus the user's own .ovpn profiles. */
+    val OpenVpn = EngineInfo(
+        key = "openvpn", latin = "OpenVPN", persian = "OpenVPN",
+        subtitleEn = "VPN Gate volunteer servers or your own .ovpn", subtitleFa = "سرورهای داوطلب VPN Gate یا پروفایل .ovpn خودتان",
+        icon = Icons.Outlined.VpnLock, mode = EngineMode.OPENVPN,
+    )
+
     /** Every known engine, in rail order. */
-    val all: List<EngineInfo> = listOf(Parvaz, Sayeh, Shahpar, Tir, Rubah, WireGuard, Geph, Amnezia, Outline)
+    val all: List<EngineInfo> = listOf(Parvaz, Sayeh, Shahpar, Tir, Rubah, WireGuard, Geph, Amnezia, Outline, OpenVpn)
     val subEngines: List<EngineInfo> = listOf(Nur, Abr, Pol, Auto)
 
     /** Engines that can be picked on the home rail: one per shipped [EngineMode]. */

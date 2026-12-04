@@ -27,6 +27,7 @@ enum class EngineChoice(
     GEPH("Geph", "بدون ایمیل و فایل، حساب رایگان ناشناس داخل برنامه", EngineMode.GEPH),
     AMNEZIA("Amnezia", "سرورهای داخلی، یا کانفیگ AmneziaWG خودتان (.conf، QR یا لینک)", EngineMode.AMNEZIA),
     OUTLINE("Outline", "سرورهای داخلی، یا کلید Outline خودتان (ss://، ssconf:// یا QR)", EngineMode.OUTLINE),
+    OPENVPN("OpenVPN", "سرورهای داوطلب VPN Gate بدون فایل، یا پروفایل .ovpn خودتان", EngineMode.OPENVPN),
     PSIPHON_WARP("Psiphon + WARP", "دو لایه: Psiphon از روی WARP", EngineMode.UAC_POW, PowEngineSettings.EXIT_CHAIN),
     TOR("Tor + WebTunnel", "بیشترین ناشناسی، سرعت کمتر", EngineMode.TOR_WEBTUNNEL),
     WIREGUARD("Windscribe", "حساب رایگان Windscribe خودتان، ضد سانسور ایران", EngineMode.WIREGUARD),
@@ -90,4 +91,5 @@ fun engineDisplayName(mode: EngineMode, powExit: String = PowEngineSettings.EXIT
     EngineMode.GEPH -> "Geph"
     EngineMode.AMNEZIA -> "Amnezia"
     EngineMode.OUTLINE -> "Outline"
+    EngineMode.OPENVPN -> "OpenVPN"
 }
