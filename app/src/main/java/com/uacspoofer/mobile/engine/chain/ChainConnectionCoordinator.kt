@@ -124,7 +124,7 @@ internal class ChainConnectionCoordinator(private val service: VpnService) {
                 freePort = { WgProbe.freePort() },
                 onPhase = { phase, detail -> ChainStatusStore.update { it.copy(phase = phase, detail = persian(spec, phase, detail), engineId = mode.id) } },
             )
-            this.runner = runner
+            this@ChainConnectionCoordinator.runner = runner
             val chain = runner.run(store.memory(mode)) { attempt, result -> runCatching { store.record(mode, attempt.key, result) } }
             val proxyMode = settings.connectionMode == CONNECTION_MODE_PROXY
             val split = iranSplitOn()
@@ -249,10 +249,10 @@ internal class ChainConnectionCoordinator(private val service: VpnService) {
             val candidates = store.pool(mode).ranked(i.attempts(), memory.bad(now), current.chain.attempt.key, now)
                 .take(ChainRunner.SWAP_ATTEMPTS - 1) + current.chain.attempt
             ChainStatusStore.update { it.copy(detail = "خروجی کند است؛ تعویض خروجی…", engineId = mode.id) }
-            val next = r.swapInner(current.chain, candidates) { attempt, result ->
+            val next = r.swapInner(current.chain, candidates, onResult = { attempt, result ->
                 runCatching { ChainStore.get(app).record(mode, attempt.key, result) }
                 if (!result.ok) store.update(mode) { it.recordFailure(attempt.key) }
-            } ?: return@withLock false
+            }) ?: return@withLock false
             if (next.innerPort != current.chain.innerPort) DomesticSocksSplit.retarget(next.innerPort)
             session = current.copy(chain = next)
             ChainStatusStore.update {
