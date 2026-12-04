@@ -1,6 +1,8 @@
 package com.uacspoofer.mobile.ui.shell
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.AcUnit
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Cloud
@@ -41,6 +43,8 @@ val EngineMode.icon: ImageVector
         EngineMode.OUTLINE -> Icons.Outlined.Key
         EngineMode.OPENVPN -> Icons.Outlined.VpnLock
         EngineMode.WARP_PSIPHON, EngineMode.DIRECT_TOR, EngineMode.DIRECT_PSIPHON -> Icons.Outlined.ChainRouteIcon
+        EngineMode.UNBOUNDED -> Icons.Outlined.Groups
+        EngineMode.LANTERN -> Icons.Outlined.Lightbulb
         EngineMode.SNOWFLAKE -> Icons.Outlined.AcUnit
     }
 
@@ -59,6 +63,8 @@ val EngineMode.descFa: String
         EngineMode.WARP_PSIPHON -> "زنجیره: WARP لایهٔ اول، Psiphon از روی آن خروجی را انتخاب می‌کند"
         EngineMode.DIRECT_TOR -> "زنجیره: DIRECT UAC اتصال پل‌های Tor را حمل می‌کند"
         EngineMode.DIRECT_PSIPHON -> "زنجیره: DIRECT UAC اتصال Psiphon را حمل می‌کند"
+        EngineMode.UNBOUNDED -> "Lantern Unbounded: پراکسی داوطلب WebRTC؛ سرور هماهنگ‌کننده و خروجی را خودتان وارد می‌کنید"
+        EngineMode.LANTERN -> "Lantern (lantern-box): کانفیگ‌هایی که گردانندهٔ سرور به شما داده؛ Samizdat، Reflex، Hysteria2X و بقیه"
         EngineMode.SNOWFLAKE -> "Tor با Snowflake: پراکسی‌های داوطلب WebRTC به‌جای پل ثابت"
     }
 

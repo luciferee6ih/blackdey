@@ -6,6 +6,9 @@ import com.uacspoofer.mobile.engine.EngineMode
 import com.uacspoofer.mobile.engine.chain.legs.DirectOuterLeg
 import com.uacspoofer.mobile.engine.chain.legs.PsiphonInnerLeg
 import com.uacspoofer.mobile.engine.chain.legs.SnowflakeInnerLeg
+import com.uacspoofer.mobile.engine.chain.legs.UnboundedInnerLeg
+import com.uacspoofer.mobile.engine.lantern.LanternConfigs
+import com.uacspoofer.mobile.engine.chain.legs.SingBoxInnerLeg
 import com.uacspoofer.mobile.engine.chain.legs.TorInnerLeg
 import com.uacspoofer.mobile.engine.chain.legs.WarpOuterLeg
 import com.uacspoofer.mobile.engine.tor.TorThroughputProbe
@@ -105,6 +108,8 @@ internal class ChainConnectionCoordinator(private val service: VpnService) {
                 ChainInner.TOR -> TorInnerLeg(app, legLog)
                 ChainInner.GEPH -> throw ChainMissingException("Geph cannot dial through a local proxy")
                 ChainInner.SNOWFLAKE -> SnowflakeInnerLeg(app, legLog)
+                ChainInner.UNBOUNDED -> UnboundedInnerLeg(app, legLog)
+                ChainInner.LANTERN -> SingBoxInnerLeg(app, "Lantern", "liblantern.so", { LanternConfigs.candidates(CoreInputStore.get(app).of(EngineMode.LANTERN).items) }, { cfg -> listOf("run", "--config", cfg, "--geo-city-url=", "--geo-isp-url=") }, legLog)
             }
             outer = o
             inner = i

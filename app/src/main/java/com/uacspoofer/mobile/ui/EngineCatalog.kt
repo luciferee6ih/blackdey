@@ -1,6 +1,8 @@
 package com.uacspoofer.mobile.ui
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.AcUnit
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Cloud
@@ -156,11 +158,27 @@ internal object EngineCatalog {
         icon = Icons.Outlined.AcUnit, mode = EngineMode.SNOWFLAKE,
     )
 
+    /** lantern-box configs from an operator. */
+    val Lantern = EngineInfo(
+        key = EngineMode.LANTERN.id, latin = EngineMode.LANTERN.label, persian = EngineMode.LANTERN.label,
+        subtitleEn = "lantern-box configs from an operator", subtitleFa = "کانفیگ lantern-box که گردانندهٔ سرور به شما داده",
+        icon = Icons.Outlined.Lightbulb, mode = EngineMode.LANTERN,
+    )
+
+    /** Unbounded WebRTC volunteer peers. */
+    val Unbounded = EngineInfo(
+        key = EngineMode.UNBOUNDED.id, latin = EngineMode.UNBOUNDED.label, persian = EngineMode.UNBOUNDED.label,
+        subtitleEn = "Unbounded WebRTC volunteer peers", subtitleFa = "پراکسی‌های داوطلب WebRTC با Unbounded",
+        icon = Icons.Outlined.Groups, mode = EngineMode.UNBOUNDED,
+    )
+
     /** Every known engine, in rail order. */
     val all: List<EngineInfo> = listOf(
         Parvaz, Sayeh, Shahpar, Tir, Rubah, WireGuard, Geph, Amnezia, Outline, OpenVpn,
         WarpPsiphon, DirectTor, DirectPsiphon,
         Snowflake,
+        Lantern,
+        Unbounded,
     )
     val subEngines: List<EngineInfo> = listOf(Nur, Abr, Pol, Auto)
 

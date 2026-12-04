@@ -54,6 +54,8 @@ internal object ChainAvailability {
                 }
             }
             ChainInner.GEPH -> "Geph cannot dial through a local proxy"
+            ChainInner.LANTERN -> if (File(libs, "liblantern.so").isFile) null else "Lantern core (liblantern.so) missing"
+            ChainInner.UNBOUNDED -> if (File(libs, "libunbounded.so").isFile) null else "Unbounded consumer (libunbounded.so) missing"
             ChainInner.SNOWFLAKE -> when {
                 TorDaemon(context).locateTorBinary() == null -> "Tor core missing"
                 !File(libs, "libsnowflake.so").isFile -> "Snowflake client (libsnowflake.so) missing"
@@ -63,4 +65,20 @@ internal object ChainAvailability {
     }
 
     fun available(context: Context, spec: ChainSpec): Boolean = missing(context, spec) == null
+
+    /**
+     * Whether a single-core engine has something to run: an engine that ships empty (the user
+     * or the owner supplies its servers) is skipped by Auto until it has. Chains always have.
+     */
+    fun hasInputs(context: Context, spec: ChainSpec): Boolean {
+        val inputs = CoreInputStore.get(context).of(spec.mode)
+        return when (spec.inner) {
+            ChainInner.LANTERN -> inputs.items.isNotEmpty()
+            ChainInner.UNBOUNDED -> com.uacspoofer.mobile.engine.lantern.UnboundedSettings.problem(
+                inputs.field(com.uacspoofer.mobile.engine.lantern.UnboundedSettings.FIELD_FREDDIE),
+                inputs.field(com.uacspoofer.mobile.engine.lantern.UnboundedSettings.FIELD_EGRESS),
+            ) == null
+            else -> true
+        }
+    }
 }

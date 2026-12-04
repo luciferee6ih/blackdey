@@ -42,7 +42,11 @@ enum class EngineMode(
     /** Engine 13: DIRECT UAC outer leg carries Psiphon's dial. */
     DIRECT_PSIPHON("direct_psiphon", 13, "DIRECT → Psiphon", "DIRECT>PSIPHON"),
     /** Engine 14: Tor through Snowflake's WebRTC volunteer proxies (official Snowflake client). */
-    SNOWFLAKE("tor_snowflake", 14, "Tor Snowflake", "SNOWFLAKE");
+    SNOWFLAKE("tor_snowflake", 14, "Tor Snowflake", "SNOWFLAKE"),
+    /** Engine 15: Lantern, lantern-box (sing-box with Lantern's protocols) running configs an operator gave the user. */
+    LANTERN("lantern", 15, "Lantern", "LANTERN"),
+    /** Engine 16: Lantern Unbounded consumer, WebRTC volunteer peers of a swarm whose signaling and egress the user set. */
+    UNBOUNDED("lantern_unbounded", 16, "Lantern Unbounded", "UNBOUNDED");
 
     /** "Engine 3 - WARP UAC": the exported log header and anywhere an engine is named with its number. */
     val numberedLabel: String get() = "Engine $number - $label"
@@ -78,13 +82,15 @@ enum class EngineMode(
         WARP_PSIPHON -> DIRECT_TOR
         DIRECT_TOR -> DIRECT_PSIPHON
         DIRECT_PSIPHON -> SNOWFLAKE
-        SNOWFLAKE -> XRAY_CF
+        SNOWFLAKE -> LANTERN
+        LANTERN -> UNBOUNDED
+        UNBOUNDED -> XRAY_CF
     }
 
     fun toggled(): EngineMode = next()
 
     companion object {
-        private val SINGLE_CORE by lazy { setOf(SNOWFLAKE) }
+        private val SINGLE_CORE by lazy { setOf(UNBOUNDED, LANTERN, SNOWFLAKE) }
 
         /** The engine a saved id names, current or legacy (any case); null for anything else. */
         fun byId(raw: String?): EngineMode? {

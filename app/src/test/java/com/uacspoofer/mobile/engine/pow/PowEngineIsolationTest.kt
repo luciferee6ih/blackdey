@@ -80,7 +80,9 @@ class PowEngineIsolationTest {
         assertEquals(EngineMode.DIRECT_TOR, EngineMode.WARP_PSIPHON.next())
         assertEquals(EngineMode.DIRECT_PSIPHON, EngineMode.DIRECT_TOR.next())
         assertEquals(EngineMode.SNOWFLAKE, EngineMode.DIRECT_PSIPHON.next())
-        assertEquals(EngineMode.XRAY_CF, EngineMode.SNOWFLAKE.next())
+        assertEquals(EngineMode.LANTERN, EngineMode.SNOWFLAKE.next())
+        assertEquals(EngineMode.UNBOUNDED, EngineMode.LANTERN.next())
+        assertEquals(EngineMode.XRAY_CF, EngineMode.UNBOUNDED.next())
     }
 
     @Test

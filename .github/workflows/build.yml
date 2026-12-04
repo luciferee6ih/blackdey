@@ -85,6 +85,22 @@ jobs:
         run: |
           export ANDROID_NDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/ndk/26.3.11579264"
           bash core/snowflake/build-android.sh arm64-v8a armeabi-v7a
+      # Lantern engine: lantern-box (GPL-3.0), tag v0.0.254 = commit edbc37b9b88a5c507cb44dcf5f93193cc857c44a,
+      # unmodified, as jniLibs/<abi>/liblantern.so; runs the user's lantern-box configs behind a loopback SOCKS5.
+      - name: Build Lantern core (lantern-box v0.0.254) for arm64-v8a and armeabi-v7a
+        env:
+          GOTOOLCHAIN: go1.26.10
+        run: |
+          export ANDROID_NDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/ndk/26.3.11579264"
+          bash core/lantern/build-android.sh arm64-v8a armeabi-v7a
+      # Lantern Unbounded engine: the unbounded standalone consumer (GPL-3.0), commit
+      # 09069cd520c15b0b49085af9ed8fa16bef2116a3, unmodified, as jniLibs/<abi>/libunbounded.so (SOCKS5 mode).
+      - name: Build Unbounded consumer for arm64-v8a and armeabi-v7a
+        env:
+          GOTOOLCHAIN: go1.26.10
+        run: |
+          export ANDROID_NDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/ndk/26.3.11579264"
+          bash core/unbounded/build-android.sh arm64-v8a armeabi-v7a
       # Geph engine: geph5-client built from Geph's public source (MPL-2.0), pinned to the tag
       # geph5-client-v0.5.5 = commit cf2d90fbbd933b145c6fe1e426b4c908cdb9ca35, for the two APK ABIs.
       # Placed as jniLibs/<abi>/libgeph.so and exec'd from nativeLibraryDir like libfoxybox.so.

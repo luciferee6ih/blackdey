@@ -105,6 +105,8 @@ object AutoConnector {
         // Tor bootstraps over bridges through hop 1 (up to 90 s per batch).
         EngineMode.DIRECT_TOR -> 300_000L
         EngineMode.SNOWFLAKE -> 240000L
+        EngineMode.LANTERN -> 150000L
+        EngineMode.UNBOUNDED -> 180000L
         EngineMode.XRAY_CF -> 75_000L
     }
 
@@ -141,10 +143,14 @@ object AutoConnector {
                         runCatching { com.uacspoofer.mobile.engine.openvpn.OpenVpnStore.get(app).snapshot().isEmpty }.getOrDefault(true)
                     )
             }
-            // A chain engine is only tried when both of its cores are in this build.
+            // A chain engine is only tried when both of its cores are in this build; a single-core
+            // engine when its core is and it has something to run (servers the user or owner gave).
             .filterNot { mode ->
                 val spec = com.uacspoofer.mobile.engine.chain.ChainSpecs.of(mode)
-                spec != null && !com.uacspoofer.mobile.engine.chain.ChainAvailability.available(app, spec)
+                spec != null && (
+                    !com.uacspoofer.mobile.engine.chain.ChainAvailability.available(app, spec) ||
+                        !runCatching { com.uacspoofer.mobile.engine.chain.ChainAvailability.hasInputs(app, spec) }.getOrDefault(false)
+                    )
             }
             .ifEmpty { listOf(EngineModeStore.get(app).snapshot()) }
         job = scope.launch {

@@ -196,6 +196,18 @@ The manual ClientHello fragmentation presets are adapted from [patterniha/Server
 - Bridge lines: the two official Snowflake bridge lines from that tag's `client/torrc` (`engine/snowflake/SnowflakeTorrc.kt`); a second STUN server set for networks that block port 3478. Volunteer proxies are handed out by the Snowflake broker at run time; none are bundled.
 - Snowflake and Tor are names of the Tor Project; this app is not affiliated with or endorsed by the Tor Project.
 
+## lantern-box (Lantern engine core)
+
+- Version: tag `v0.0.254` at `edbc37b9b88a5c507cb44dcf5f93193cc857c44a` (https://github.com/getlantern/lantern-box), built unmodified from `./cmd` by `core/lantern/build-android.sh` in CI as the separate executable `liblantern.so`; exec'd by the app, not linked into it
+- License: GPL-3.0, Copyright Brave New Software Project, Inc. and contributors (`third_party/lantern-box-LICENSE.txt`); it builds on sing-box (GPL-3.0 or later) and other Go modules listed in its `go.sum`, each under its own licence. Combined with the app's AGPL-3.0 code under GPL-3.0 section 13
+- Use: runs lantern-box/sing-box JSON configs the user imports. No servers ship with the app; Lantern's own network (accounts and configs from Lantern's API) is not used. Lantern is a name of its owners; this app is not affiliated with or endorsed by Lantern.
+
+## Unbounded (Lantern Unbounded engine core)
+
+- Version: commit `09069cd520c15b0b49085af9ed8fa16bef2116a3` (https://github.com/getlantern/unbounded, module `github.com/getlantern/broflake`), built unmodified from `./cmd` (standalone consumer, SOCKS5 mode) by `core/unbounded/build-android.sh` in CI as `libunbounded.so`; exec'd, not linked
+- License: GPL-3.0 (`third_party/unbounded-LICENSE.txt`); its Go dependencies (pion WebRTC, quic-go and others in its `go.sum`) keep their own licences
+- Use: signaling and egress addresses are set by the user; none ship with the app.
+
 ## Natural Earth
 
 - Data: Admin 0 – Countries, 1:50m (`ne_50m_admin_0_countries`)
