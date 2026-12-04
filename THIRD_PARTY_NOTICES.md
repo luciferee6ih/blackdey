@@ -208,6 +208,10 @@ The manual ClientHello fragmentation presets are adapted from [patterniha/Server
 - License: GPL-3.0 (`third_party/unbounded-LICENSE.txt`); its Go dependencies (pion WebRTC, quic-go and others in its `go.sum`) keep their own licences
 - Use: signaling and egress addresses are set by the user; none ship with the app.
 
+## Hysteria2 / TUIC engine (no new code)
+
+- Runs on the bundled sing-box (the Vauth MASQUE fork listed above, built with QUIC) as a separate process. Servers: only the user's own links and owner-approved sources; the approved list ships empty.
+
 ## Natural Earth
 
 - Data: Admin 0 – Countries, 1:50m (`ne_50m_admin_0_countries`)

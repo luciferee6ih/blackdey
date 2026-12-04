@@ -56,6 +56,7 @@ internal object ChainAvailability {
             ChainInner.GEPH -> "Geph cannot dial through a local proxy"
             ChainInner.LANTERN -> if (File(libs, "liblantern.so").isFile) null else "Lantern core (liblantern.so) missing"
             ChainInner.UNBOUNDED -> if (File(libs, "libunbounded.so").isFile) null else "Unbounded consumer (libunbounded.so) missing"
+            ChainInner.DONATED_QUIC -> if (File(libs, "libfoxybox.so").isFile) null else "sing-box core (libfoxybox.so) missing"
             ChainInner.SNOWFLAKE -> when {
                 TorDaemon(context).locateTorBinary() == null -> "Tor core missing"
                 !File(libs, "libsnowflake.so").isFile -> "Snowflake client (libsnowflake.so) missing"
@@ -74,6 +75,7 @@ internal object ChainAvailability {
         val inputs = CoreInputStore.get(context).of(spec.mode)
         return when (spec.inner) {
             ChainInner.LANTERN -> inputs.items.isNotEmpty()
+            ChainInner.DONATED_QUIC -> com.uacspoofer.mobile.engine.donated.DonatedQuicSource.candidates(context).isNotEmpty()
             ChainInner.UNBOUNDED -> com.uacspoofer.mobile.engine.lantern.UnboundedSettings.problem(
                 inputs.field(com.uacspoofer.mobile.engine.lantern.UnboundedSettings.FIELD_FREDDIE),
                 inputs.field(com.uacspoofer.mobile.engine.lantern.UnboundedSettings.FIELD_EGRESS),

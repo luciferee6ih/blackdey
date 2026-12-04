@@ -12,6 +12,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.Text
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.AcUnit
@@ -111,6 +112,7 @@ internal fun EngineMode.identityAccent(): Color = when (this) {
     EngineMode.WARP_PSIPHON -> Color(0xFF5FD3F3)
     EngineMode.DIRECT_TOR -> Color(0xFFD9A8F0)
     EngineMode.DIRECT_PSIPHON -> Color(0xFFF5D76E)
+    EngineMode.DONATED_QUIC -> Color(0xFF7FE3A2)
     EngineMode.UNBOUNDED -> Color(0xFFF49AC1)
     EngineMode.LANTERN -> Color(0xFFFFC857)
     EngineMode.SNOWFLAKE -> Color(0xFF9FD8FF)
@@ -127,7 +129,7 @@ internal fun EngineMode.toHomeRemoteSlot(): HomeRemoteSlot = when (this) {
     EngineMode.AMNEZIA -> HomeRemoteSlot.Other
     EngineMode.OUTLINE -> HomeRemoteSlot.Other
     EngineMode.OPENVPN -> HomeRemoteSlot.Other
-    EngineMode.WARP_PSIPHON, EngineMode.DIRECT_TOR, EngineMode.DIRECT_PSIPHON, EngineMode.SNOWFLAKE, EngineMode.LANTERN, EngineMode.UNBOUNDED -> HomeRemoteSlot.Other
+    EngineMode.WARP_PSIPHON, EngineMode.DIRECT_TOR, EngineMode.DIRECT_PSIPHON, EngineMode.SNOWFLAKE, EngineMode.LANTERN, EngineMode.UNBOUNDED, EngineMode.DONATED_QUIC -> HomeRemoteSlot.Other
 }
 
 @Composable
@@ -145,6 +147,7 @@ private fun EngineMode.identityIcon(): ImageVector = when (this) {
     EngineMode.OUTLINE -> Icons.Outlined.Key
     EngineMode.OPENVPN -> Icons.Outlined.VpnLock
     EngineMode.WARP_PSIPHON, EngineMode.DIRECT_TOR, EngineMode.DIRECT_PSIPHON -> Icons.Outlined.Route
+    EngineMode.DONATED_QUIC -> Icons.Outlined.Speed
     EngineMode.UNBOUNDED -> Icons.Outlined.Groups
     EngineMode.LANTERN -> Icons.Outlined.Lightbulb
     EngineMode.SNOWFLAKE -> Icons.Outlined.AcUnit

@@ -1,6 +1,7 @@
 package com.uacspoofer.mobile.ui
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.AcUnit
@@ -172,6 +173,13 @@ internal object EngineCatalog {
         icon = Icons.Outlined.Groups, mode = EngineMode.UNBOUNDED,
     )
 
+    /** donated Hysteria2/TUIC servers. */
+    val DonatedQuic = EngineInfo(
+        key = EngineMode.DONATED_QUIC.id, latin = EngineMode.DONATED_QUIC.label, persian = EngineMode.DONATED_QUIC.label,
+        subtitleEn = "donated Hysteria2/TUIC servers", subtitleFa = "سرورهای اهدایی Hysteria2/TUIC",
+        icon = Icons.Outlined.Speed, mode = EngineMode.DONATED_QUIC,
+    )
+
     /** Every known engine, in rail order. */
     val all: List<EngineInfo> = listOf(
         Parvaz, Sayeh, Shahpar, Tir, Rubah, WireGuard, Geph, Amnezia, Outline, OpenVpn,
@@ -179,6 +187,7 @@ internal object EngineCatalog {
         Snowflake,
         Lantern,
         Unbounded,
+        DonatedQuic,
     )
     val subEngines: List<EngineInfo> = listOf(Nur, Abr, Pol, Auto)
 

@@ -37,6 +37,7 @@ enum class EngineChoice(
     SNOWFLAKE_CORE(EngineMode.SNOWFLAKE.label, "بدون فایل: Tor از راه پراکسی‌های داوطلب WebRTC", EngineMode.SNOWFLAKE),
     LANTERN_CORE(EngineMode.LANTERN.label, "کانفیگ lantern-box که گردانندهٔ سرور داده", EngineMode.LANTERN),
     UNBOUNDED_CORE(EngineMode.UNBOUNDED.label, "پراکسی‌های داوطلب WebRTC (سرور هماهنگ‌کننده و خروجی خودتان)", EngineMode.UNBOUNDED),
+    DONATED_QUIC_CORE(EngineMode.DONATED_QUIC.label, "سرورهای اهدایی UDP/QUIC، با هشدار", EngineMode.DONATED_QUIC),
     DIRECT("DIRECT UAC", "بدون سرور، عبور مستقیم از فیلتر (DPI)", EngineMode.UAC_DIRECT),
     ;
 

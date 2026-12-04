@@ -1,7 +1,10 @@
 package com.uacspoofer.mobile.ui.shell
 
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.uacspoofer.mobile.engine.EngineMode
+import com.uacspoofer.mobile.engine.donated.DonatedQuic
 import com.uacspoofer.mobile.engine.chain.legs.SnowflakeInnerLeg
 import com.uacspoofer.mobile.engine.lantern.LanternConfigs
 import com.uacspoofer.mobile.engine.lantern.UnboundedSettings
@@ -47,6 +50,32 @@ internal fun LazyListScope.coreEngineInputs(mode: EngineMode) {
             }
             item(key = "ub-egress") {
                 CoreFieldEditor(mode, UnboundedSettings.FIELD_EGRESS, title = "سرور خروجی (egress)", hint = "wss://…")
+            }
+        }
+        EngineMode.DONATED_QUIC -> {
+            item(key = "q-warn") {
+                SNote(
+                    "هشدار: این سرورها اهدایی‌اند و گردانندهٔ هر سرور می‌تواند ببیند به چه سایت‌هایی وصل می‌شوید. برای کارهای حساس از آن استفاده نکنید. " +
+                        "منبع‌های اهدایی فقط پس از تأیید گردانندهٔ برنامه اضافه می‌شوند؛ در این نسخه هیچ منبعی تأیید نشده (${DonatedQuic.APPROVED_SOURCES.size}).",
+                    tone = LocalSx.current.warn,
+                )
+            }
+            item(key = "q-accept") {
+                val context = androidx.compose.ui.platform.LocalContext.current
+                val store = androidx.compose.runtime.remember(context) { com.uacspoofer.mobile.engine.chain.CoreInputStore.get(context) }
+                val all by store.all.collectAsStateWithLifecycle()
+                val on = all[mode.id]?.fields?.get(DonatedQuic.FIELD_ACCEPTED) == "1"
+                SGroup { SToggleRow(null, "هشدار را خواندم و می‌پذیرم", "بدون این، موتور وصل نمی‌شود", on) { runCatching { store.setField(mode, DonatedQuic.FIELD_ACCEPTED, if (it) "1" else "") } } }
+            }
+            item(key = "q-items") {
+                CoreItemsEditor(
+                    mode, title = "لینک‌های Hysteria2 / TUIC",
+                    footer = "لینک hysteria2:// (یا hy2://) و tuic:// که خودتان دارید. روی هستهٔ sing-box داخل برنامه اجرا می‌شود.",
+                    pasteHint = "hysteria2://… یا tuic://…",
+                ) { text, _ ->
+                    val links = DonatedQuic.extract(text).filter { DonatedQuic.outbound(it) != null }
+                    CoreParse(links.map { it to DonatedQuic.name(it) }, if (links.isEmpty()) "لینک Hysteria2 یا TUIC معتبری پیدا نشد" else null)
+                }
             }
         }
         else -> Unit

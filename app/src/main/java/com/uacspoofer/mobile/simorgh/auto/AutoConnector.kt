@@ -107,6 +107,7 @@ object AutoConnector {
         EngineMode.SNOWFLAKE -> 240000L
         EngineMode.LANTERN -> 150000L
         EngineMode.UNBOUNDED -> 180000L
+        EngineMode.DONATED_QUIC -> 150000L
         EngineMode.XRAY_CF -> 75_000L
     }
 
