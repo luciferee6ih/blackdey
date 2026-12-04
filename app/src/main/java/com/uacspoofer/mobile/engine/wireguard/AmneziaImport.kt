@@ -11,10 +11,10 @@ import org.json.JSONObject
  * server hands out): base64url of Qt's qCompress (4-byte big-endian length + zlib) of a JSON
  * document with one entry per protocol container.
  *
- * What Blackdey can run without new native code:
+ * What each container becomes:
  *  - `amnezia-wireguard`, and `amnezia-awg` when its obfuscation values are neutral -> WireGuard
- *    engine (a real AmneziaWG config with junk packets needs the amneziawg-go core, which Blackdey
- *    does not ship; [WgConfigParser] refuses it with a clear message);
+ *    engine; a real AmneziaWG config (junk packets, header obfuscation) runs on the Amnezia engine
+ *    (`engine/amnezia`, amneziawg-go core), and [WgConfigParser] points the user there;
  *  - `amnezia-xray` (VLESS/REALITY) -> a `vless://` link for Parvaz.
  * OpenVPN, Cloak, IKEv2 and SOCKS containers are reported as unsupported.
  */

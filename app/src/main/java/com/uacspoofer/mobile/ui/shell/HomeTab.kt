@@ -281,6 +281,7 @@ private fun ConnectStep(location: CurrentLocation) {
     val direct = com.uacspoofer.mobile.engine.direct.DirectStatusStore.status.collectAsStateWithLifecycle().value
     val wg = com.uacspoofer.mobile.engine.wireguard.WgStatusStore.status.collectAsStateWithLifecycle().value
     val geph = com.uacspoofer.mobile.engine.geph.GephStatusStore.status.collectAsStateWithLifecycle().value
+    val amnezia = com.uacspoofer.mobile.engine.amnezia.AmneziaStatusStore.status.collectAsStateWithLifecycle().value
     // Which step the engine is on right now, so the user sees it is still working.
     val (percent, step) = when {
         engine.isTor -> tor.bootstrapPercent to tor.detail
@@ -289,6 +290,7 @@ private fun ConnectStep(location: CurrentLocation) {
         engine.isDirect -> direct.progressPercent to direct.detail
         engine.isWireGuard -> 0 to wg.detail
         engine.isGeph -> geph.progress to geph.detail
+        engine.isAmnezia -> 0 to amnezia.detail
         else -> 0 to ""
     }
     var seconds by remember { androidx.compose.runtime.mutableIntStateOf(0) }

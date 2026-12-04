@@ -87,6 +87,11 @@ internal object LivePing {
             } else {
                 com.uacspoofer.mobile.engine.geph.GephStatusStore.socksPort.takeIf { it > 0 } ?: advanced.socksPort
             }
+            engine.isAmnezia -> "127.0.0.1" to if (proxy) {
+                advanced.socksPort
+            } else {
+                com.uacspoofer.mobile.engine.amnezia.AmneziaStatusStore.socksPort.takeIf { it > 0 } ?: advanced.socksPort
+            }
             else -> advanced.socksAddress.ifBlank { "127.0.0.1" } to advanced.socksPort
         }
     }

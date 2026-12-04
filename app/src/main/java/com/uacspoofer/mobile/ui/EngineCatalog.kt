@@ -9,6 +9,7 @@ import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.NearMe
 import androidx.compose.material.icons.outlined.Pets
+import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.VpnKey
 import androidx.compose.material.icons.outlined.WbSunny
@@ -102,8 +103,15 @@ internal object EngineCatalog {
         icon = Icons.Outlined.Hub, mode = EngineMode.GEPH,
     )
 
+    /** Engine 8: Amnezia, the user's own AmneziaWG configs. */
+    val Amnezia = EngineInfo(
+        key = "amnezia", latin = "Amnezia", persian = "Amnezia",
+        subtitleEn = "Your own AmneziaWG configs", subtitleFa = "کانفیگ AmneziaWG خودتان",
+        icon = Icons.Outlined.Security, mode = EngineMode.AMNEZIA,
+    )
+
     /** Every known engine, in rail order. */
-    val all: List<EngineInfo> = listOf(Parvaz, Sayeh, Shahpar, Tir, Rubah, WireGuard, Geph)
+    val all: List<EngineInfo> = listOf(Parvaz, Sayeh, Shahpar, Tir, Rubah, WireGuard, Geph, Amnezia)
     val subEngines: List<EngineInfo> = listOf(Nur, Abr, Pol, Auto)
 
     /** Engines that can be picked on the home rail: one per shipped [EngineMode]. */

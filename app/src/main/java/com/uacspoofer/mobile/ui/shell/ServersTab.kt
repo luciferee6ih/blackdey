@@ -699,7 +699,7 @@ private fun buildGroups(context: Context, rows: List<FastRow>, engineFilter: Str
         .sortedWith(compareBy({ it.best == null }, { it.best ?: Long.MAX_VALUE }, { countryName(it.code) }))
 }
 
-private fun decodeQr(context: Context, uri: Uri): String? = runCatching {
+internal fun decodeQr(context: Context, uri: Uri): String? = runCatching {
     val opts = BitmapFactory.Options().apply { inSampleSize = 1 }
     val bitmap = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) } ?: return null
     val scaled = if (bitmap.width > 1600 || bitmap.height > 1600) {

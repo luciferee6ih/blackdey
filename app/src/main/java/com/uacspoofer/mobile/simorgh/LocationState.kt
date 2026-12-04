@@ -140,8 +140,13 @@ object LocationState {
         val reported = combine(
             FoxyStatusStore.status, PowStatusStore.status, DirectStatusStore.status,
             com.uacspoofer.mobile.engine.geph.GephStatusStore.status,
-        ) { f, p, d, g ->
-            listOf(f.countryCode, p.exitRegion, d.exitCountryCode, if (g.phase == com.uacspoofer.mobile.engine.geph.GephPhase.CONNECTED) g.countryCode else "")
+            com.uacspoofer.mobile.engine.amnezia.AmneziaStatusStore.status,
+        ) { f, p, d, g, a ->
+            listOf(
+                f.countryCode, p.exitRegion, d.exitCountryCode,
+                if (g.phase == com.uacspoofer.mobile.engine.geph.GephPhase.CONNECTED) g.countryCode else "",
+                if (a.phase == com.uacspoofer.mobile.engine.amnezia.AmneziaPhase.CONNECTED) a.countryCode else "",
+            )
         }
         scope.launchCollect(selectionFlow) { mutableSelection.value = it }
         val currentFlow = combine(
@@ -157,6 +162,7 @@ object LocationState {
                 engine.isPow -> rep[1]
                 engine.isDirect -> rep[2]
                 engine.isGeph -> rep[3]
+                engine.isAmnezia -> rep[4]
                 else -> ""
             }.trim().uppercase(Locale.ROOT).takeIf { it.length == 2 }.orEmpty()
             CurrentLocation(conn, sel, running, exit, engineCode)

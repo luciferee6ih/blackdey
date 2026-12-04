@@ -57,6 +57,7 @@ object LogExport {
         EngineMode.FOXY_FIREFOX -> "Engine 5 - Firefox VPN"
         EngineMode.WIREGUARD -> "Engine 6 - WireGuard"
         EngineMode.GEPH -> "Engine 7 - Geph"
+        EngineMode.AMNEZIA -> "Engine 8 - Amnezia"
     }
 
     /** Writes the text to the place the user picked in the system file dialog. */

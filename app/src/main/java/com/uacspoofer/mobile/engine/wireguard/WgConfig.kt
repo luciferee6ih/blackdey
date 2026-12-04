@@ -228,7 +228,7 @@ object WgConfigParser {
         }
         if (!neutral) throw WgParseException(
             "این کانفیگ AmneziaWG است (Jc/S1/H1…). هستهٔ Xray فقط WireGuard ساده را اجرا می‌کند؛ " +
-                "از پنل Amnezia کانفیگ «WireGuard» یا «Xray» بگیرید.",
+                "آن را در موتور Amnezia وارد کنید.",
         )
     }
 

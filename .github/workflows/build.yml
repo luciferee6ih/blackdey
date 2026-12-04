@@ -50,6 +50,14 @@ jobs:
           export ANDROID_NDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/ndk/26.3.11579264"
           build_one arm64-v8a arm64 "" aarch64-linux-android24-clang
           build_one armeabi-v7a arm 7 armv7a-linux-androideabi24-clang
+      # Amnezia engine: core/amnezia (this repo) on upstream amneziawg-go (MIT), pinned in
+      # core/amnezia/go.mod + go.sum to v3.1.20261116. Placed as jniLibs/<abi>/libamnezia.so and
+      # exec'd from nativeLibraryDir like libfoxybox.so; it serves the tunnel as a loopback SOCKS5.
+      - name: Build Amnezia core (amneziawg-go v3.1.20261116) for arm64-v8a and armeabi-v7a
+        run: |
+          export ANDROID_NDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/ndk/26.3.11579264"
+          (cd core/amnezia && go mod verify)
+          bash core/amnezia/build-android.sh arm64-v8a armeabi-v7a
       # Geph engine: geph5-client built from Geph's public source (MPL-2.0), pinned to the tag
       # geph5-client-v0.5.5 = commit cf2d90fbbd933b145c6fe1e426b4c908cdb9ca35, for the two APK ABIs.
       # Placed as jniLibs/<abi>/libgeph.so and exec'd from nativeLibraryDir like libfoxybox.so.

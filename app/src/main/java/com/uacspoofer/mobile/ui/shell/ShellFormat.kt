@@ -9,6 +9,7 @@ import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.NearMe
 import androidx.compose.material.icons.outlined.Pets
+import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.VpnKey
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.WbSunny
@@ -32,6 +33,7 @@ val EngineMode.icon: ImageVector
         EngineMode.FOXY_FIREFOX -> Icons.Outlined.Pets
         EngineMode.WIREGUARD -> Icons.Outlined.VpnKey
         EngineMode.GEPH -> Icons.Outlined.Hub
+        EngineMode.AMNEZIA -> Icons.Outlined.Security
     }
 
 val EngineMode.descFa: String
@@ -43,6 +45,7 @@ val EngineMode.descFa: String
         EngineMode.FOXY_FIREFOX -> "Firefox VPN (MASQUE) با حساب خودتان"
         EngineMode.WIREGUARD -> "کانفیگ WireGuard خودتان، Proton VPN یا Windscribe با حساب خودتان"
         EngineMode.GEPH -> "Geph رایگان، بدون ایمیل و فایل؛ یا حساب Geph خودتان"
+        EngineMode.AMNEZIA -> "کانفیگ AmneziaWG خودتان (.conf، QR، لینک یا کلید vpn://)"
     }
 
 object SubEngines {

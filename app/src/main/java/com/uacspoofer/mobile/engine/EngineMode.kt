@@ -13,7 +13,9 @@ enum class EngineMode(val id: String) {
     /** Engine 6: WireGuard on Xray's userspace outbound (own configs, Proton VPN, Windscribe). */
     WIREGUARD("wireguard"),
     /** Engine 7: Geph (geph5-client), free anonymous account made in the app, or the user's own. */
-    GEPH("geph");
+    GEPH("geph"),
+    /** Engine 8: Amnezia, the user's own AmneziaWG configs on the amneziawg-go core. */
+    AMNEZIA("amnezia");
 
     val isTor: Boolean get() = this == TOR_WEBTUNNEL
     val isXray: Boolean get() = this == XRAY_CF
@@ -22,6 +24,7 @@ enum class EngineMode(val id: String) {
     val isFoxy: Boolean get() = this == FOXY_FIREFOX
     val isWireGuard: Boolean get() = this == WIREGUARD
     val isGeph: Boolean get() = this == GEPH
+    val isAmnezia: Boolean get() = this == AMNEZIA
 
     fun next(): EngineMode = when (this) {
         XRAY_CF -> TOR_WEBTUNNEL
@@ -30,7 +33,8 @@ enum class EngineMode(val id: String) {
         UAC_DIRECT -> FOXY_FIREFOX
         FOXY_FIREFOX -> WIREGUARD
         WIREGUARD -> GEPH
-        GEPH -> XRAY_CF
+        GEPH -> AMNEZIA
+        AMNEZIA -> XRAY_CF
     }
 
     fun toggled(): EngineMode = next()

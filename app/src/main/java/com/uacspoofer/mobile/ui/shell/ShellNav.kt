@@ -32,7 +32,7 @@ enum class Route {
     LOCATIONS, SERVERS, PERSONALIZE, SETTINGS, AUTO_SETTINGS,
     // Engine pages
     XRAY_SETTINGS, POW_SETTINGS, TOR_SETTINGS, DIRECT_SETTINGS, FIREFOX, WIREGUARD, PROTON_SIGN_IN,
-    TOR_COUNTRIES, POW_COUNTRIES, FOXY_COUNTRIES, GEPH, GEPH_COUNTRIES, FLUX, CLEAN_IP, GAME_DNS,
+    TOR_COUNTRIES, POW_COUNTRIES, FOXY_COUNTRIES, GEPH, GEPH_COUNTRIES, AMNEZIA, FLUX, CLEAN_IP, GAME_DNS,
     // Configs and tools
     CONFIGS, SHARE, APP_BYPASS, SNI_MAKER, ROUTE_TEST, LIVE_LOGS, BATTERY, DIAGNOSTICS,
     // About
@@ -49,6 +49,7 @@ internal fun settingsRouteFor(choiceMode: EngineMode?): Route = when (choiceMode
     EngineMode.FOXY_FIREFOX -> Route.FIREFOX
     EngineMode.WIREGUARD -> Route.WIREGUARD
     EngineMode.GEPH -> Route.GEPH
+    EngineMode.AMNEZIA -> Route.AMNEZIA
 }
 
 /** Stack as a comma list so it survives process death through rememberSaveable. */
@@ -95,6 +96,7 @@ internal fun RouteHost(
             Route.WIREGUARD -> WindscribePage(onBack = onBack, onConnect = onConnect, onProton = { onOpen(Route.PROTON_SIGN_IN) })
             Route.GEPH -> GephPage(onBack = onBack, onConnect = onConnect, onOpenCountries = { onOpen(Route.GEPH_COUNTRIES) })
             Route.GEPH_COUNTRIES -> ServersTab(state = state, onConnect = onConnect, onOpen = onOpen, onBack = onBack, contentPadding = pagePadding, initialTab = SERVERS_TAB_ALL, initialEngine = EngineMode.GEPH)
+            Route.AMNEZIA -> AmneziaPage(onBack = onBack, onConnect = onConnect)
             Route.FIREFOX -> FirefoxPage(onBack = onBack, onOpenCountries = { onOpen(Route.FOXY_COUNTRIES) })
             Route.APP_BYPASS -> SplitTunnelPage(onBack = onBack)
             Route.LIVE_LOGS -> LiveLogPage(onBack = onBack)

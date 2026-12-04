@@ -75,6 +75,7 @@ object SmartLocation {
             EngineMode.GEPH -> fastest { it.engine == EngineMode.GEPH }?.let(::rowPick)
                 ?: SmartPick("", "خودکار (سریع‌ترین)", engineDisplayName(engine), Target(EngineMode.GEPH, ""), measured = false)
             EngineMode.UAC_DIRECT -> SmartPick("", "مستقیم (بدون سرور)", engineDisplayName(engine), Target(EngineMode.UAC_DIRECT, ""))
+            EngineMode.AMNEZIA -> SmartPick("", "خودکار (سریع‌ترین)", engineDisplayName(engine), Target(EngineMode.AMNEZIA, ""), measured = false)
         }
     }
 

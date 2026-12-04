@@ -94,6 +94,8 @@ object AutoConnector {
         // Its first connect also makes the free account (a proof-of-work puzzle, about a minute).
         EngineMode.GEPH -> 180_000L
         EngineMode.UAC_DIRECT -> 60_000L
+        // Up to six configs, each handshake + request + exit check.
+        EngineMode.AMNEZIA -> 150_000L
         EngineMode.XRAY_CF -> 75_000L
     }
 
@@ -109,6 +111,13 @@ object AutoConnector {
             .filterNot { it == EngineMode.FOXY_FIREFOX && !runCatching { com.uacspoofer.mobile.engine.foxy.FoxyAccount.get(app).hasStoredSession() }.getOrDefault(false) }
             // Geph is only tried when its engine is in this build.
             .filterNot { it == EngineMode.GEPH && !com.uacspoofer.mobile.engine.geph.GephEngine.available(app) }
+            // Amnezia needs its core in this build and at least one config the user added.
+            .filterNot {
+                it == EngineMode.AMNEZIA && (
+                    !com.uacspoofer.mobile.engine.amnezia.AmneziaCore.available(app) ||
+                        runCatching { com.uacspoofer.mobile.engine.amnezia.AmneziaStore.get(app).snapshot().configs.isEmpty() }.getOrDefault(true)
+                    )
+            }
             .ifEmpty { listOf(EngineModeStore.get(app).snapshot()) }
         job = scope.launch {
             val engines = EngineModeStore.get(app)

@@ -119,6 +119,22 @@ The manual ClientHello fragmentation presets are adapted from [patterniha/Server
 - Kotlin side (`engine/geph`): written for this app; the broker addresses and keys in `GephConfig.kt` are copied from upstream `binaries/geph5-app/default-config.yaml` at the same tag.
 - Geph is a trademark of its owners; this app is not affiliated with or endorsed by Geph.
 
+## amneziawg-go (Amnezia engine core)
+
+- Version: tag `v3.1.20261116` at `08fe3d33bbb116be09a6183d02609311b8b0c9e8` (module `github.com/amnezia-vpn/amneziawg-go/v3`)
+- Purpose: the AmneziaWG tunnel (WireGuard with junk packets, padding and header obfuscation) of the Amnezia engine (engine 8). Its `device` and `tun/netstack` packages are linked into the separate executable `libamnezia.so` (arm64-v8a, armeabi-v7a), built from `core/amnezia/` in CI; it is exec'd by the app and is not linked into the app process
+- License: MIT, Copyright (C) 2017-2025 WireGuard LLC (the upstream repository's LICENSE file at that tag)
+- Bundled license: `third_party/amneziawg-go-LICENSE.txt`
+- Upstream: https://github.com/amnezia-vpn/amneziawg-go (fork of https://git.zx2c4.com/wireguard-go)
+- Source: unmodified upstream module, pinned by `core/amnezia/go.mod` and `core/amnezia/go.sum`; build script `core/amnezia/build-android.sh`, CI step in `.github/workflows/build.yml`
+- Go dependencies linked into `libamnezia.so` (each keeps its own licence; versions in `core/amnezia/go.sum`):
+  - gVisor `gvisor.dev/gvisor` v0.0.0-20231202080848-1f7806d17489 (userspace TCP/IP stack): Apache-2.0, Copyright The gVisor Authors (`third_party/gvisor-LICENSE.txt`)
+  - `golang.org/x/crypto` v0.42.0, `golang.org/x/net` v0.44.0, `golang.org/x/sys` v0.36.0, `golang.org/x/time` v0.9.0: BSD-3-Clause, Copyright The Go Authors (`third_party/golang-x-LICENSE.txt`)
+  - `github.com/google/btree` v1.1.3: Apache-2.0 (`third_party/google-btree-LICENSE.txt`)
+  - The Go runtime and standard library: BSD-3-Clause, Copyright The Go Authors
+- Blackdey side: `core/amnezia/*.go` (SOCKS5 front and process wrapper, AGPL-3.0-only like the app) and `engine/amnezia` (Kotlin). No servers, keys or configs are bundled: the engine only runs configs the user imports.
+- AmneziaWG and Amnezia are names of their owners; this app is not affiliated with or endorsed by the Amnezia project.
+
 ## Natural Earth
 
 - Data: Admin 0 – Countries, 1:50m (`ne_50m_admin_0_countries`)
