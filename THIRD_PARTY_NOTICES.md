@@ -212,6 +212,12 @@ The manual ClientHello fragmentation presets are adapted from [patterniha/Server
 
 - Runs on the bundled sing-box (the Vauth MASQUE fork listed above, built with QUIC) as a separate process. Servers: only the user's own links and owner-approved sources; the approved list ships empty.
 
+## dnstt (DNS Tunnel engine core)
+
+- Version: tag `v1.20260501.0` at `0c5c52a57d899c05428c116898941761a2ed83c2` (https://www.bamsoftware.com/git/dnstt.git), `dnstt-client` built unmodified by `core/dnstt/build-android.sh` in CI as `libdnstt.so`; exec'd, not linked
+- License: public domain, CC0 1.0 (`third_party/dnstt-COPYING.txt`); its Go dependencies (Noise, kcp-go, smux, uTLS and others in its `go.sum`) keep their own licences
+- Use: server domain, public key and resolver are set by the user; none ship with the app.
+
 ## Natural Earth
 
 - Data: Admin 0 – Countries, 1:50m (`ne_50m_admin_0_countries`)

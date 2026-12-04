@@ -28,6 +28,8 @@ enum class ChainInner(val label: String) {
     UNBOUNDED("Unbounded"),
     /** Hysteria2 / TUIC, donated UDP/QUIC servers (user links and owner-approved sources only) on the bundled sing-box. */
     DONATED_QUIC("sing-box QUIC"),
+    /** DNS tunnel (dnstt), last resort; the user or owner supplies the server domain and public key. */
+    DNSTT("dnstt"),
 }
 
 /** One chain engine: which outer leg carries which inner core, under which engine. */
@@ -50,9 +52,11 @@ object ChainSpecs {
 
     val DONATED_QUIC = ChainSpec(EngineMode.DONATED_QUIC, ChainOuter.NONE, ChainInner.DONATED_QUIC)
 
+    val DNSTT = ChainSpec(EngineMode.DNSTT, ChainOuter.NONE, ChainInner.DNSTT)
+
     /** Every chain engine shipped. WARP -> Geph is not here: see [innerAcceptsUpstream]. */
     val chains: List<ChainSpec> = listOf(WARP_PSIPHON, DIRECT_TOR, DIRECT_PSIPHON)
-    val singleCore: List<ChainSpec> = listOf(DONATED_QUIC, UNBOUNDED, LANTERN, SNOWFLAKE)
+    val singleCore: List<ChainSpec> = listOf(DNSTT, DONATED_QUIC, UNBOUNDED, LANTERN, SNOWFLAKE)
     val all: List<ChainSpec> = chains + singleCore
 
     fun of(mode: EngineMode): ChainSpec? = all.firstOrNull { it.mode == mode }

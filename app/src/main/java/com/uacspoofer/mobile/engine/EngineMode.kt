@@ -48,7 +48,9 @@ enum class EngineMode(
     /** Engine 16: Lantern Unbounded consumer, WebRTC volunteer peers of a swarm whose signaling and egress the user set. */
     UNBOUNDED("lantern_unbounded", 16, "Lantern Unbounded", "UNBOUNDED"),
     /** Engine 17: Hysteria2 / TUIC, donated UDP/QUIC servers (user links and owner-approved sources only) on the bundled sing-box. */
-    DONATED_QUIC("donated_quic", 17, "Hysteria2 / TUIC", "HY2-TUIC");
+    DONATED_QUIC("donated_quic", 17, "Hysteria2 / TUIC", "HY2-TUIC"),
+    /** Engine 18: DNS tunnel (dnstt), last resort; the user or owner supplies the server domain and public key. */
+    DNSTT("dnstt", 18, "DNS Tunnel", "DNSTT");
 
     /** "Engine 3 - WARP UAC": the exported log header and anywhere an engine is named with its number. */
     val numberedLabel: String get() = "Engine $number - $label"
@@ -87,13 +89,14 @@ enum class EngineMode(
         SNOWFLAKE -> LANTERN
         LANTERN -> UNBOUNDED
         UNBOUNDED -> DONATED_QUIC
-        DONATED_QUIC -> XRAY_CF
+        DONATED_QUIC -> DNSTT
+        DNSTT -> XRAY_CF
     }
 
     fun toggled(): EngineMode = next()
 
     companion object {
-        private val SINGLE_CORE by lazy { setOf(DONATED_QUIC, UNBOUNDED, LANTERN, SNOWFLAKE) }
+        private val SINGLE_CORE by lazy { setOf(DNSTT, DONATED_QUIC, UNBOUNDED, LANTERN, SNOWFLAKE) }
 
         /** The engine a saved id names, current or legacy (any case); null for anything else. */
         fun byId(raw: String?): EngineMode? {

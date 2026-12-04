@@ -1,6 +1,7 @@
 package com.uacspoofer.mobile.ui.shell
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Lightbulb
@@ -44,6 +45,7 @@ val EngineMode.icon: ImageVector
         EngineMode.OUTLINE -> Icons.Outlined.Key
         EngineMode.OPENVPN -> Icons.Outlined.VpnLock
         EngineMode.WARP_PSIPHON, EngineMode.DIRECT_TOR, EngineMode.DIRECT_PSIPHON -> Icons.Outlined.ChainRouteIcon
+        EngineMode.DNSTT -> Icons.Outlined.Dns
         EngineMode.DONATED_QUIC -> Icons.Outlined.Speed
         EngineMode.UNBOUNDED -> Icons.Outlined.Groups
         EngineMode.LANTERN -> Icons.Outlined.Lightbulb
@@ -65,6 +67,7 @@ val EngineMode.descFa: String
         EngineMode.WARP_PSIPHON -> "زنجیره: WARP لایهٔ اول، Psiphon از روی آن خروجی را انتخاب می‌کند"
         EngineMode.DIRECT_TOR -> "زنجیره: DIRECT UAC اتصال پل‌های Tor را حمل می‌کند"
         EngineMode.DIRECT_PSIPHON -> "زنجیره: DIRECT UAC اتصال Psiphon را حمل می‌کند"
+        EngineMode.DNSTT -> "تونل DNS (dnstt): آخرین راه وقتی فقط DNS باز است؛ کند"
         EngineMode.DONATED_QUIC -> "سرورهای اهدایی Hysteria2 / TUIC (UDP/QUIC)؛ با هشدار"
         EngineMode.UNBOUNDED -> "Lantern Unbounded: پراکسی داوطلب WebRTC؛ سرور هماهنگ‌کننده و خروجی را خودتان وارد می‌کنید"
         EngineMode.LANTERN -> "Lantern (lantern-box): کانفیگ‌هایی که گردانندهٔ سرور به شما داده؛ Samizdat، Reflex، Hysteria2X و بقیه"

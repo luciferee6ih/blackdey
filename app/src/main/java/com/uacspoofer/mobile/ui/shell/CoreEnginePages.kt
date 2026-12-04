@@ -4,6 +4,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.uacspoofer.mobile.engine.EngineMode
+import com.uacspoofer.mobile.engine.dnstt.DnsttSettings
 import com.uacspoofer.mobile.engine.donated.DonatedQuic
 import com.uacspoofer.mobile.engine.chain.legs.SnowflakeInnerLeg
 import com.uacspoofer.mobile.engine.lantern.LanternConfigs
@@ -76,6 +77,21 @@ internal fun LazyListScope.coreEngineInputs(mode: EngineMode) {
                     val links = DonatedQuic.extract(text).filter { DonatedQuic.outbound(it) != null }
                     CoreParse(links.map { it to DonatedQuic.name(it) }, if (links.isEmpty()) "لینک Hysteria2 یا TUIC معتبری پیدا نشد" else null)
                 }
+            }
+        }
+        EngineMode.DNSTT -> {
+            item(key = "dn-domain") {
+                CoreFieldEditor(
+                    mode, DnsttSettings.FIELD_DOMAIN, title = "دامنهٔ تونل", hint = "t.example.com",
+                    footer = "از کسی که سرور dnstt را راه انداخته؛ سرور باید جریان‌ها را به یک پراکسی SOCKS5 بدهد. در برنامه هیچ سروری از پیش نیست.",
+                )
+            }
+            item(key = "dn-key") { CoreFieldEditor(mode, DnsttSettings.FIELD_PUBKEY, title = "کلید عمومی سرور (۶۴ رقم hex)", hint = "0123…") }
+            item(key = "dn-res") {
+                CoreFieldEditor(
+                    mode, DnsttSettings.FIELD_RESOLVER, title = "Resolver (اختیاری)", hint = "udp:IP:53 · dot:HOST:853 · https://…/dns-query",
+                    footer = "خالی: DNS خود گوشی روی UDP، که وقتی فقط DNS باز است معمولاً تنها راه است.",
+                )
             }
         }
         else -> Unit

@@ -38,6 +38,7 @@ enum class EngineChoice(
     LANTERN_CORE(EngineMode.LANTERN.label, "کانفیگ lantern-box که گردانندهٔ سرور داده", EngineMode.LANTERN),
     UNBOUNDED_CORE(EngineMode.UNBOUNDED.label, "پراکسی‌های داوطلب WebRTC (سرور هماهنگ‌کننده و خروجی خودتان)", EngineMode.UNBOUNDED),
     DONATED_QUIC_CORE(EngineMode.DONATED_QUIC.label, "سرورهای اهدایی UDP/QUIC، با هشدار", EngineMode.DONATED_QUIC),
+    DNSTT_CORE(EngineMode.DNSTT.label, "آخرین راه: تونل DNS با سرور dnstt خودتان", EngineMode.DNSTT),
     DIRECT("DIRECT UAC", "بدون سرور، عبور مستقیم از فیلتر (DPI)", EngineMode.UAC_DIRECT),
     ;
 

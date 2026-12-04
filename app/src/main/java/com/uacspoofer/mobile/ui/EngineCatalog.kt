@@ -1,6 +1,7 @@
 package com.uacspoofer.mobile.ui
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Lightbulb
@@ -180,6 +181,13 @@ internal object EngineCatalog {
         icon = Icons.Outlined.Speed, mode = EngineMode.DONATED_QUIC,
     )
 
+    /** DNS tunnel (dnstt), last resort. */
+    val Dnstt = EngineInfo(
+        key = EngineMode.DNSTT.id, latin = EngineMode.DNSTT.label, persian = EngineMode.DNSTT.label,
+        subtitleEn = "DNS tunnel (dnstt), last resort", subtitleFa = "تونل DNS (dnstt)، آخرین راه",
+        icon = Icons.Outlined.Dns, mode = EngineMode.DNSTT,
+    )
+
     /** Every known engine, in rail order. */
     val all: List<EngineInfo> = listOf(
         Parvaz, Sayeh, Shahpar, Tir, Rubah, WireGuard, Geph, Amnezia, Outline, OpenVpn,
@@ -188,6 +196,7 @@ internal object EngineCatalog {
         Lantern,
         Unbounded,
         DonatedQuic,
+        Dnstt,
     )
     val subEngines: List<EngineInfo> = listOf(Nur, Abr, Pol, Auto)
 

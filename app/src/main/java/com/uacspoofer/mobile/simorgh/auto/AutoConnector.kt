@@ -108,6 +108,7 @@ object AutoConnector {
         EngineMode.LANTERN -> 150000L
         EngineMode.UNBOUNDED -> 180000L
         EngineMode.DONATED_QUIC -> 150000L
+        EngineMode.DNSTT -> 120000L
         EngineMode.XRAY_CF -> 75_000L
     }
 
