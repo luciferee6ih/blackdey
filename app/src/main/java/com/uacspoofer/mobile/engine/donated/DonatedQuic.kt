@@ -68,7 +68,7 @@ object DonatedQuic {
         link.substringAfter('#', "").let { runCatching { URLDecoder.decode(it, "UTF-8") }.getOrDefault(it) }
             .ifBlank { runCatching { URI(link).let { "${it.scheme} ${it.host}" } }.getOrDefault(link.take(24)) }
 
-    fun candidates(items: List<CoreItem>): List<SingBoxCandidate> = items.mapNotNull { item ->
+    internal fun candidates(items: List<CoreItem>): List<SingBoxCandidate> = items.mapNotNull { item ->
         val o = outbound(item.text) ?: return@mapNotNull null
         SingBoxCandidate(
             "quic:${item.id}", "${o.getString("type")} ${o.getString("server")}",

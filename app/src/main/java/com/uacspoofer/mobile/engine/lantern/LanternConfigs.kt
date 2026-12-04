@@ -24,7 +24,7 @@ object LanternConfigs {
         return listOf(text.trim() to name) to "${found.size} خروجی"
     }
 
-    fun candidates(items: List<CoreItem>): List<SingBoxCandidate> = items.flatMap { item ->
+    internal fun candidates(items: List<CoreItem>): List<SingBoxCandidate> = items.flatMap { item ->
         runCatching { SingBoxRunConfig.proxyOutbounds(item.text) }.getOrDefault(emptyList()).map { f ->
             SingBoxCandidate("lantern:${item.id}:${f.tag}", "${f.type} ${f.server.ifBlank { f.tag }}", f)
         }
