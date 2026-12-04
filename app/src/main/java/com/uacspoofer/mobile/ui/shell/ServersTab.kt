@@ -263,7 +263,8 @@ internal fun ServersTab(
                         val split = com.uacspoofer.mobile.engine.npv.NpvImport.split(clean)
                         if (split.shadowsocks.isEmpty() && split.quic.isEmpty()) {
                             val r = ProfileStore(context).importText(clean)
-                            if (r.importedCount > 0) "${r.importedCount} کانفیگ اضافه شد" else "کانفیگ معتبری پیدا نشد"
+                            // No plain link: a subscription file (base64 or a list), as Argo and others share them.
+                            if (r.importedCount > 0) "${r.importedCount} کانفیگ اضافه شد" else com.uacspoofer.mobile.engine.argo.Argo.importText(context, clean)
                         } else {
                             // Mixed links (an NPV export, a shared post): each goes to the engine that runs it.
                             com.uacspoofer.mobile.engine.npv.NpvImport.message(com.uacspoofer.mobile.engine.npv.NpvImport.importText(context, clean))
@@ -581,6 +582,18 @@ internal fun ServersTab(
                 onFile = { runCatching { fileLauncher.launch(arrayOf("text/*", "application/octet-stream", "*/*")) } },
                 onQr = { runCatching { qrLauncher.launch("image/*") } },
                 onText = { importText(it) },
+                argoUrl = com.uacspoofer.mobile.engine.argo.Argo.collectorUrl(context),
+                onArgoRefresh = { url ->
+                    scope.launch {
+                        toast = withContext(Dispatchers.IO) {
+                            if (!com.uacspoofer.mobile.engine.argo.Argo.setCollectorUrl(context, url)) "آدرس Collector معتبر نیست"
+                            else com.uacspoofer.mobile.engine.argo.Argo.refreshCollector(context)
+                        }
+                        LocationState.bumpProfiles()
+                        reloadSubs()
+                        FastestRepository.loadCached(context)
+                    }
+                },
                 onManage = { tab = ServerTab.PRIVATE; selecting = true },
                 onShare = { onOpen(Route.SHARE) },
             )

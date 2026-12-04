@@ -46,11 +46,14 @@ internal fun AddConfigSheet(
     onQr: () -> Unit,
     onText: (String) -> Unit,
     onManage: () -> Unit,
+    argoUrl: String = "",
+    onArgoRefresh: ((String) -> Unit)? = null,
     onShare: () -> Unit,
 ) {
     val sx = LocalSx.current
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var link by remember { mutableStateOf("") }
+    var argo by remember { mutableStateOf(argoUrl) }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = state,
@@ -78,6 +81,18 @@ internal fun AddConfigSheet(
                         SField(link, { link = it }, "vless://…  یا  https://…/sub", ltr = true, singleLine = false, minHeight = 56.dp)
                         Spacer(Modifier.height(10.dp))
                         SButton("افزودن", { val t = link; onDismiss(); onText(t) }, enabled = link.isNotBlank(), icon = Icons.Outlined.Link, modifier = Modifier.fillMaxWidth())
+                    }
+                }
+                if (onArgoRefresh != null) {
+                    Spacer(Modifier.height(12.dp))
+                    SGroup("Argo (روی Xray)") {
+                        Column(Modifier.padding(12.dp)) {
+                            SText("لینک‌ها یا فایل اشتراک Argo را از کلیپ‌بورد یا فایل وارد کنید. برای Collector آدرس اشتراک را بگذارید؛ خالی یعنی خاموش.", size = 12.sp, color = sx.textDim)
+                            Spacer(Modifier.height(8.dp))
+                            SField(argo, { argo = it }, "https://…", ltr = true, singleLine = true)
+                            Spacer(Modifier.height(10.dp))
+                            SButton("ذخیره و بروزرسانی", { val u = argo; onDismiss(); onArgoRefresh(u) }, icon = Icons.Outlined.Link, modifier = Modifier.fillMaxWidth())
+                        }
                     }
                 }
                 Spacer(Modifier.height(12.dp))
