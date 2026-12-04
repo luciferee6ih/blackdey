@@ -22,9 +22,14 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	// TOR_PT_PROXY (torrc Socks5Proxy): the bridge dial goes through a local SOCKS5 proxy,
+	// for example a DPI-bypass leg in front of Tor. Only socks5 is accepted.
 	if ptInfo.ProxyURL != nil {
-		pt.ProxyError("proxy is not supported")
-		os.Exit(1)
+		if err := setUpstreamProxy(ptInfo.ProxyURL); err != nil {
+			pt.ProxyError(err.Error())
+			os.Exit(1)
+		}
+		pt.ProxyDone()
 	}
 	pt.ReportVersion("webtunnel", webtunnel.Version)
 
@@ -122,7 +127,13 @@ func socksAcceptLoop(ln *pt.SocksListener, shutdown chan struct{}, wg *sync.Wait
 						port = defaultPort
 					}
 
-					config.RemoteAddresses, err = getAddressesFromHostname(parsed.Hostname(), port)
+					if upstreamProxy != nil {
+						// The proxy resolves the name at its side, so a poisoned local
+						// resolver never picks the address.
+						config.RemoteAddresses = []string{net.JoinHostPort(parsed.Hostname(), port)}
+					} else {
+						config.RemoteAddresses, err = getAddressesFromHostname(parsed.Hostname(), port)
+					}
 					if err != nil {
 						log.Println(err)
 						conn.Reject()

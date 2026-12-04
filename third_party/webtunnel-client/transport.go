@@ -31,7 +31,7 @@ func NewWebTunnelClientTransport(config *ClientConfig) (Transport, error) {
 func (t Transport) Dial() (net.Conn, error) {
 	var conn net.Conn
 	for _, addr := range t.config.RemoteAddresses {
-		if tcpConn, err := net.Dial("tcp", addr); err == nil {
+		if tcpConn, err := dialTCP(addr); err == nil {
 			conn = tcpConn
 			break
 		}
