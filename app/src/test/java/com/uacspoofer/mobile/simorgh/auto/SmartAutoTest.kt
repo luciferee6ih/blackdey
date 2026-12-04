@@ -42,7 +42,7 @@ class SmartAutoTest {
         val stats = mapOf(a to EngineStats(3, 1, 420), c to EngineStats(0, 2, null))
         val raw = SmartAutoOrder.encode(stats)
         assertEquals(stats, SmartAutoOrder.decode(raw))
-        assertEquals(mapOf(a to EngineStats(3, 1, 420)), SmartAutoOrder.decode("$raw;gone:1:1:1;bad"))
+        assertEquals(stats, SmartAutoOrder.decode("$raw;gone:1:1:1;bad"))
         assertTrue(SmartAutoOrder.decode(null).isEmpty())
     }
 
