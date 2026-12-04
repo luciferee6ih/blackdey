@@ -113,11 +113,11 @@ object AutoConnector {
             .filterNot { it == EngineMode.FOXY_FIREFOX && !runCatching { com.uacspoofer.mobile.engine.foxy.FoxyAccount.get(app).hasStoredSession() }.getOrDefault(false) }
             // Geph is only tried when its engine is in this build.
             .filterNot { it == EngineMode.GEPH && !com.uacspoofer.mobile.engine.geph.GephEngine.available(app) }
-            // Amnezia needs its core in this build and at least one config the user added.
+            // Amnezia needs its core in this build and something to run: the built-in pool or a config the user added.
             .filterNot {
                 it == EngineMode.AMNEZIA && (
                     !com.uacspoofer.mobile.engine.amnezia.AmneziaCore.available(app) ||
-                        runCatching { com.uacspoofer.mobile.engine.amnezia.AmneziaStore.get(app).snapshot().configs.isEmpty() }.getOrDefault(true)
+                        runCatching { com.uacspoofer.mobile.engine.amnezia.AmneziaStore.get(app).snapshot().isEmpty }.getOrDefault(true)
                     )
             }
             // Outline needs its core in this build and at least one key the user added.

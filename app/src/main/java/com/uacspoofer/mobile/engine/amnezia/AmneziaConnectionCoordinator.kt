@@ -28,7 +28,7 @@ import kotlinx.coroutines.withContext
 class AmneziaNoConfigException : IllegalStateException("هنوز هیچ کانفیگ Amnezia اضافه نشده است")
 
 /**
- * Amnezia engine: the user's own AmneziaWG configs on the Amnezia core (amneziawg-go on a
+ * Amnezia engine: the user's own AmneziaWG configs and the built-in pool ([AmneziaPool]) on the Amnezia core (amneziawg-go on a
  * userspace stack, served as a loopback SOCKS5), TUN -> hev/zeptun -> SOCKS, the relay Geph and
  * the WireGuard engine use. Iranian sites (.ir and the app's Iran list) leave directly through the
  * app's Iran split in front of the core when «Iranian sites direct» is on.
@@ -41,8 +41,9 @@ class AmneziaNoConfigException : IllegalStateException("هنوز هیچ کانف
  *     config is marked bad and the next one is tried.
  * The failure reason of every attempt is logged and kept with the config's result.
  *
- * Which configs: the one the user picked; on «automatic» every config, best measured first,
- * configs with a bad exit last.
+ * Which configs: the one the user picked; on «automatic» the user's configs first, then the
+ * built-in pool, each best measured first, configs with a bad exit last. With nothing imported the
+ * engine still connects on first use from the pool alone.
  */
 internal class AmneziaConnectionCoordinator(private val service: VpnService) {
     private val app = service.applicationContext
@@ -86,18 +87,19 @@ internal class AmneziaConnectionCoordinator(private val service: VpnService) {
             if (!AmneziaCore.available(app)) throw AmneziaMissingException()
             val store = AmneziaStore.get(app)
             val library = store.snapshot()
-            if (library.configs.isEmpty()) throw AmneziaNoConfigException()
+            if (library.isEmpty) throw AmneziaNoConfigException()
             val proxyMode = settings.connectionMode == CONNECTION_MODE_PROXY
             val attempts = plan(library)
             AppLogRepository.info(
                 LogSource.SERVICE,
-                "[AMNEZIA] connect: ${attempts.size} config(s), ${if (library.selected != null) "picked" else "automatic"}, split=${iranSplitOn()}",
+                "[AMNEZIA] connect: ${attempts.size} config(s) of ${library.configs.size} own + ${library.pool.size} built-in, " +
+                    "${if (library.selected != null) "picked" else "automatic"}, split=${iranSplitOn()}",
             )
             var lastError: Throwable? = null
             val job = coroutineContext
             for ((n, config) in attempts.withIndex()) {
                 coroutineContext.ensureActive()
-                val tag = "${n + 1}/${attempts.size} ${config.name}"
+                val tag = "${n + 1}/${attempts.size} ${config.name}${if (AmneziaPool.isPool(config.id)) " (built-in)" else ""}"
                 publish(AmneziaPhase.CONNECTING, "اتصال به ${config.name}", config)
                 val enginePort = WgProbe.freePort()
                 val started = SystemClock.elapsedRealtime()
@@ -191,28 +193,8 @@ internal class AmneziaConnectionCoordinator(private val service: VpnService) {
         }
     }
 
-    /**
-     * The configs to try, in order. A config the user picked is tried alone (even one marked bad:
-     * they asked for it). «Automatic»: good results first by latency, then untested, then failed,
-     * configs with an Iranian exit last.
-     */
-    private fun plan(library: AmneziaLibrary): List<AmneziaConfig> {
-        library.selected?.let { return listOf(it) }
-        val results = library.results
-        return library.configs.sortedWith(
-            compareBy<AmneziaConfig>(
-                { results[it.id]?.badExit == true },
-                {
-                    when (results[it.id]?.ok) {
-                        true -> 0
-                        null -> 1
-                        false -> 2
-                    }
-                },
-                { results[it.id]?.latencyMs ?: Long.MAX_VALUE },
-            ),
-        ).take(MAX_ATTEMPTS)
-    }
+    /** The configs this connect tries: [order], at most [MAX_ATTEMPTS]. */
+    private fun plan(library: AmneziaLibrary): List<AmneziaConfig> = order(library).take(MAX_ATTEMPTS)
 
     private suspend fun resolveEndpoint(config: AmneziaConfig): String {
         val host = config.endpointHost.removeSurrounding("[", "]")
@@ -298,6 +280,32 @@ internal class AmneziaConnectionCoordinator(private val service: VpnService) {
         private const val PROBE_MS = 8_000
         /** «Automatic» stops after this many configs so a long list never keeps the user waiting. */
         const val MAX_ATTEMPTS = 6
+
+        /**
+         * Every config in the order «automatic» tries them. A config the user picked is tried alone
+         * (even one marked bad: they asked for it). Otherwise the user's own configs come before the
+         * built-in pool; within each, good results first by latency, then untested, then failed;
+         * configs with an Iranian exit last of all. Pool configs start untested and one that fails
+         * sinks below the untested ones, so successive connects walk on through the pool.
+         */
+        internal fun order(library: AmneziaLibrary): List<AmneziaConfig> {
+            library.selected?.let { return listOf(it) }
+            val results = library.results
+            return (library.configs + library.pool).sortedWith(
+                compareBy<AmneziaConfig>(
+                    { results[it.id]?.badExit == true },
+                    { AmneziaPool.isPool(it.id) },
+                    {
+                        when (results[it.id]?.ok) {
+                            true -> 0
+                            null -> 1
+                            false -> 2
+                        }
+                    },
+                    { results[it.id]?.latencyMs ?: Long.MAX_VALUE },
+                ),
+            )
+        }
 
         internal fun isIpLiteral(host: String): Boolean =
             host.isNotEmpty() && (host.all { it.isDigit() || it == '.' } && host.count { it == '.' } == 3 ||

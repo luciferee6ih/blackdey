@@ -34,14 +34,27 @@ data class AmneziaLibrary(
     /** Junk datagrams in front of configs that have no AmneziaWG settings of their own. */
     val junkForPlain: Boolean = true,
     val storageError: Boolean = false,
+    /**
+     * The configs shipped with the app ([AmneziaPool]): read from the APK, never written to the
+     * encrypted store. «Automatic» tries them after the user's own configs.
+     */
+    val pool: List<AmneziaConfig> = emptyList(),
 ) {
     val selected: AmneziaConfig? get() = configs.firstOrNull { it.id == selectedId }
+
+    /** Nothing to run at all: no config of the user's and no built-in pool. */
+    val isEmpty: Boolean get() = configs.isEmpty() && pool.isEmpty()
 }
 
-/** The user's AmneziaWG configs, encrypted at rest (they carry private keys). */
+/**
+ * The user's AmneziaWG configs, encrypted at rest (they carry private keys), beside the built-in
+ * pool ([AmneziaPool]). Results of both are kept here, so a pool config that failed or came out in
+ * Iran stays at the end of «automatic» across restarts.
+ */
 class AmneziaStore private constructor(context: Context) {
     private val secret = SecretFile(context, "amnezia-configs.bin", KEY_ALIAS)
-    private val mutable = MutableStateFlow(load())
+    private val poolConfigs = AmneziaPool.load(context)
+    private val mutable = MutableStateFlow(load().let { lib -> lib.copy(pool = poolConfigs, results = pruned(lib.results)) })
     val library: StateFlow<AmneziaLibrary> = mutable.asStateFlow()
 
     fun snapshot(): AmneziaLibrary = mutable.value
@@ -108,7 +121,13 @@ class AmneziaStore private constructor(context: Context) {
     @Synchronized
     fun wipe() {
         secret.delete()
-        mutable.value = AmneziaLibrary()
+        mutable.value = AmneziaLibrary(pool = poolConfigs)
+    }
+
+    /** Results of pool configs no longer shipped (an app update dropped them) are forgotten. */
+    private fun pruned(results: Map<String, AmneziaResult>): Map<String, AmneziaResult> {
+        val shipped = poolConfigs.mapTo(HashSet()) { it.id }
+        return results.filterKeys { !AmneziaPool.isPool(it) || it in shipped }
     }
 
     companion object {

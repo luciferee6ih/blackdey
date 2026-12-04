@@ -132,7 +132,7 @@ The manual ClientHello fragmentation presets are adapted from [patterniha/Server
   - `golang.org/x/crypto` v0.42.0, `golang.org/x/net` v0.44.0, `golang.org/x/sys` v0.36.0, `golang.org/x/time` v0.9.0: BSD-3-Clause, Copyright The Go Authors (`third_party/golang-x-LICENSE.txt`)
   - `github.com/google/btree` v1.1.3: Apache-2.0 (`third_party/google-btree-LICENSE.txt`)
   - The Go runtime and standard library: BSD-3-Clause, Copyright The Go Authors
-- Blackdey side: `core/amnezia/*.go` (SOCKS5 front and process wrapper, AGPL-3.0-only like the app) and `engine/amnezia` (Kotlin). No servers, keys or configs are bundled: the engine only runs configs the user imports.
+- Blackdey side: `core/amnezia/*.go` (SOCKS5 front and process wrapper, AGPL-3.0-only like the app) and `engine/amnezia` (Kotlin). Bundled data: `app/src/main/assets/amnezia_pool.json`, a list of public WireGuard configs (mostly Cloudflare WARP accounts, a few with AmneziaWG junk settings) collected from publicly shared lists, so the engine connects with nothing imported; the configs the user imports are tried before it. Cloudflare and WARP are names of their owner; this app is not affiliated with or endorsed by Cloudflare.
 - AmneziaWG and Amnezia are names of their owners; this app is not affiliated with or endorsed by the Amnezia project.
 
 ## Outline SDK (Outline engine core)

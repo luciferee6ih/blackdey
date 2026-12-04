@@ -14,7 +14,7 @@ enum class EngineMode(val id: String) {
     WIREGUARD("wireguard"),
     /** Engine 7: Geph (geph5-client), free anonymous account made in the app, or the user's own. */
     GEPH("geph"),
-    /** Engine 8: Amnezia, the user's own AmneziaWG configs on the amneziawg-go core. */
+    /** Engine 8: Amnezia, a built-in pool plus the user's own AmneziaWG configs on the amneziawg-go core. */
     AMNEZIA("amnezia"),
     /** Engine 9: Outline, the user's own Outline (Shadowsocks) access keys on the Outline SDK core. */
     OUTLINE("outline");

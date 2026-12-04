@@ -47,9 +47,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Amnezia engine: the user's own AmneziaWG configs (a `.conf` or zip of them, a QR image, a
- * `wireguard://` link or an Amnezia `vpn://` key), «automatic» or one picked config, and the
- * junk-packet switch for plain WireGuard configs.
+ * Amnezia engine: the built-in pool (used by «automatic» after the user's configs, so the engine
+ * works with nothing imported), the user's own AmneziaWG configs (a `.conf` or zip of them, a QR
+ * image, a `wireguard://` link or an Amnezia `vpn://` key), «automatic» or one picked config, and
+ * the junk-packet switch for plain WireGuard configs.
  */
 @Composable
 internal fun AmneziaPage(onBack: () -> Unit, onConnect: () -> Unit) {
@@ -109,7 +110,7 @@ internal fun AmneziaPage(onBack: () -> Unit, onConnect: () -> Unit) {
         }
     }
 
-    SubPage(title = "Amnezia", onBack = onBack, subtitle = "کانفیگ AmneziaWG خودتان") {
+    SubPage(title = "Amnezia", onBack = onBack, subtitle = "سرورهای داخلی یا کانفیگ AmneziaWG خودتان") {
         if (!available) item(key = "missing") {
             SNote("هستهٔ Amnezia در این نسخه از برنامه نیست (فقط در نسخه‌های arm64-v8a و armeabi-v7a ساخته‌شده در GitHub هست).", tone = LocalSx.current.warn)
         }
@@ -117,7 +118,7 @@ internal fun AmneziaPage(onBack: () -> Unit, onConnect: () -> Unit) {
             SNote("فضای امن کانفیگ‌های Amnezia خوانده نشد. با «پاک کردن همه» از نو شروع کنید.", tone = LocalSx.current.bad)
         }
         item(key = "import") {
-            SGroup("افزودن کانفیگ", footer = "فقط کانفیگ‌هایی که خودتان دارید: فایل .conf (یا zip چند فایل)، تصویر QR، لینک wireguard:// یا کلید vpn:// برنامهٔ Amnezia. برنامه هیچ سروری از خودش ندارد.") {
+            SGroup("افزودن کانفیگ", footer = "کانفیگ‌هایی که خودتان دارید: فایل .conf (یا zip چند فایل)، تصویر QR، لینک wireguard:// یا کلید vpn:// برنامهٔ Amnezia. بدون این‌ها هم «خودکار» با سرورهای داخلی برنامه وصل می‌شود؛ کانفیگ‌های شما همیشه اول امتحان می‌شوند.") {
                 SRow(Icons.Outlined.ContentPaste, "از کلیپ‌بورد", "متن کانفیگ، لینک یا کلید vpn://") {
                     val cm = context.getSystemService(ClipboardManager::class.java)
                     importText(runCatching { cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString() }.getOrNull().orEmpty())
@@ -145,7 +146,7 @@ internal fun AmneziaPage(onBack: () -> Unit, onConnect: () -> Unit) {
             }
         }
         item(key = "head") { SectionTitle("کانفیگ‌ها (${library.configs.size})") }
-        if (library.configs.isEmpty()) item(key = "empty") {
+        if (library.isEmpty) item(key = "empty") {
             SNote("هنوز کانفیگی نیست. کانفیگ AmneziaWG خودتان را از بالا اضافه کنید.")
         } else item(key = "auto") {
             Row(
@@ -158,7 +159,11 @@ internal fun AmneziaPage(onBack: () -> Unit, onConnect: () -> Unit) {
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     SText("خودکار", size = 15.sp)
-                    SText("بهترین کانفیگ اول؛ اگر خروجی ایران بود، بعدی", size = 12.sp, color = LocalSx.current.textDim, maxLines = 1)
+                    SText(
+                        if (library.pool.isEmpty()) "بهترین کانفیگ اول؛ اگر خروجی ایران بود، بعدی"
+                        else "کانفیگ‌های شما، بعد ${library.pool.size} سرور داخلی؛ اگر خروجی ایران بود، بعدی",
+                        size = 12.sp, color = LocalSx.current.textDim, maxLines = 1,
+                    )
                 }
             }
         }

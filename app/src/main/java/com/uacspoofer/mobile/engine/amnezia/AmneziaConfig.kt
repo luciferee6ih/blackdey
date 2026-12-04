@@ -8,8 +8,8 @@ import org.json.JSONObject
  * One AmneziaWG tunnel: a WireGuard config with the AmneziaWG obfuscation settings it carries
  * (junk packets Jc/Jmin/Jmax, padding S1..S4, header ranges H1..H4, signature packets I1..I5).
  *
- * Only the user's own configs end up here (a `.conf`, a `wireguard://` link, an Amnezia
- * `vpn://` key, a QR code or a zip of `.conf` files they picked); the app ships none.
+ * Either one of the user's own configs (a `.conf`, a `wireguard://` link, an Amnezia `vpn://` key,
+ * a QR code or a zip of `.conf` files they picked) or one of the built-in pool ([AmneziaPool]).
  */
 data class AmneziaConfig(
     val id: String,

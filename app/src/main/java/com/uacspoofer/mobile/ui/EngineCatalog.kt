@@ -104,10 +104,10 @@ internal object EngineCatalog {
         icon = Icons.Outlined.Hub, mode = EngineMode.GEPH,
     )
 
-    /** Engine 8: Amnezia, the user's own AmneziaWG configs. */
+    /** Engine 8: Amnezia, a built-in pool plus the user's own AmneziaWG configs. */
     val Amnezia = EngineInfo(
         key = "amnezia", latin = "Amnezia", persian = "Amnezia",
-        subtitleEn = "Your own AmneziaWG configs", subtitleFa = "کانفیگ AmneziaWG خودتان",
+        subtitleEn = "Built-in pool or your own AmneziaWG configs", subtitleFa = "سرورهای داخلی یا کانفیگ AmneziaWG خودتان",
         icon = Icons.Outlined.Security, mode = EngineMode.AMNEZIA,
     )
 

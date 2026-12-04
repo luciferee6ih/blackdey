@@ -1942,7 +1942,7 @@ class UacVpnService : VpnService() {
         AppLogRepository.success(LogSource.SERVICE, "[GEPH] Geph active ${gephCoordinator.activeLabel()}")
     }
 
-    /** Engine 8: Amnezia (the user's AmneziaWG configs on the amneziawg-go core) behind the same TUN relay. */
+    /** Engine 8: Amnezia (the built-in pool and the user's AmneziaWG configs on the amneziawg-go core) behind the same TUN relay. */
     private suspend fun connectAmneziaEngine(token: Long, settings: AdvancedSettingsData) {
         coroutineContext.ensureActive()
         if (token != generation.get()) throw CancellationException("stale connect generation")
