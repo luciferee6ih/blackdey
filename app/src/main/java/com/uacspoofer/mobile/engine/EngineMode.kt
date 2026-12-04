@@ -40,7 +40,9 @@ enum class EngineMode(
     /** Engine 12: DIRECT UAC outer leg carries Tor's WebTunnel bridge connection. */
     DIRECT_TOR("direct_tor", 12, "DIRECT → Tor", "DIRECT>TOR"),
     /** Engine 13: DIRECT UAC outer leg carries Psiphon's dial. */
-    DIRECT_PSIPHON("direct_psiphon", 13, "DIRECT → Psiphon", "DIRECT>PSIPHON");
+    DIRECT_PSIPHON("direct_psiphon", 13, "DIRECT → Psiphon", "DIRECT>PSIPHON"),
+    /** Engine 14: Tor through Snowflake's WebRTC volunteer proxies (official Snowflake client). */
+    SNOWFLAKE("tor_snowflake", 14, "Tor Snowflake", "SNOWFLAKE");
 
     /** "Engine 3 - WARP UAC": the exported log header and anywhere an engine is named with its number. */
     val numberedLabel: String get() = "Engine $number - $label"
@@ -57,6 +59,10 @@ enum class EngineMode(
     val isOpenVpn: Boolean get() = this == OPENVPN
     /** A chain engine (engine/chain): an outer leg's local SOCKS5 carries an inner core. */
     val isChain: Boolean get() = this == WARP_PSIPHON || this == DIRECT_TOR || this == DIRECT_PSIPHON
+    /** A single-core engine: one core serving a loopback SOCKS5, run on the chain plumbing without hop 1. */
+    val isSingleCore: Boolean get() = this in SINGLE_CORE
+    /** Runs on the chain plumbing (engine/chain): the chains and the single-core engines. */
+    val onChainPlumbing: Boolean get() = isChain || isSingleCore
 
     fun next(): EngineMode = when (this) {
         XRAY_CF -> TOR_WEBTUNNEL
@@ -71,12 +77,15 @@ enum class EngineMode(
         OPENVPN -> WARP_PSIPHON
         WARP_PSIPHON -> DIRECT_TOR
         DIRECT_TOR -> DIRECT_PSIPHON
-        DIRECT_PSIPHON -> XRAY_CF
+        DIRECT_PSIPHON -> SNOWFLAKE
+        SNOWFLAKE -> XRAY_CF
     }
 
     fun toggled(): EngineMode = next()
 
     companion object {
+        private val SINGLE_CORE by lazy { setOf(SNOWFLAKE) }
+
         /** The engine a saved id names, current or legacy (any case); null for anything else. */
         fun byId(raw: String?): EngineMode? {
             val key = raw?.trim().orEmpty()

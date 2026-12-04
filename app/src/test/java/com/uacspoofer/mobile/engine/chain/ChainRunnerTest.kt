@@ -188,8 +188,8 @@ class ChainRunnerTest {
         assertEquals(ChainInner.TOR, ChainSpecs.of(EngineMode.DIRECT_TOR)?.inner)
         assertEquals(ChainOuter.DIRECT, ChainSpecs.of(EngineMode.DIRECT_PSIPHON)?.outer)
         assertEquals(null, ChainSpecs.of(EngineMode.OPENVPN))
-        assertTrue(ChainSpecs.all.all { it.mode.isChain && it.mode.number >= 11 })
-        assertTrue(ChainSpecs.all.all { ChainSpecs.innerAcceptsUpstream(it.inner) })
+        assertTrue(ChainSpecs.chains.all { it.mode.isChain && it.mode.number >= 11 })
+        assertTrue(ChainSpecs.chains.all { ChainSpecs.innerAcceptsUpstream(it.inner) })
         assertFalse(ChainSpecs.innerAcceptsUpstream(ChainInner.GEPH))
         assertEquals("[DIRECT>TOR]", ChainSpecs.DIRECT_TOR.tag)
     }

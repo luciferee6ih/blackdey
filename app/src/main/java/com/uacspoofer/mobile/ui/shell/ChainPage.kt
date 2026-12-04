@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.uacspoofer.mobile.engine.EngineMode
 import com.uacspoofer.mobile.engine.chain.ChainAvailability
+import com.uacspoofer.mobile.engine.chain.ChainOuter
 import com.uacspoofer.mobile.engine.chain.ChainPhase
 import com.uacspoofer.mobile.engine.chain.ChainSpecs
 import com.uacspoofer.mobile.engine.chain.ChainStatusStore
@@ -47,14 +48,26 @@ internal fun ChainPage(mode: EngineMode, onBack: () -> Unit, onConnect: () -> Un
     var message by remember { mutableStateOf<String?>(null) }
     val mine = status.engineId == mode.id
 
-    SubPage(title = mode.label, onBack = onBack, subtitle = "لایهٔ اول ${spec.outer.label}، لایهٔ دوم ${spec.inner.label}") {
+    val single = spec.outer == ChainOuter.NONE
+    SubPage(
+        title = mode.label, onBack = onBack,
+        subtitle = if (single) mode.descFa else "لایهٔ اول ${spec.outer.label}، لایهٔ دوم ${spec.inner.label}",
+    ) {
         if (missing != null) item(key = "missing") {
-            SNote("هستهٔ لازم برای این زنجیره در این نسخه از برنامه نیست: $missing", tone = LocalSx.current.warn)
+            SNote("هستهٔ لازم برای ${if (single) "این موتور" else "این زنجیره"} در این نسخه از برنامه نیست: $missing", tone = LocalSx.current.warn)
         }
         if (mode == EngineMode.DIRECT_TOR) item(key = "pt") {
             SNote("برای این زنجیره، WebTunnel باید از نسخهٔ جدید third_party/webtunnel-client ساخته شده باشد؛ نسخهٔ قدیمی پراکسی را نمی‌پذیرد و خطای «proxy» در گزارش زنده دیده می‌شود.")
         }
-        item(key = "how") {
+        if (single) item(key = "how") {
+            SNote(
+                "${spec.inner.label} یک SOCKS5 محلی روی گوشی باز می‌کند و ترافیک دستگاه از آن رد می‌شود. " +
+                    "بعد از اتصال، یک درخواست واقعی و بررسی کشور خروجی انجام می‌شود؛ اگر خروجی ایران بود، آن مورد کنار گذاشته می‌شود و بعدی امتحان می‌شود. " +
+                    "سایت‌های ایرانی (.ir) اگر «سایت‌های ایرانی مستقیم» روشن باشد از تونل رد نمی‌شوند. هر مرحله با برچسب ${spec.tag} در گزارش زنده می‌آید.",
+            )
+        }
+        coreEngineInputs(mode)
+        if (!single) item(key = "how") {
             SNote(
                 "${spec.outer.label} یک SOCKS5 محلی روی گوشی باز می‌کند و ${spec.inner.label} همهٔ اتصال‌هایش را از داخل آن می‌زند. " +
                     "بعد از اتصال، یک درخواست واقعی و بررسی کشور خروجی انجام می‌شود؛ اگر خروجی ایران بود، آن مورد کنار گذاشته می‌شود و بعدی امتحان می‌شود. " +

@@ -104,6 +104,7 @@ object AutoConnector {
         EngineMode.WARP_PSIPHON, EngineMode.DIRECT_PSIPHON -> 240_000L
         // Tor bootstraps over bridges through hop 1 (up to 90 s per batch).
         EngineMode.DIRECT_TOR -> 300_000L
+        EngineMode.SNOWFLAKE -> 240000L
         EngineMode.XRAY_CF -> 75_000L
     }
 

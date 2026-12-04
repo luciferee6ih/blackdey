@@ -1,6 +1,7 @@
 package com.uacspoofer.mobile.ui
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AcUnit
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.FlightTakeoff
@@ -148,10 +149,18 @@ internal object EngineCatalog {
         icon = Icons.Outlined.Route, mode = EngineMode.DIRECT_PSIPHON,
     )
 
+    /** Tor through WebRTC volunteer proxies. */
+    val Snowflake = EngineInfo(
+        key = EngineMode.SNOWFLAKE.id, latin = EngineMode.SNOWFLAKE.label, persian = EngineMode.SNOWFLAKE.label,
+        subtitleEn = "Tor through WebRTC volunteer proxies", subtitleFa = "Tor از راه پراکسی‌های داوطلب WebRTC (Snowflake)",
+        icon = Icons.Outlined.AcUnit, mode = EngineMode.SNOWFLAKE,
+    )
+
     /** Every known engine, in rail order. */
     val all: List<EngineInfo> = listOf(
         Parvaz, Sayeh, Shahpar, Tir, Rubah, WireGuard, Geph, Amnezia, Outline, OpenVpn,
         WarpPsiphon, DirectTor, DirectPsiphon,
+        Snowflake,
     )
     val subEngines: List<EngineInfo> = listOf(Nur, Abr, Pol, Auto)
 

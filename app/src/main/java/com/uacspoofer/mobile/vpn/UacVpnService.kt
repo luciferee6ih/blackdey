@@ -651,7 +651,7 @@ class UacVpnService : VpnService() {
                         activeEngine.isAmnezia -> connectAmneziaEngine(token, settings)
                         activeEngine.isOutline -> connectOutlineEngine(token, settings)
                         activeEngine.isOpenVpn -> connectOpenVpnEngine(token, settings)
-                        activeEngine.isChain -> connectChainEngine(token, settings)
+                        activeEngine.onChainPlumbing -> connectChainEngine(token, settings)
                         else -> {
                             val profile = profileStore.selectedProfile()
                             connectXray(token, settings, profile)
@@ -694,7 +694,7 @@ class UacVpnService : VpnService() {
                 if (activeEngine.isOpenVpn && ConnectionStateStore.state.value != ConnectionState.CONNECTING) {
                     OpenVpnStatusStore.reset()
                 }
-                if (activeEngine.isChain && ConnectionStateStore.state.value != ConnectionState.CONNECTING) {
+                if (activeEngine.onChainPlumbing && ConnectionStateStore.state.value != ConnectionState.CONNECTING) {
                     ChainStatusStore.reset()
                 }
             } catch (error: Throwable) {
@@ -732,7 +732,7 @@ class UacVpnService : VpnService() {
                     OpenVpnStatusStore.update { it.copy(phase = OpenVpnPhase.FAILED, detail = error.message.orEmpty().take(160)) }
                     AppLogRepository.warning(LogSource.SERVICE, "[OPENVPN] failed: ${error.message.orEmpty().take(160)}")
                 }
-                if (activeEngine.isChain) {
+                if (activeEngine.onChainPlumbing) {
                     ChainStatusStore.update { it.copy(phase = ChainPhase.FAILED, detail = error.message.orEmpty().take(160)) }
                     AppLogRepository.warning(LogSource.SERVICE, "[${activeEngine.logTag}] failed: ${error.message.orEmpty().take(160)}")
                 }
@@ -812,7 +812,7 @@ class UacVpnService : VpnService() {
                 check(openVpnCoordinator.supportsPause()) { "Pause needs «Iranian sites direct» for OpenVPN" }
                 AppLogRepository.info(LogSource.SERVICE, "[OPENVPN] pause=$paused via the Iran split")
             }
-            activeEngine.isChain -> {
+            activeEngine.onChainPlumbing -> {
                 // Pause is the Iran split's direct-only mode (the flag was set above).
                 check(chainCoordinator.supportsPause()) { "Pause needs «Iranian sites direct» for ${activeEngine.label}" }
                 AppLogRepository.info(LogSource.SERVICE, "[${activeEngine.logTag}] pause=$paused via the Iran split")
@@ -891,7 +891,7 @@ class UacVpnService : VpnService() {
         when {
             activeEngine.isFoxy -> foxyCoordinator.reload(VpnPauseStore.isPaused())
             activeEngine.isWireGuard -> wgCoordinator.reload(VpnPauseStore.isPaused())
-            activeEngine.isPow || activeEngine.isTor || activeEngine.isGeph || activeEngine.isAmnezia || activeEngine.isOutline || activeEngine.isOpenVpn || activeEngine.isChain -> {
+            activeEngine.isPow || activeEngine.isTor || activeEngine.isGeph || activeEngine.isAmnezia || activeEngine.isOutline || activeEngine.isOpenVpn || activeEngine.onChainPlumbing -> {
                 // SOCKS match is live; nothing to rebuild.
                 AppLogRepository.info(LogSource.SERVICE, "Whitelist live for PoW/Tor SOCKS (no reload)")
             }
@@ -1081,7 +1081,7 @@ class UacVpnService : VpnService() {
     }
 
     private fun requestSwitchProfile() {
-        if (engineModeStore.snapshot().isTor || engineModeStore.snapshot().isPow || engineModeStore.snapshot().isFoxy || engineModeStore.snapshot().isWireGuard || engineModeStore.snapshot().isGeph || engineModeStore.snapshot().isAmnezia || engineModeStore.snapshot().isOutline || engineModeStore.snapshot().isOpenVpn || engineModeStore.snapshot().isChain) {
+        if (engineModeStore.snapshot().isTor || engineModeStore.snapshot().isPow || engineModeStore.snapshot().isFoxy || engineModeStore.snapshot().isWireGuard || engineModeStore.snapshot().isGeph || engineModeStore.snapshot().isAmnezia || engineModeStore.snapshot().isOutline || engineModeStore.snapshot().isOpenVpn || engineModeStore.snapshot().onChainPlumbing) {
             AppLogRepository.info(LogSource.SERVICE, "Profile switch ignored while a dedicated engine is selected")
             return
         }
@@ -2240,7 +2240,7 @@ class UacVpnService : VpnService() {
         settings: AdvancedSettingsData,
     ): android.os.ParcelFileDescriptor? {
         val routing = AppRoutingPreferences.snapshot(this)
-        val torRelay = activeEngine.isTor || activeEngine.isFoxy || activeEngine.isWireGuard || activeEngine.isGeph || activeEngine.isAmnezia || activeEngine.isOutline || activeEngine.isOpenVpn || activeEngine.isChain
+        val torRelay = activeEngine.isTor || activeEngine.isFoxy || activeEngine.isWireGuard || activeEngine.isGeph || activeEngine.isAmnezia || activeEngine.isOutline || activeEngine.isOpenVpn || activeEngine.onChainPlumbing
         val dns = if (torRelay) TorTunRelayConfig.MAP_DNS else settings.nativeDns
         AppLogRepository.debug(
             LogSource.TUN,
@@ -2386,7 +2386,7 @@ class UacVpnService : VpnService() {
         activeEngine.isAmnezia -> amneziaCoordinator.tunStats()
         activeEngine.isOutline -> outlineCoordinator.tunStats()
         activeEngine.isOpenVpn -> openVpnCoordinator.tunStats()
-        activeEngine.isChain -> chainCoordinator.tunStats()
+        activeEngine.onChainPlumbing -> chainCoordinator.tunStats()
         else -> nativeTunEngine.stats()
     }
 
@@ -2401,7 +2401,7 @@ class UacVpnService : VpnService() {
         activeEngine.isAmnezia -> TunStats.ZERO
         activeEngine.isOutline -> TunStats.ZERO
         activeEngine.isOpenVpn -> TunStats.ZERO
-        activeEngine.isChain -> TunStats.ZERO
+        activeEngine.onChainPlumbing -> TunStats.ZERO
         else -> nativeTunEngine.probeStats()
     }
 
@@ -2417,7 +2417,7 @@ class UacVpnService : VpnService() {
         activeEngine.isAmnezia -> amneziaCoordinator.isRunning()
         activeEngine.isOutline -> outlineCoordinator.isRunning()
         activeEngine.isOpenVpn -> openVpnCoordinator.isRunning()
-        activeEngine.isChain -> chainCoordinator.isRunning()
+        activeEngine.onChainPlumbing -> chainCoordinator.isRunning()
         isProxyMode() -> proxyCore.isRunning()
         else -> nativeTunEngine.isRunning()
     }
@@ -2679,7 +2679,7 @@ class UacVpnService : VpnService() {
 
     private fun maybePrewarm(reason: String) {
         if (!resourcesActive || ConnectionStateStore.state.value != ConnectionState.CONNECTED) return
-        if (activeEngine.isTor || activeEngine.isPow || activeEngine.isDirect || activeEngine.isFoxy || activeEngine.isWireGuard || activeEngine.isGeph || activeEngine.isAmnezia || activeEngine.isOutline || activeEngine.isOpenVpn || activeEngine.isChain) return
+        if (activeEngine.isTor || activeEngine.isPow || activeEngine.isDirect || activeEngine.isFoxy || activeEngine.isWireGuard || activeEngine.isGeph || activeEngine.isAmnezia || activeEngine.isOutline || activeEngine.isOpenVpn || activeEngine.onChainPlumbing) return
         if (!advancedSettingsStore.snapshot().prewarm) return
         val now = android.os.SystemClock.elapsedRealtime()
         if (now - lastPrewarmAt < PREWARM_MIN_GAP_MS) return
@@ -2819,7 +2819,7 @@ class UacVpnService : VpnService() {
                     if (!ok) nextDelayMs = 15_000L
                     continue
                 }
-                if (activeEngine.isChain) {
+                if (activeEngine.onChainPlumbing) {
                     val tag = "[${activeEngine.logTag}]"
                     if (!activeCoreRunning()) {
                         AppLogRepository.warning(LogSource.SERVICE, "$tag a leg or the relay exited; recovering")
@@ -3049,7 +3049,7 @@ class UacVpnService : VpnService() {
                         activeEngine.isAmnezia -> connectAmneziaEngine(recoveryToken, settings)
                         activeEngine.isOutline -> connectOutlineEngine(recoveryToken, settings)
                         activeEngine.isOpenVpn -> connectOpenVpnEngine(recoveryToken, settings)
-                        activeEngine.isChain -> connectChainEngine(recoveryToken, settings)
+                        activeEngine.onChainPlumbing -> connectChainEngine(recoveryToken, settings)
                         else -> connectXray(recoveryToken, settings, profile, recovering = true)
                     }
                 }
@@ -3192,7 +3192,7 @@ class UacVpnService : VpnService() {
         activeEngine.isAmnezia -> amneziaCoordinator.socksPort().takeIf { it > 0 } ?: advancedSettingsStore.snapshot().socksPort
         activeEngine.isOutline -> outlineCoordinator.socksPort().takeIf { it > 0 } ?: advancedSettingsStore.snapshot().socksPort
         activeEngine.isOpenVpn -> openVpnCoordinator.socksPort().takeIf { it > 0 } ?: advancedSettingsStore.snapshot().socksPort
-        activeEngine.isChain -> chainCoordinator.socksPort().takeIf { it > 0 } ?: advancedSettingsStore.snapshot().socksPort
+        activeEngine.onChainPlumbing -> chainCoordinator.socksPort().takeIf { it > 0 } ?: advancedSettingsStore.snapshot().socksPort
         activeEngine.isTor -> torCoordinator.publicSocksPort().takeIf { it > 0 }
             ?: torEngineStore.snapshot().socksPort
         else -> advancedSettingsStore.snapshot().socksPort

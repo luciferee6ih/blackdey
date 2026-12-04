@@ -20,6 +20,8 @@ enum class ChainInner(val label: String) {
     TOR("Tor"),
     /** geph5-client: no upstream proxy setting (see [ChainSpecs.innerAcceptsUpstream]). */
     GEPH("Geph"),
+    /** tor with the official Snowflake client as its transport (single-core engine 14). */
+    SNOWFLAKE("Tor Snowflake"),
 }
 
 /** One chain engine: which outer leg carries which inner core, under which engine. */
@@ -33,8 +35,13 @@ object ChainSpecs {
     val DIRECT_TOR = ChainSpec(EngineMode.DIRECT_TOR, ChainOuter.DIRECT, ChainInner.TOR)
     val DIRECT_PSIPHON = ChainSpec(EngineMode.DIRECT_PSIPHON, ChainOuter.DIRECT, ChainInner.PSIPHON)
 
+    /** Single-core engines: one core dialing the network itself, on the same plumbing. */
+    val SNOWFLAKE = ChainSpec(EngineMode.SNOWFLAKE, ChainOuter.NONE, ChainInner.SNOWFLAKE)
+
     /** Every chain engine shipped. WARP -> Geph is not here: see [innerAcceptsUpstream]. */
-    val all: List<ChainSpec> = listOf(WARP_PSIPHON, DIRECT_TOR, DIRECT_PSIPHON)
+    val chains: List<ChainSpec> = listOf(WARP_PSIPHON, DIRECT_TOR, DIRECT_PSIPHON)
+    val singleCore: List<ChainSpec> = listOf(SNOWFLAKE)
+    val all: List<ChainSpec> = chains + singleCore
 
     fun of(mode: EngineMode): ChainSpec? = all.firstOrNull { it.mode == mode }
 

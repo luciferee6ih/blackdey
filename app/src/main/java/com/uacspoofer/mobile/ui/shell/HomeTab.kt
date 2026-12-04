@@ -296,7 +296,7 @@ private fun ConnectStep(location: CurrentLocation) {
         engine.isAmnezia -> 0 to amnezia.detail
         engine.isOutline -> 0 to outline.detail
         engine.isOpenVpn -> 0 to openVpn.detail
-        engine.isChain -> 0 to chain.detail
+        engine.onChainPlumbing -> 0 to chain.detail
         else -> 0 to ""
     }
     var seconds by remember { androidx.compose.runtime.mutableIntStateOf(0) }

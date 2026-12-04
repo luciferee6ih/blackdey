@@ -54,6 +54,11 @@ internal object ChainAvailability {
                 }
             }
             ChainInner.GEPH -> "Geph cannot dial through a local proxy"
+            ChainInner.SNOWFLAKE -> when {
+                TorDaemon(context).locateTorBinary() == null -> "Tor core missing"
+                !File(libs, "libsnowflake.so").isFile -> "Snowflake client (libsnowflake.so) missing"
+                else -> null
+            }
         }
     }
 

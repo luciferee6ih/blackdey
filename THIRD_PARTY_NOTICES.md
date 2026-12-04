@@ -187,6 +187,15 @@ The manual ClientHello fragmentation presets are adapted from [patterniha/Server
 - Bundled data: `app/src/main/assets/vpngate/servers.csv`, a copy of the public server list of the VPN Gate Academic Experiment Project (University of Tsukuba, https://www.vpngate.net/), served by its public API `http://www.vpngate.net/api/iphone/`: volunteer-run relays, each row with the OpenVPN profile VPN Gate publishes for it. The app refreshes it from the same API at run time. VPN Gate is a name of its owners; this app is not affiliated with or endorsed by the VPN Gate project. The profiles the user imports are tried before it.
 - OpenVPN is a registered trademark of OpenVPN Inc.; this app is not affiliated with or endorsed by OpenVPN Inc. and uses no OpenVPN Inc. code.
 
+## Snowflake client (Tor Snowflake engine)
+
+- Version: tag `v2.15.4` at `1c644981fb5628880eb7d66baa8099a02aad4052` (module `gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/snowflake/v2`, directory `client`)
+- Purpose: the WebRTC pluggable transport of the Tor Snowflake engine (engine 14). Built unmodified into the separate executable `libsnowflake.so` (arm64-v8a, armeabi-v7a) by `core/snowflake/build-android.sh` in CI; tor starts it as its transport, it is not linked into the app process
+- License: BSD-3-Clause, Copyright (c) 2016, Serene Han, Arlo Breault and the Tor Project (`third_party/snowflake-LICENSE.txt`). Its Go dependencies (pion WebRTC, uTLS, xtaci kcp/smux and others, versions in the upstream `go.sum` at that tag) keep their own licences (MIT, BSD-3-Clause, Apache-2.0)
+- Upstream: https://gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/snowflake
+- Bridge lines: the two official Snowflake bridge lines from that tag's `client/torrc` (`engine/snowflake/SnowflakeTorrc.kt`); a second STUN server set for networks that block port 3478. Volunteer proxies are handed out by the Snowflake broker at run time; none are bundled.
+- Snowflake and Tor are names of the Tor Project; this app is not affiliated with or endorsed by the Tor Project.
+
 ## Natural Earth
 
 - Data: Admin 0 – Countries, 1:50m (`ne_50m_admin_0_countries`)

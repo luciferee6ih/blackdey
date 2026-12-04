@@ -1,6 +1,7 @@
 package com.uacspoofer.mobile.ui.shell
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AcUnit
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.FlightTakeoff
@@ -40,6 +41,7 @@ val EngineMode.icon: ImageVector
         EngineMode.OUTLINE -> Icons.Outlined.Key
         EngineMode.OPENVPN -> Icons.Outlined.VpnLock
         EngineMode.WARP_PSIPHON, EngineMode.DIRECT_TOR, EngineMode.DIRECT_PSIPHON -> Icons.Outlined.ChainRouteIcon
+        EngineMode.SNOWFLAKE -> Icons.Outlined.AcUnit
     }
 
 val EngineMode.descFa: String
@@ -57,6 +59,7 @@ val EngineMode.descFa: String
         EngineMode.WARP_PSIPHON -> "زنجیره: WARP لایهٔ اول، Psiphon از روی آن خروجی را انتخاب می‌کند"
         EngineMode.DIRECT_TOR -> "زنجیره: DIRECT UAC اتصال پل‌های Tor را حمل می‌کند"
         EngineMode.DIRECT_PSIPHON -> "زنجیره: DIRECT UAC اتصال Psiphon را حمل می‌کند"
+        EngineMode.SNOWFLAKE -> "Tor با Snowflake: پراکسی‌های داوطلب WebRTC به‌جای پل ثابت"
     }
 
 object SubEngines {

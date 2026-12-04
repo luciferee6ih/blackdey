@@ -102,7 +102,7 @@ internal object LivePing {
             } else {
                 com.uacspoofer.mobile.engine.openvpn.OpenVpnStatusStore.socksPort.takeIf { it > 0 } ?: advanced.socksPort
             }
-            engine.isChain -> "127.0.0.1" to if (proxy) {
+            engine.onChainPlumbing -> "127.0.0.1" to if (proxy) {
                 advanced.socksPort
             } else {
                 com.uacspoofer.mobile.engine.chain.ChainStatusStore.socksPort.takeIf { it > 0 } ?: advanced.socksPort

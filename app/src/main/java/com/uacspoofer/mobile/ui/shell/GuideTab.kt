@@ -72,6 +72,7 @@ internal val GUIDE: List<GuideSection> = listOf(
             GuideItem("WARP → Psiphon", "زنجیرهٔ دولایه: اول WARP (همان اتصال WARP UAC، MASQUE روی HTTP/2) وصل می‌شود و Psiphon همهٔ اتصال‌هایش را از داخل آن می‌زند و کشور خروجی را انتخاب می‌کند؛ پس خروجی شما Psiphon است، نه WARP که گاهی ایران نشان داده می‌شود. بعد از اتصال کشور خروجی بررسی می‌شود و اگر ایران بود، روش بعدی Psiphon امتحان می‌شود.", "WARP → Psiphon" to Route.CHAIN_WARP_PSIPHON),
             GuideItem("DIRECT → Tor", "زنجیره: DIRECT UAC (بدون سرور، شکل‌دادن به دست‌دادن TLS) اتصال پل‌های WebTunnel شبکهٔ Tor را حمل می‌کند. پل‌ها همان پل‌های موتور Tor هستند. اگر خروجی ایران بود، دستهٔ بعدی پل‌ها امتحان می‌شود. کند است ولی بیشترین ناشناسی را دارد.", "DIRECT → Tor" to Route.CHAIN_DIRECT_TOR),
             GuideItem("DIRECT → Psiphon", "زنجیره: DIRECT UAC اتصال Psiphon را حمل می‌کند؛ اول Psiphon از راه CDN (fronted meek)، بعد روش‌های مستقیم. Psiphon کشور خروجی را انتخاب می‌کند و اگر ایران بود، روش بعدی امتحان می‌شود.", "DIRECT → Psiphon" to Route.CHAIN_DIRECT_PSIPHON),
+            GuideItem(EngineMode.SNOWFLAKE.label, "<function guide at 0xffffa1f3ce00>", EngineMode.SNOWFLAKE.label to Route.SNOWFLAKE),
             GuideItem("DIRECT UAC", "بدون سرور: فقط بسته‌ها طوری فرستاده می‌شوند که فیلتر (DPI) آن‌ها را نشناسد. IP شما عوض نمی‌شود.", "تنظیمات DIRECT UAC" to Route.DIRECT_SETTINGS),
         ),
     ),

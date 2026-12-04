@@ -12,6 +12,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.Text
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AcUnit
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Pets
@@ -108,6 +109,7 @@ internal fun EngineMode.identityAccent(): Color = when (this) {
     EngineMode.WARP_PSIPHON -> Color(0xFF5FD3F3)
     EngineMode.DIRECT_TOR -> Color(0xFFD9A8F0)
     EngineMode.DIRECT_PSIPHON -> Color(0xFFF5D76E)
+    EngineMode.SNOWFLAKE -> Color(0xFF9FD8FF)
 }
 
 internal fun EngineMode.toHomeRemoteSlot(): HomeRemoteSlot = when (this) {
@@ -121,7 +123,7 @@ internal fun EngineMode.toHomeRemoteSlot(): HomeRemoteSlot = when (this) {
     EngineMode.AMNEZIA -> HomeRemoteSlot.Other
     EngineMode.OUTLINE -> HomeRemoteSlot.Other
     EngineMode.OPENVPN -> HomeRemoteSlot.Other
-    EngineMode.WARP_PSIPHON, EngineMode.DIRECT_TOR, EngineMode.DIRECT_PSIPHON -> HomeRemoteSlot.Other
+    EngineMode.WARP_PSIPHON, EngineMode.DIRECT_TOR, EngineMode.DIRECT_PSIPHON, EngineMode.SNOWFLAKE -> HomeRemoteSlot.Other
 }
 
 @Composable
@@ -139,6 +141,7 @@ private fun EngineMode.identityIcon(): ImageVector = when (this) {
     EngineMode.OUTLINE -> Icons.Outlined.Key
     EngineMode.OPENVPN -> Icons.Outlined.VpnLock
     EngineMode.WARP_PSIPHON, EngineMode.DIRECT_TOR, EngineMode.DIRECT_PSIPHON -> Icons.Outlined.Route
+    EngineMode.SNOWFLAKE -> Icons.Outlined.AcUnit
 }
 
 private fun EngineMode.shortName(): String = info.latin

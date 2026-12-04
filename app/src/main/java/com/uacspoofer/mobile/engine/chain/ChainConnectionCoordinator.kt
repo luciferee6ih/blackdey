@@ -5,6 +5,7 @@ import android.os.ParcelFileDescriptor
 import com.uacspoofer.mobile.engine.EngineMode
 import com.uacspoofer.mobile.engine.chain.legs.DirectOuterLeg
 import com.uacspoofer.mobile.engine.chain.legs.PsiphonInnerLeg
+import com.uacspoofer.mobile.engine.chain.legs.SnowflakeInnerLeg
 import com.uacspoofer.mobile.engine.chain.legs.TorInnerLeg
 import com.uacspoofer.mobile.engine.chain.legs.WarpOuterLeg
 import com.uacspoofer.mobile.engine.tor.TorThroughputProbe
@@ -33,7 +34,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 class ChainMissingException(reason: String) : IllegalStateException(reason)
 
 /**
- * The chain engines (11 WARP -> Psiphon, 12 DIRECT -> Tor, 13 DIRECT -> Psiphon) on the shared
+ * The chain engines (11 WARP -> Psiphon, 12 DIRECT -> Tor, 13 DIRECT -> Psiphon) and the
+ * single-core engines (14 onward: one core, no hop 1, [ChainOuter.NONE]) on the shared
  * plumbing: [ChainRunner] brings up the outer leg's loopback SOCKS5 and the inner core dialing
  * through it, with the real request and the exit check (an exit in Iran is marked bad and the
  * next attempt tried, remembered in [ChainStore]). Device traffic then takes the relay the
@@ -102,6 +104,7 @@ internal class ChainConnectionCoordinator(private val service: VpnService) {
                 ChainInner.PSIPHON -> PsiphonInnerLeg(service, spec.outer, legLog)
                 ChainInner.TOR -> TorInnerLeg(app, legLog)
                 ChainInner.GEPH -> throw ChainMissingException("Geph cannot dial through a local proxy")
+                ChainInner.SNOWFLAKE -> SnowflakeInnerLeg(app, legLog)
             }
             outer = o
             inner = i
@@ -109,7 +112,7 @@ internal class ChainConnectionCoordinator(private val service: VpnService) {
             val runner = ChainRunner(
                 spec, o, i, ChainNetProbe, ChainAppLog,
                 freePort = { WgProbe.freePort() },
-                onPhase = { phase, detail -> ChainStatusStore.update { it.copy(phase = phase, detail = persian(phase, detail), engineId = mode.id) } },
+                onPhase = { phase, detail -> ChainStatusStore.update { it.copy(phase = phase, detail = persian(spec, phase, detail), engineId = mode.id) } },
             )
             this.runner = runner
             val chain = runner.run(store.memory(mode)) { attempt, result -> runCatching { store.record(mode, attempt.key, result) } }
@@ -157,9 +160,9 @@ internal class ChainConnectionCoordinator(private val service: VpnService) {
         }
     }
 
-    private fun persian(phase: ChainPhase, detail: String): String = when (phase) {
+    private fun persian(spec: ChainSpec, phase: ChainPhase, detail: String): String = when (phase) {
         ChainPhase.OUTER -> "لایهٔ اول: $detail"
-        ChainPhase.INNER -> "لایهٔ دوم: $detail"
+        ChainPhase.INNER -> if (spec.outer == ChainOuter.NONE) "در حال اتصال: $detail" else "لایهٔ دوم: $detail"
         ChainPhase.REQUEST -> "اولین درخواست واقعی · $detail"
         ChainPhase.EXIT_CHECK -> "بررسی کشور خروجی · $detail"
         ChainPhase.FAILED -> "وصل نشد · $detail"

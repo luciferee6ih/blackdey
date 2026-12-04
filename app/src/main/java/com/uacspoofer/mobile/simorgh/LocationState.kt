@@ -175,7 +175,7 @@ object LocationState {
                 engine.isAmnezia -> rep[4]
                 engine.isOutline -> rep[5]
                 engine.isOpenVpn -> rep[6]
-                engine.isChain -> rep[7]
+                engine.onChainPlumbing -> rep[7]
                 else -> ""
             }.trim().uppercase(Locale.ROOT).takeIf { it.length == 2 }.orEmpty()
             CurrentLocation(conn, sel, running, exit, engineCode)
