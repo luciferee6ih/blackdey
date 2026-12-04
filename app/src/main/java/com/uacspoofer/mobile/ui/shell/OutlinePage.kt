@@ -46,8 +46,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Outline engine: the user's own Outline access keys (an `ss://` key, an `ssconf://` dynamic
- * key, a QR image, a `.txt`/`.json` file or pasted text), «automatic» or one picked key.
+ * Outline engine: the built-in pool (used by «automatic» after the user's keys, so the engine
+ * works with nothing imported), the user's own Outline access keys (an `ss://` key, an
+ * `ssconf://` dynamic key, a QR image, a `.txt`/`.json` file or pasted text), «automatic» or one
+ * picked key.
  */
 @Composable
 internal fun OutlinePage(onBack: () -> Unit, onConnect: () -> Unit) {
@@ -96,7 +98,7 @@ internal fun OutlinePage(onBack: () -> Unit, onConnect: () -> Unit) {
         }
     }
 
-    SubPage(title = "Outline", onBack = onBack, subtitle = "کلید دسترسی Outline خودتان") {
+    SubPage(title = "Outline", onBack = onBack, subtitle = "سرورهای داخلی یا کلید Outline خودتان") {
         if (!available) item(key = "missing") {
             SNote("هستهٔ Outline در این نسخه از برنامه نیست (فقط در نسخه‌های arm64-v8a و armeabi-v7a ساخته‌شده در GitHub هست).", tone = LocalSx.current.warn)
         }
@@ -104,7 +106,7 @@ internal fun OutlinePage(onBack: () -> Unit, onConnect: () -> Unit) {
             SNote("فضای امن کلیدهای Outline خوانده نشد. با «پاک کردن همه» از نو شروع کنید.", tone = LocalSx.current.bad)
         }
         item(key = "import") {
-            SGroup("افزودن کلید", footer = "فقط کلیدهایی که خودتان دارید: کلید ss:// یا کلید پویای ssconf:// (از Outline Manager یا سرور خودتان)، تصویر QR، یا فایل .txt / .json. کلید پویا پیش از هر اتصال دوباره خوانده می‌شود. برنامه هیچ سروری از خودش ندارد.") {
+            SGroup("افزودن کلید", footer = "کلیدهایی که خودتان دارید: کلید ss:// یا کلید پویای ssconf:// (از Outline Manager یا سرور خودتان)، تصویر QR، یا فایل .txt / .json. کلید پویا پیش از هر اتصال دوباره خوانده می‌شود. بدون این‌ها هم «خودکار» با سرورهای داخلی برنامه وصل می‌شود؛ کلیدهای شما همیشه اول امتحان می‌شوند.") {
                 SRow(Icons.Outlined.ContentPaste, "از کلیپ‌بورد", "کلید ss:// یا ssconf://") {
                     val cm = context.getSystemService(ClipboardManager::class.java)
                     importText(runCatching { cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString() }.getOrNull().orEmpty())
@@ -125,7 +127,7 @@ internal fun OutlinePage(onBack: () -> Unit, onConnect: () -> Unit) {
             }
         }
         item(key = "head") { SectionTitle("کلیدها (${library.keys.size})") }
-        if (library.keys.isEmpty()) item(key = "empty") {
+        if (library.isEmpty) item(key = "empty") {
             SNote("هنوز کلیدی نیست. کلید Outline خودتان را از بالا اضافه کنید.")
         } else item(key = "auto") {
             Row(
@@ -138,7 +140,11 @@ internal fun OutlinePage(onBack: () -> Unit, onConnect: () -> Unit) {
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     SText("خودکار", size = 15.sp)
-                    SText("بهترین کلید اول؛ اگر خروجی ایران بود، بعدی", size = 12.sp, color = LocalSx.current.textDim, maxLines = 1)
+                    SText(
+                        if (library.pool.isEmpty()) "بهترین کلید اول؛ اگر خروجی ایران بود، بعدی"
+                        else "کلیدهای شما، بعد ${library.pool.size} سرور داخلی؛ اگر خروجی ایران بود، بعدی",
+                        size = 12.sp, color = LocalSx.current.textDim, maxLines = 1,
+                    )
                 }
             }
         }

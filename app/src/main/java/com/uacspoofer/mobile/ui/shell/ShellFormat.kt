@@ -48,7 +48,7 @@ val EngineMode.descFa: String
         EngineMode.WIREGUARD -> "کانفیگ WireGuard خودتان، Proton VPN یا Windscribe با حساب خودتان"
         EngineMode.GEPH -> "Geph رایگان، بدون ایمیل و فایل؛ یا حساب Geph خودتان"
         EngineMode.AMNEZIA -> "سرورهای داخلی، یا کانفیگ AmneziaWG خودتان (.conf، QR، لینک یا کلید vpn://)"
-        EngineMode.OUTLINE -> "کلید Outline خودتان (ss://، کلید پویای ssconf:// یا QR)"
+        EngineMode.OUTLINE -> "سرورهای داخلی، یا کلید Outline خودتان (ss://، کلید پویای ssconf:// یا QR)"
     }
 
 object SubEngines {

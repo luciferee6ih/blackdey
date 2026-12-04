@@ -111,10 +111,10 @@ internal object EngineCatalog {
         icon = Icons.Outlined.Security, mode = EngineMode.AMNEZIA,
     )
 
-    /** Engine 9: Outline, the user's own Outline access keys. */
+    /** Engine 9: Outline, a built-in pool plus the user's own Outline access keys. */
     val Outline = EngineInfo(
         key = "outline", latin = "Outline", persian = "Outline",
-        subtitleEn = "Your own Outline access keys", subtitleFa = "کلید Outline خودتان",
+        subtitleEn = "Built-in pool or your own Outline access keys", subtitleFa = "سرورهای داخلی یا کلید Outline خودتان",
         icon = Icons.Outlined.Key, mode = EngineMode.OUTLINE,
     )
 

@@ -7,8 +7,8 @@ import org.json.JSONObject
  * One Outline access key: a Shadowsocks server (AEAD cipher and secret), plus the optional salt
  * prefix Outline keys can carry (`prefix=`, a disguise for the first bytes of each connection).
  *
- * Only the user's own keys end up here (an `ss://` key, an Outline `ssconf://` dynamic key, a QR
- * code, a `.txt`/`.json` file or text they pasted); the app ships none.
+ * Either one of the user's own keys (an `ss://` key, an Outline `ssconf://` dynamic key, a QR
+ * code, a `.txt`/`.json` file or text they pasted) or one of the built-in pool ([OutlinePool]).
  *
  * A dynamic key ([dynamicUrl]) is re-fetched before each connect, so the server behind it can
  * change without the user importing anything again; the fields here are its last fetched copy.

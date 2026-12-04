@@ -32,14 +32,27 @@ data class OutlineLibrary(
     val selectedId: String? = null,
     val results: Map<String, OutlineResult> = emptyMap(),
     val storageError: Boolean = false,
+    /**
+     * The keys shipped with the app or refreshed from Shadowmere ([OutlinePool]): never written
+     * to the encrypted store. «Automatic» tries them after the user's own keys.
+     */
+    val pool: List<OutlineKey> = emptyList(),
 ) {
     val selected: OutlineKey? get() = keys.firstOrNull { it.id == selectedId }
+
+    /** Nothing to run at all: no key of the user's and no built-in pool. */
+    val isEmpty: Boolean get() = keys.isEmpty() && pool.isEmpty()
 }
 
-/** The user's Outline access keys, encrypted at rest (they carry the server secrets). */
+/**
+ * The user's Outline access keys, encrypted at rest (they carry the server secrets), beside the
+ * built-in pool ([OutlinePool]). Results of both are kept here, so a pool key that failed or came
+ * out in Iran stays at the end of «automatic» across restarts.
+ */
 class OutlineStore private constructor(context: Context) {
     private val secret = SecretFile(context, "outline-keys.bin", KEY_ALIAS)
-    private val mutable = MutableStateFlow(load())
+    @Volatile private var poolKeys: List<OutlineKey> = OutlinePool.load(context).keys
+    private val mutable = MutableStateFlow(load().let { lib -> lib.copy(pool = poolKeys, results = pruned(lib.results, poolKeys)) })
     val library: StateFlow<OutlineLibrary> = mutable.asStateFlow()
 
     fun snapshot(): OutlineLibrary = mutable.value
@@ -103,6 +116,18 @@ class OutlineStore private constructor(context: Context) {
         lib.copy(selectedId = valid, results = results)
     }
 
+    /**
+     * A refreshed pool ([OutlinePoolRefresh]). Only the in-memory library changes: the pool lives
+     * in its own file, and results of keys no longer listed are dropped the next time the store
+     * is written.
+     */
+    @Synchronized
+    fun setPool(keys: List<OutlineKey>) {
+        poolKeys = keys
+        val current = mutable.value
+        mutable.value = current.copy(pool = keys, results = pruned(current.results, keys))
+    }
+
     @Synchronized
     fun recordResult(id: String, result: OutlineResult) = change { lib -> lib.copy(results = lib.results + (id to result)) }
 
@@ -126,7 +151,13 @@ class OutlineStore private constructor(context: Context) {
     @Synchronized
     fun wipe() {
         secret.delete()
-        mutable.value = OutlineLibrary()
+        mutable.value = OutlineLibrary(pool = poolKeys)
+    }
+
+    /** Results of pool keys no longer in the pool (a refresh or an app update dropped them) are forgotten. */
+    private fun pruned(results: Map<String, OutlineResult>, pool: List<OutlineKey>): Map<String, OutlineResult> {
+        val listed = pool.mapTo(HashSet()) { it.id }
+        return results.filterKeys { !OutlinePool.isPool(it) || it in listed }
     }
 
     companion object {

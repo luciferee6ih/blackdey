@@ -16,7 +16,7 @@ enum class EngineMode(val id: String) {
     GEPH("geph"),
     /** Engine 8: Amnezia, a built-in pool plus the user's own AmneziaWG configs on the amneziawg-go core. */
     AMNEZIA("amnezia"),
-    /** Engine 9: Outline, the user's own Outline (Shadowsocks) access keys on the Outline SDK core. */
+    /** Engine 9: Outline, a built-in pool plus the user's own Outline (Shadowsocks) access keys on the Outline SDK core. */
     OUTLINE("outline");
 
     val isTor: Boolean get() = this == TOR_WEBTUNNEL

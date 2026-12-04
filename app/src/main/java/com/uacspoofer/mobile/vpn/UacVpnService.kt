@@ -49,6 +49,7 @@ import com.uacspoofer.mobile.engine.amnezia.AmneziaPhase
 import com.uacspoofer.mobile.engine.amnezia.AmneziaStatusStore
 import com.uacspoofer.mobile.engine.outline.OutlineConnectionCoordinator
 import com.uacspoofer.mobile.engine.outline.OutlinePhase
+import com.uacspoofer.mobile.engine.outline.OutlinePoolRefresh
 import com.uacspoofer.mobile.engine.outline.OutlineStatusStore
 import com.uacspoofer.mobile.engine.geph.GephConnectionCoordinator
 import com.uacspoofer.mobile.engine.geph.GephPhase
@@ -162,6 +163,7 @@ class UacVpnService : VpnService() {
     @Volatile private var killSwitchFd: ParcelFileDescriptor? = null
     @Volatile private var autoReconnectAttempts = 0
     @Volatile private var autoReconnectJob: Job? = null
+    @Volatile private var outlinePoolJob: Job? = null
     @Volatile private var disconnectJob: Job? = null
     @Volatile private var disconnectInFlight = false
     @Volatile private var reconnectAfterDisconnect = false
@@ -909,6 +911,7 @@ class UacVpnService : VpnService() {
         AppLogRepository.info(LogSource.SERVICE, "Disconnect requested")
         NetworkGuardStore.markUserStopped()
         autoReconnectJob?.cancel()
+        outlinePoolJob?.cancel()
         ConnectRescueStore.hide()
         reconnectAfterDisconnect = false
         if (closeAppTasks) closeTasksAfterDisconnect = true
@@ -1980,7 +1983,7 @@ class UacVpnService : VpnService() {
         AppLogRepository.success(LogSource.SERVICE, "[AMNEZIA] Amnezia active ${amneziaCoordinator.activeLabel()}")
     }
 
-    /** Engine 9: Outline (the user's Outline access keys on the Outline SDK core) behind the same TUN relay. */
+    /** Engine 9: Outline (the built-in pool and the user's Outline access keys on the Outline SDK core) behind the same TUN relay. */
     private suspend fun connectOutlineEngine(token: Long, settings: AdvancedSettingsData) {
         coroutineContext.ensureActive()
         if (token != generation.get()) throw CancellationException("stale connect generation")
@@ -2971,6 +2974,26 @@ class UacVpnService : VpnService() {
         autoReconnectAttempts = 0
         autoReconnectJob?.cancel()
         startLanShare()
+        startOutlinePoolRefresh()
+    }
+
+    /**
+     * Shadowmere (the Outline engine's pool source) is filtered in Iran, so its newest keys are taken
+     * through whichever engine just came up, when due (every 30 minutes at most). A later session
+     * or a disconnect leaves this one: it only asks while its own session is the live one.
+     */
+    private fun startOutlinePoolRefresh() {
+        outlinePoolJob?.cancel()
+        if (!OutlinePoolRefresh.isDue(this)) return
+        val session = generation.get()
+        outlinePoolJob = serviceScope.launch {
+            // Let the first real traffic through before a list download competes with it.
+            delay(OUTLINE_POOL_REFRESH_DELAY_MS)
+            if (session != generation.get() || !resourcesActive) return@launch
+            val port = lanShareUpstreamPort()
+            runCatching { OutlinePoolRefresh.refreshIfDue(this@UacVpnService, port) }
+                .onFailure { if (it is CancellationException) throw it }
+        }
     }
 
     private fun lanShareUpstreamPort(): Int = when {
@@ -3375,6 +3398,8 @@ class UacVpnService : VpnService() {
         const val EXTRA_ROUTE_PROBE_ID = "route_probe_id"
 
         private const val TAG = "SMG-SNI"
+        /** How long a fresh session runs before the Outline pool refresh asks Shadowmere through it. */
+        private const val OUTLINE_POOL_REFRESH_DELAY_MS = 20_000L
         /** Auto failover: cached configs tried before re-bootstrapping. */
         private const val AUTO_FAILOVER_TRIES = 3
         /** Lets the first page loads finish before the background speed sample starts. */

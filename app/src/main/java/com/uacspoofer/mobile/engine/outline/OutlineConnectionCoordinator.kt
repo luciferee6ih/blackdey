@@ -28,9 +28,9 @@ import kotlinx.coroutines.withContext
 class OutlineNoKeyException : IllegalStateException("هنوز هیچ کلید Outline اضافه نشده است")
 
 /**
- * Outline engine: the user's own Outline access keys (Shadowsocks, with the salt prefix Outline
- * keys can carry) on the Outline core (the Outline SDK client, served as a loopback SOCKS5),
- * TUN -> hev/zeptun -> SOCKS, the relay the Amnezia and Geph engines use. Iranian sites (.ir and
+ * Outline engine: Outline (Shadowsocks) keys, the user's own (with the salt prefix Outline keys
+ * can carry) and the built-in pool of Shadowmere's public keys ([OutlinePool]), on the Outline
+ * core (the Outline SDK client, served as a loopback SOCKS5), TUN -> hev/zeptun -> SOCKS, the relay the Amnezia and Geph engines use. Iranian sites (.ir and
  * the app's Iran list) leave directly through the app's Iran split in front of the core when
  * «Iranian sites direct» is on.
  *
@@ -43,8 +43,9 @@ class OutlineNoKeyException : IllegalStateException("هنوز هیچ کلید Ou
  *     key is marked bad and the next one is tried.
  * The failure reason of every attempt is logged and kept with the key's result.
  *
- * Which keys: the one the user picked; on «automatic» every key, best measured first, keys with a
- * bad exit last.
+ * Which keys: the one the user picked; on «automatic» the user's keys first, then the built-in
+ * pool, each best measured first, keys with a bad exit last. With nothing imported the engine
+ * still connects on first use from the pool alone.
  */
 internal class OutlineConnectionCoordinator(private val service: VpnService) {
     private val app = service.applicationContext
@@ -88,19 +89,20 @@ internal class OutlineConnectionCoordinator(private val service: VpnService) {
             if (!OutlineCore.available(app)) throw OutlineMissingException()
             val store = OutlineStore.get(app)
             val library = store.snapshot()
-            if (library.keys.isEmpty()) throw OutlineNoKeyException()
+            if (library.isEmpty) throw OutlineNoKeyException()
             val proxyMode = settings.connectionMode == CONNECTION_MODE_PROXY
             val attempts = plan(library)
             AppLogRepository.info(
                 LogSource.SERVICE,
-                "[OUTLINE] connect: ${attempts.size} key(s), ${if (library.selected != null) "picked" else "automatic"}, split=${iranSplitOn()}",
+                "[OUTLINE] connect: ${attempts.size} key(s) of ${library.keys.size} own + ${library.pool.size} built-in, " +
+                    "${if (library.selected != null) "picked" else "automatic"}, split=${iranSplitOn()}",
             )
             var lastError: Throwable? = null
             val job = coroutineContext
             for ((n, planned) in attempts.withIndex()) {
                 coroutineContext.ensureActive()
                 var key = planned
-                val tag = "${n + 1}/${attempts.size} ${key.name}"
+                val tag = "${n + 1}/${attempts.size} ${key.name}${if (OutlinePool.isPool(key.id)) " (built-in)" else ""}"
                 publish(OutlinePhase.CONNECTING, "اتصال به ${key.name}", key)
                 val enginePort = WgProbe.freePort()
                 val started = SystemClock.elapsedRealtime()
@@ -194,28 +196,8 @@ internal class OutlineConnectionCoordinator(private val service: VpnService) {
         }
     }
 
-    /**
-     * The keys to try, in order. A key the user picked is tried alone (even one marked bad: they
-     * asked for it). «Automatic»: good results first by latency, then untested, then failed, keys
-     * with an Iranian exit last.
-     */
-    private fun plan(library: OutlineLibrary): List<OutlineKey> {
-        library.selected?.let { return listOf(it) }
-        val results = library.results
-        return library.keys.sortedWith(
-            compareBy<OutlineKey>(
-                { results[it.id]?.badExit == true },
-                {
-                    when (results[it.id]?.ok) {
-                        true -> 0
-                        null -> 1
-                        false -> 2
-                    }
-                },
-                { results[it.id]?.latencyMs ?: Long.MAX_VALUE },
-            ),
-        ).take(MAX_ATTEMPTS)
-    }
+    /** The keys this connect tries: [order], at most [MAX_ATTEMPTS]. */
+    private fun plan(library: OutlineLibrary): List<OutlineKey> = order(library).take(MAX_ATTEMPTS)
 
     /** A dynamic key is fetched again before each connect, as the Outline apps do; its last copy is the fallback. */
     private fun refreshDynamic(store: OutlineStore, key: OutlineKey, tag: String): OutlineKey {
@@ -316,6 +298,35 @@ internal class OutlineConnectionCoordinator(private val service: VpnService) {
         /** «Automatic» stops after this many keys so a long list never keeps the user waiting. */
         const val MAX_ATTEMPTS = 6
         private const val RELAY_MTU = 1500
+
+        /**
+         * Every key in the order «automatic» tries them. A key the user picked is tried alone (even
+         * one marked bad: they asked for it). Otherwise the user's own keys come before the built-in
+         * pool; within each, good results first by latency, then untested, then failed; keys with an
+         * Iranian exit last of all. A pool key the user also imported is tried once, as theirs. Pool
+         * keys start untested and one that fails sinks below the untested ones, so successive
+         * connects walk on through the pool.
+         */
+        internal fun order(library: OutlineLibrary): List<OutlineKey> {
+            library.selected?.let { return listOf(it) }
+            val results = library.results
+            val own = library.keys.mapTo(HashSet()) { it.id }
+            val pool = library.pool.filterNot { OutlinePool.ownIdOf(it.id) in own }
+            return (library.keys + pool).sortedWith(
+                compareBy<OutlineKey>(
+                    { results[it.id]?.badExit == true },
+                    { OutlinePool.isPool(it.id) },
+                    {
+                        when (results[it.id]?.ok) {
+                            true -> 0
+                            null -> 1
+                            false -> 2
+                        }
+                    },
+                    { results[it.id]?.latencyMs ?: Long.MAX_VALUE },
+                ),
+            )
+        }
 
         internal fun isIpLiteral(host: String): Boolean =
             host.isNotEmpty() && (host.all { it.isDigit() || it == '.' } && host.count { it == '.' } == 3 ||

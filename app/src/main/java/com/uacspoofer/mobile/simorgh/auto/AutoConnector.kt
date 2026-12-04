@@ -120,11 +120,11 @@ object AutoConnector {
                         runCatching { com.uacspoofer.mobile.engine.amnezia.AmneziaStore.get(app).snapshot().isEmpty }.getOrDefault(true)
                     )
             }
-            // Outline needs its core in this build and at least one key the user added.
+            // Outline needs its core in this build and something to run: the built-in pool or a key the user added.
             .filterNot {
                 it == EngineMode.OUTLINE && (
                     !com.uacspoofer.mobile.engine.outline.OutlineCore.available(app) ||
-                        runCatching { com.uacspoofer.mobile.engine.outline.OutlineStore.get(app).snapshot().keys.isEmpty() }.getOrDefault(true)
+                        runCatching { com.uacspoofer.mobile.engine.outline.OutlineStore.get(app).snapshot().isEmpty }.getOrDefault(true)
                     )
             }
             .ifEmpty { listOf(EngineModeStore.get(app).snapshot()) }

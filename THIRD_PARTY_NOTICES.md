@@ -147,7 +147,7 @@ The manual ClientHello fragmentation presets are adapted from [patterniha/Server
   - `github.com/shadowsocks/go-shadowsocks2` v0.1.5 (its `socks` address package): Apache-2.0, Copyright the go-shadowsocks2 authors (`third_party/go-shadowsocks2-LICENSE.txt`)
   - `golang.org/x/crypto` v0.41.0 (chacha20poly1305, hkdf): BSD-3-Clause, Copyright The Go Authors (`third_party/golang-x-LICENSE.txt`); `golang.org/x/sys` v0.35.0 is in `go.sum` but not linked on Android
   - The Go runtime and standard library: BSD-3-Clause, Copyright The Go Authors
-- Blackdey side: `core/outline/*.go` (SOCKS5 front and process wrapper, AGPL-3.0-only like the app) and `engine/outline` (Kotlin). No servers, keys or access-key addresses are bundled: the engine only runs access keys the user imports.
+- Blackdey side: `core/outline/*.go` (SOCKS5 front and process wrapper, AGPL-3.0-only like the app) and `engine/outline` (Kotlin). Bundled data: `app/src/main/assets/outline_pool.json`, the public Shadowsocks keys listed by Shadowmere (https://shadowmere.xyz) when the app was built, so the engine connects with nothing imported; while a tunnel is up the app takes Shadowmere's current list through it (its public API, at most every 30 minutes) and keeps it on the phone. The keys the user imports are tried before the pool. Shadowmere is a name of its owners; this app is not affiliated with or endorsed by Shadowmere or the operators of the listed servers.
 - Outline is a name of its owners; this app is not affiliated with or endorsed by the Outline project or Jigsaw.
 
 ## Natural Earth
