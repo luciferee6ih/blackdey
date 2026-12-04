@@ -117,7 +117,7 @@ object AutoConnector {
         if (job?.isActive == true) return
         val store = AutoEngineStore.get(app)
         val netKey = runCatching { PowNetworkScoreboard.networkKey(app) }.getOrNull()
-        val plan = store.snapshot().plan(netKey)
+        val ordered = store.snapshot().plan(netKey)
             // An engine with nothing to run (no WireGuard tunnel added yet) is not an attempt.
             .filterNot { it == EngineMode.WIREGUARD && WgTunnelStore.get(app).snapshot().tunnels.isEmpty() }
             // Firefox VPN needs a signed-in account; without one the attempt fails at once.
@@ -159,6 +159,7 @@ object AutoConnector {
             val engines = EngineModeStore.get(app)
             var connected = false
             try {
+                val plan = smartRaced(app, store, ordered, netKey)
                 for ((i, mode) in plan.withIndex()) {
                     mutable.value = AutoProgress(true, mode, i + 1, plan.size)
                     // Flux: which config of this engine, in which order (Xray). The WireGuard
@@ -227,6 +228,47 @@ object AutoConnector {
             }
         }
     }
+
+    /**
+     * Smart Auto: race the raceable engines of [plan] in parallel (bounded), the winner goes to
+     * the front of the in-order tries. On a network with a remembered winner there is no race:
+     * that engine is already first in [plan]. The race runs again once that engine's last attempt
+     * failed, and the next engine that connects replaces it in the network memory.
+     */
+    private suspend fun smartRaced(app: Context, store: AutoEngineStore, plan: List<EngineMode>, netKey: String?): List<EngineMode> {
+        val settings = store.snapshot()
+        if (!settings.smartRace || plan.size < 2) return plan
+        val head = plan.first()
+        val remembered = netKey != null && settings.networkMemory && settings.memory[netKey] == head &&
+            settings.results[head]?.ok != false
+        if (remembered) {
+            log("Auto: ${head.id} won on this network before, no race")
+            return plan
+        }
+        val candidates = withContext(Dispatchers.IO) {
+            plan.filter { ChainEngineProber.raceable(app, it) }
+                .take(MAX_RACE_CANDIDATES)
+        }
+        if (candidates.size < 2) return plan
+        if (!ConnectionStateStore.tryBeginConnect()) ConnectionStateStore.markConnecting()
+        mutable.value = AutoProgress(true, null, 0, plan.size)
+        log("Auto: race ${candidates.joinToString(", ") { it.id }} (${SmartAutoRace.DEFAULT_CONCURRENCY} at once)")
+        val win = SmartAutoRace(
+            prober = ChainEngineProber(app),
+            group = ChainEngineProber::group,
+            onResult = { mode, result ->
+                log("Auto: race ${mode.id} " + (result?.let { "passed, exit ${it.exitCountry ?: "?"}, ${it.latencyMs ?: "?"} ms" } ?: "failed"))
+            },
+        ).race(candidates)
+        if (win == null) {
+            log("Auto: race found no engine, trying in order")
+            return plan
+        }
+        log("Auto: race won by ${win.mode.id}")
+        return listOf(win.mode) + (plan - win.mode)
+    }
+
+    private const val MAX_RACE_CANDIDATES = 6
 
     /** User cancelled while Auto was trying: stop the loop; the caller stops the service. */
     fun cancel() {

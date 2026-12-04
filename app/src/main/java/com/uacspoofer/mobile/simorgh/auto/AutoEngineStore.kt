@@ -26,9 +26,16 @@ data class AutoEngineSettings(
     val results: Map<EngineMode, EngineResult> = emptyMap(),
     /** network key -> engine that last connected there. */
     val memory: Map<String, EngineMode> = emptyMap(),
+    /** Smart Auto: race the raceable included engines in parallel before the in-order tries. */
+    val smartRace: Boolean = false,
+    /** Smart Auto: re-rank the order by each engine's success and latency on this device. */
+    val learnOrder: Boolean = false,
+    /** Long-run outcomes per engine, the input of [learnOrder]. */
+    val stats: Map<EngineMode, EngineStats> = emptyMap(),
 ) {
     fun plan(networkKey: String?): List<EngineMode> {
-        val base = order.filter { it in included }
+        val ordered = if (learnOrder) SmartAutoOrder.learned(order, stats) else order
+        val base = ordered.filter { it in included }
         val remembered = networkKey?.let { memory[it] }?.takeIf { networkMemory && it in included }
         return if (remembered == null) base else listOf(remembered) + (base - remembered)
     }
@@ -43,6 +50,16 @@ data class AutoEngineSettings(
             // Geph right after Psiphon: no setup, the free account is made on first use.
             EngineMode.GEPH,
             EngineMode.UAC_DIRECT,
+        )
+
+        /**
+         * Engines 11-18 are opt-in for Auto: they sit at the end of the order, off, until the user
+         * includes them (most need servers or a domain the user or owner supplies).
+         */
+        val OPT_IN: Set<EngineMode> = setOf(
+            EngineMode.WARP_PSIPHON, EngineMode.DIRECT_TOR, EngineMode.DIRECT_PSIPHON,
+            EngineMode.SNOWFLAKE, EngineMode.LANTERN, EngineMode.UNBOUNDED,
+            EngineMode.DONATED_QUIC, EngineMode.DNSTT,
         )
     }
 }
@@ -62,7 +79,10 @@ class AutoEngineStore private constructor(context: Context) {
     }
 
     fun recordResult(mode: EngineMode, ok: Boolean, latencyMs: Long?) = update {
-        it.copy(results = it.results + (mode to EngineResult(ok, latencyMs, System.currentTimeMillis())))
+        it.copy(
+            results = it.results + (mode to EngineResult(ok, latencyMs, System.currentTimeMillis())),
+            stats = it.stats + (mode to (it.stats[mode] ?: EngineStats()).record(ok, latencyMs)),
+        )
     }
 
     fun rememberNetwork(networkKey: String, mode: EngineMode) = update {
@@ -115,6 +135,9 @@ class AutoEngineStore private constructor(context: Context) {
                 autoReconnect = prefs.getBoolean(KEY_RECONNECT, true),
                 results = results,
                 memory = memory,
+                smartRace = prefs.getBoolean(KEY_SMART_RACE, false),
+                learnOrder = prefs.getBoolean(KEY_LEARN_ORDER, false),
+                stats = SmartAutoOrder.decode(prefs.getString(KEY_STATS, null)),
             ),
         )
     }.getOrDefault(AutoEngineSettings())
@@ -134,6 +157,9 @@ class AutoEngineStore private constructor(context: Context) {
             .putBoolean(KEY_RECONNECT, value.autoReconnect)
             .putString(KEY_RESULTS, results.toString())
             .putString(KEY_MEMORY, memory.toString())
+            .putBoolean(KEY_SMART_RACE, value.smartRace)
+            .putBoolean(KEY_LEARN_ORDER, value.learnOrder)
+            .putString(KEY_STATS, SmartAutoOrder.encode(value.stats))
             .putBoolean(KEY_WG_MIGRATED, true)
             .putBoolean(KEY_GEPH_MIGRATED, true)
             .apply()
@@ -148,6 +174,9 @@ class AutoEngineStore private constructor(context: Context) {
         private const val KEY_RECONNECT = "auto_reconnect"
         private const val KEY_RESULTS = "results"
         private const val KEY_MEMORY = "memory"
+        private const val KEY_SMART_RACE = "smart_race"
+        private const val KEY_LEARN_ORDER = "learn_order"
+        private const val KEY_STATS = "stats"
         private const val KEY_WG_MIGRATED = "wg_migrated"
         private const val KEY_GEPH_MIGRATED = "geph_migrated"
 
