@@ -63,6 +63,16 @@ internal object DomesticSocksSplit {
         return true
     }
 
+    /**
+     * Points the running listener at another upstream SOCKS port (an engine swapped its core under
+     * the same entry port). Connections already open stay on the old upstream until they close.
+     */
+    fun retarget(upstreamSocksPort: Int) {
+        if (upstreamSocksPort <= 0) return
+        upstreamPort = upstreamSocksPort
+        AppLogRepository.info(LogSource.TOR, "DomesticSocksSplit upstream=$upstreamSocksPort")
+    }
+
     fun setTrafficPaused(paused: Boolean) {
         trafficPaused = paused
         logged.set(false)

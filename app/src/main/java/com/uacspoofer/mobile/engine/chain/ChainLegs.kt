@@ -19,6 +19,14 @@ interface OuterLeg {
     suspend fun stop()
 }
 
+/** The empty hop 1 of a single-core engine ([ChainOuter.NONE]): nothing to start, always "up". */
+object NoOuterLeg : OuterLeg {
+    override val name = "network"
+    override suspend fun start(port: Int) = Unit
+    override fun isAlive(): Boolean = true
+    override suspend fun stop() = Unit
+}
+
 /** One thing the inner core can try: a Psiphon strategy, a batch of Tor bridges. */
 data class InnerAttempt(
     /** Stable across connects: the key a bad (Iranian) exit is remembered under. */

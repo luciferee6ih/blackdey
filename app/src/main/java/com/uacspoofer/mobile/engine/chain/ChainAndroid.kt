@@ -40,6 +40,7 @@ internal object ChainAvailability {
             // A file check: loading the aether library here would load it for every caller.
             ChainOuter.WARP -> if (File(libs, "libaether.so").isFile) null else "WARP core missing"
             ChainOuter.DIRECT -> if (File(libs, "libxray.so").isFile) null else "Xray core missing"
+            ChainOuter.NONE -> null
         }
         if (outer != null) return outer
         return when (spec.inner) {

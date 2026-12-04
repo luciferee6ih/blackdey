@@ -269,6 +269,8 @@ internal fun AutoSettingsPage(onBack: () -> Unit) {
                 SToggleRow(Icons.Outlined.Wifi, "حافظه‌ی موتور برای هر شبکه", "موتوری که روی هر وای‌فای یا شبکه‌ی موبایل وصل شده، اول امتحان می‌شود", auto.networkMemory) { on -> store.update { it.copy(networkMemory = on) } }
                 RowDivider()
                 SToggleRow(Icons.Outlined.Autorenew, "اتصال مجدد خودکار", "اگر تست واقعی تونل چند بار پشت‌سرهم شکست بخورد، دوباره وصل می‌شود", auto.autoReconnect) { on -> store.update { it.copy(autoReconnect = on) } }
+                RowDivider()
+                ExitRotationToggle()
             }
         }
     }

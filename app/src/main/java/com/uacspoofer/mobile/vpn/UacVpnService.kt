@@ -2836,6 +2836,13 @@ class UacVpnService : VpnService() {
                         scheduleRuntimeRecovery(token, "${activeEngine.label} watchdog failed", penalizeCandidate = false)
                         return@launch
                     }
+                    // Auto-rotate exit (off by default): measure the exit, swap it when it stays slow.
+                    if (ok && !runCatching { chainCoordinator.rotationCheck() }.getOrDefault(true)) {
+                        if (token != generation.get() || !resourcesActive) return@launch
+                        AppLogRepository.warning(LogSource.SERVICE, "$tag rotate left no exit running; reconnecting")
+                        scheduleRuntimeRecovery(token, "${activeEngine.label} rotation failed", penalizeCandidate = false)
+                        return@launch
+                    }
                     if (!ok) nextDelayMs = 15_000L
                     continue
                 }

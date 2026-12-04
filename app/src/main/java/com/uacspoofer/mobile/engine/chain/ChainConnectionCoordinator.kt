@@ -7,6 +7,7 @@ import com.uacspoofer.mobile.engine.chain.legs.DirectOuterLeg
 import com.uacspoofer.mobile.engine.chain.legs.PsiphonInnerLeg
 import com.uacspoofer.mobile.engine.chain.legs.TorInnerLeg
 import com.uacspoofer.mobile.engine.chain.legs.WarpOuterLeg
+import com.uacspoofer.mobile.engine.tor.TorThroughputProbe
 import com.uacspoofer.mobile.engine.tor.TorTunRelayConfig
 import com.uacspoofer.mobile.engine.wireguard.WgProbe
 import com.uacspoofer.mobile.logging.AppLogRepository
@@ -50,12 +51,17 @@ internal class ChainConnectionCoordinator(private val service: VpnService) {
     @Volatile private var outer: OuterLeg? = null
     @Volatile private var inner: InnerLeg? = null
     @Volatile private var session: Session? = null
+    @Volatile private var runner: ChainRunner? = null
+    private var decider = RotationDecider()
 
     private data class Session(
         val chain: ChainSession,
         val frontPort: Int,
         val proxyMode: Boolean,
+        /** The app's split listener is in front of the inner core (Iran split, proxy mode or rotation). */
         val split: Boolean,
+        /** Auto-rotate exit is on for this connection. */
+        val rotate: Boolean,
     )
 
     /** The port the device traffic enters (the Iran split in front of the inner core, or the core itself). */
@@ -90,6 +96,7 @@ internal class ChainConnectionCoordinator(private val service: VpnService) {
             val o: OuterLeg = when (spec.outer) {
                 ChainOuter.WARP -> WarpOuterLeg(service, legLog)
                 ChainOuter.DIRECT -> DirectOuterLeg(app, legLog)
+                ChainOuter.NONE -> NoOuterLeg
             }
             val i: InnerLeg = when (spec.inner) {
                 ChainInner.PSIPHON -> PsiphonInnerLeg(service, spec.outer, legLog)
@@ -104,21 +111,25 @@ internal class ChainConnectionCoordinator(private val service: VpnService) {
                 freePort = { WgProbe.freePort() },
                 onPhase = { phase, detail -> ChainStatusStore.update { it.copy(phase = phase, detail = persian(phase, detail), engineId = mode.id) } },
             )
+            this.runner = runner
             val chain = runner.run(store.memory(mode)) { attempt, result -> runCatching { store.record(mode, attempt.key, result) } }
             val proxyMode = settings.connectionMode == CONNECTION_MODE_PROXY
             val split = iranSplitOn()
+            // Rotation swaps the inner core under a fixed entry port, so the split listener goes in front.
+            val rotate = runCatching { ExitRotationStore.get(app).isEnabled() }.getOrDefault(false)
+            decider = RotationDecider()
             val front = when {
                 proxyMode -> settings.socksPort
-                split -> WgProbe.freePort()
+                split || rotate -> WgProbe.freePort()
                 else -> chain.innerPort
             }
             try {
-                if (split || proxyMode) {
+                if (split || proxyMode || rotate) {
                     DomesticDirect.ensure(app)
                     DomesticDirect.applyEnabled(split)
                     check(DomesticSocksSplit.start(front, chain.innerPort)) { "Iran split failed on $front -> ${chain.innerPort}" }
                 }
-                val s = Session(chain, front, proxyMode, split || proxyMode)
+                val s = Session(chain, front, proxyMode, split || proxyMode || rotate, rotate)
                 if (!proxyMode) startTun(settings, backend, s, establishTun)
                 session = s
             } catch (error: Throwable) {
@@ -135,8 +146,13 @@ internal class ChainConnectionCoordinator(private val service: VpnService) {
             }
             AppLogRepository.success(
                 LogSource.SERVICE,
-                "${spec.tag} routing device traffic: entry 127.0.0.1:$front -> hop 2 127.0.0.1:${chain.innerPort} " +
-                    "-> hop 1 127.0.0.1:${chain.outerPort} split=${split || proxyMode} proxy=$proxyMode",
+                if (spec.outer == ChainOuter.NONE) {
+                    "${spec.tag} routing device traffic: entry 127.0.0.1:$front -> ${spec.inner.label} 127.0.0.1:${chain.innerPort} " +
+                        "split=${split || proxyMode} proxy=$proxyMode rotate=$rotate"
+                } else {
+                    "${spec.tag} routing device traffic: entry 127.0.0.1:$front -> hop 2 127.0.0.1:${chain.innerPort} " +
+                        "-> hop 1 127.0.0.1:${chain.outerPort} split=${split || proxyMode} proxy=$proxyMode rotate=$rotate"
+                },
             )
         }
     }
@@ -189,7 +205,55 @@ internal class ChainConnectionCoordinator(private val service: VpnService) {
         outer?.isAlive() == true && inner?.isAlive() == true && LivePing.measure("127.0.0.1", port, 8_000) != null
     }
 
+    /**
+     * Auto-rotate exit, called by the service's watchdog after a healthy check: measures the
+     * running exit (latency and a small download through the inner core), scores it in the pool,
+     * and when throughput stayed low for several checks swaps the inner exit for the best-scored
+     * other one, keeping hop 1 and the entry port up. False only when the swap left nothing
+     * running, so the caller reconnects.
+     */
+    suspend fun rotationCheck(): Boolean = withContext(Dispatchers.IO) {
+        val s = session ?: return@withContext true
+        if (!s.rotate) return@withContext true
+        val mode = s.chain.spec.mode
+        val tag = s.chain.spec.tag
+        val store = ExitRotationStore.get(app)
+        val port = s.chain.innerPort
+        val latency = LivePing.measure("127.0.0.1", port, 8_000)
+        val kbps = if (latency == null) null else runCatching {
+            TorThroughputProbe.measureCappedKbps(port, TorThroughputProbe.BYTES, 3_500)
+        }.getOrNull()?.takeIf { it > 0 }
+        val now = System.currentTimeMillis()
+        store.update(mode) { it.recordCheck(s.chain.attempt.key, latency, kbps, now) }
+        AppLogRepository.info(LogSource.SERVICE, "$tag rotate check: ${s.chain.attempt.label} ${latency ?: "-"}ms ${kbps ?: 0} KB/s")
+        if (!decider.observe(kbps, now)) return@withContext true
+        opMutex.withLock {
+            val current = session ?: return@withLock true
+            val r = runner ?: return@withLock true
+            val i = inner ?: return@withLock true
+            decider.rotated(now)
+            val memory = ChainStore.get(app).memory(mode)
+            val candidates = store.pool(mode).ranked(i.attempts(), memory.bad(now), current.chain.attempt.key, now)
+                .take(ChainRunner.SWAP_ATTEMPTS - 1) + current.chain.attempt
+            ChainStatusStore.update { it.copy(detail = "خروجی کند است؛ تعویض خروجی…", engineId = mode.id) }
+            val next = r.swapInner(current.chain, candidates) { attempt, result ->
+                runCatching { ChainStore.get(app).record(mode, attempt.key, result) }
+                if (!result.ok) store.update(mode) { it.recordFailure(attempt.key) }
+            } ?: return@withLock false
+            if (next.innerPort != current.chain.innerPort) DomesticSocksSplit.retarget(next.innerPort)
+            session = current.copy(chain = next)
+            ChainStatusStore.update {
+                it.copy(
+                    phase = ChainPhase.CONNECTED, detail = "وصل شد · ${mode.label}",
+                    countryCode = next.exitCountry, latencyMs = next.latencyMs, engineId = mode.id,
+                )
+            }
+            true
+        }
+    }
+
     fun stop() {
+        runner = null
         session?.let { if (it.split) runCatching { DomesticSocksSplit.stop() } }
         session = null
         ChainStatusStore.socksPort = 0

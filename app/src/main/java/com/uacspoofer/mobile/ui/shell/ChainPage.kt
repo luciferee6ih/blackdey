@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Autorenew
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -27,6 +28,7 @@ import com.uacspoofer.mobile.engine.chain.ChainPhase
 import com.uacspoofer.mobile.engine.chain.ChainSpecs
 import com.uacspoofer.mobile.engine.chain.ChainStatusStore
 import com.uacspoofer.mobile.engine.chain.ChainStore
+import com.uacspoofer.mobile.engine.chain.ExitRotationStore
 import com.uacspoofer.mobile.simorgh.SelectionActions
 import com.uacspoofer.mobile.simorgh.Target
 import com.uacspoofer.mobile.simorgh.countryName
@@ -85,6 +87,8 @@ internal fun ChainPage(mode: EngineMode, onBack: () -> Unit, onConnect: () -> Un
         }
         item(key = "reset") {
             SGroup {
+                ExitRotationToggle()
+                RowDivider()
                 SRow(Icons.Outlined.Delete, "فراموش کردن خروجی‌های ایران", "موردهایی که خروجی ایران داشتند دوباره به ترتیب عادی امتحان می‌شوند") {
                     ChainStore.get(context).forget(mode)
                     message = "پاک شد"
@@ -93,4 +97,21 @@ internal fun ChainPage(mode: EngineMode, onBack: () -> Unit, onConnect: () -> Un
         }
         message?.let { m -> item(key = "msg") { SNote(m) } }
     }
+}
+
+/**
+ * «چرخش خودکار خروجی» (off by default): while connected, a chain or single-core engine measures
+ * its exit every minute and swaps to the best-scored other exit when throughput stays low,
+ * without dropping hop 1. Applies from the next connect.
+ */
+@Composable
+internal fun ExitRotationToggle() {
+    val context = LocalContext.current
+    val store = remember(context) { ExitRotationStore.get(context) }
+    val on by store.enabled.collectAsStateWithLifecycle()
+    SToggleRow(
+        Icons.Outlined.Autorenew, "چرخش خودکار خروجی",
+        "در موتورهای زنجیره‌ای و تک‌هسته‌ای: اگر سرعت چند بار پشت‌سرهم پایین بماند، خروجی عوض می‌شود بی‌آنکه لایهٔ اول قطع شود. هر دقیقه یک دانلود کوچک (۲۵۶KB) برای اندازه‌گیری. از اتصال بعدی.",
+        on,
+    ) { store.setEnabled(it) }
 }

@@ -44,7 +44,8 @@ class ChainRunner(
             throw ChainException("${inner.name} has nothing to try", ChainPhase.INNER)
         }
         log.info(
-            "$tag start: hop 1 ${outer.name} -> hop 2 ${inner.name}, ${plan.size} attempt(s)" +
+            (if (spec.outer == ChainOuter.NONE) "$tag start: ${inner.name}, ${plan.size} attempt(s)"
+            else "$tag start: hop 1 ${outer.name} -> hop 2 ${inner.name}, ${plan.size} attempt(s)") +
                 if (bad.isNotEmpty()) ", ${bad.size} with an Iranian exit tried last" else "",
         )
         var outerPort = startOuter()
@@ -61,42 +62,15 @@ class ChainRunner(
                 log.warn("$tag hop 1 ${outer.name} exited; starting it again")
                 outerPort = startOuter()
             }
-            var innerPort = freePort()
-            var exitCountry = ""
             try {
-                onPhase(ChainPhase.INNER, "${inner.name} · ${attempt.label}")
-                log.info("$tag hop 2 ${inner.name} $label: dialing through 127.0.0.1:$outerPort")
-                val t0 = clock()
-                innerPort = inner.start(attempt, outerPort, innerPort)
-                if (!probe.socksGreets(innerPort)) error("${inner.name} SOCKS5 on 127.0.0.1:$innerPort did not answer")
-                log.info("$tag hop 2 ${inner.name} up in ${clock() - t0}ms")
-                onPhase(ChainPhase.REQUEST, "first request · ${attempt.label}")
-                val ms = probe.realRequestMs(innerPort) ?: probe.realRequestMs(innerPort)
-                    ?: error("both hops up but no answer through the chain")
-                log.info("$tag first real request through the chain: ${ms}ms")
-                onPhase(ChainPhase.EXIT_CHECK, "exit check · ${attempt.label}")
-                val exit = probe.exit(innerPort)
-                exitCountry = exit?.countryCode.orEmpty().uppercase()
-                log.info("$tag exit check: ${exit?.let { "${it.countryCode.uppercase()} via ${it.via}" } ?: "unknown (lookup failed)"}")
-                if (exitCountry == IRAN) throw BadExit()
-                val session = ChainSession(spec, outerPort, innerPort, attempt, exitCountry, ms, clock() - started)
-                onResult(attempt, ChainAttemptResult(true, ms, exitCountry))
-                onPhase(ChainPhase.CONNECTED, "${spec.mode.label} · exit ${exitCountry.ifBlank { "?" }}")
-                log.ok("$tag connected ${attempt.label} exit=${exitCountry.ifBlank { "?" }} ${ms}ms in ${session.elapsedMs}ms")
+                val session = tryAttempt(attempt, label, outerPort, freePort(), started, onResult)
+                onPhase(ChainPhase.CONNECTED, "${spec.mode.label} · exit ${session.exitCountry.ifBlank { "?" }}")
                 return session
             } catch (cancelled: CancellationException) {
                 stopBoth()
                 throw cancelled
             } catch (error: Throwable) {
                 last = error
-                val badExit = error is BadExit
-                val reason = error.message.orEmpty().take(160).ifBlank { error.javaClass.simpleName }
-                log.warn(
-                    if (badExit) "$tag $label failed: exit is in Iran; marked bad, trying the next"
-                    else "$tag $label failed: $reason",
-                )
-                onResult(attempt, ChainAttemptResult(false, null, exitCountry, badExit, reason))
-                runCatching { inner.stop() }
             }
         }
         stopBoth()
@@ -109,7 +83,100 @@ class ChainRunner(
         )
     }
 
+    /**
+     * Auto-rotate: swaps the inner exit of a running [current] session for the first of
+     * [candidates] that passes the same checks, keeping hop 1 (and its port) up. The inner core is
+     * restarted on the port it served, so the entry in front of it keeps working. The caller puts
+     * the current exit last in [candidates] to fall back to it. Null when none passed; the inner
+     * core is then stopped and the caller reconnects.
+     */
+    suspend fun swapInner(
+        current: ChainSession,
+        candidates: List<InnerAttempt>,
+        onResult: (InnerAttempt, ChainAttemptResult) -> Unit = { _, _ -> },
+        max: Int = SWAP_ATTEMPTS,
+    ): ChainSession? {
+        val plan = candidates.distinctBy { it.key }.take(max)
+        if (plan.isEmpty()) {
+            log.info("$tag rotate: no other exit to try")
+            return null
+        }
+        if (spec.outer != ChainOuter.NONE && !outer.isAlive()) {
+            log.warn("$tag rotate: hop 1 ${outer.name} is down; not swapping")
+            return null
+        }
+        log.info("$tag rotate: swapping exit ${current.attempt.label}, ${plan.size} candidate(s), hop 1 stays up")
+        runCatching { inner.stop() }
+        val started = clock()
+        for ((n, attempt) in plan.withIndex()) {
+            try {
+                val next = tryAttempt(attempt, "rotate ${n + 1}/${plan.size} ${attempt.label}", current.outerPort, current.innerPort, started, onResult)
+                log.ok("$tag rotate: now on ${attempt.label} exit=${next.exitCountry.ifBlank { "?" }}")
+                return next
+            } catch (cancelled: CancellationException) {
+                runCatching { inner.stop() }
+                throw cancelled
+            } catch (_: Throwable) {
+                // Logged in tryAttempt; next candidate.
+            }
+        }
+        log.warn("$tag rotate: no candidate passed")
+        return null
+    }
+
+    /** One inner attempt through hop 1: start, SOCKS5 answer, a real request, the exit check. */
+    private suspend fun tryAttempt(
+        attempt: InnerAttempt,
+        label: String,
+        outerPort: Int,
+        wantedPort: Int,
+        started: Long,
+        onResult: (InnerAttempt, ChainAttemptResult) -> Unit,
+    ): ChainSession {
+        var exitCountry = ""
+        try {
+            onPhase(ChainPhase.INNER, "${inner.name} · ${attempt.label}")
+            log.info(
+                if (spec.outer == ChainOuter.NONE) "$tag ${inner.name} $label: starting"
+                else "$tag hop 2 ${inner.name} $label: dialing through 127.0.0.1:$outerPort",
+            )
+            val t0 = clock()
+            val innerPort = inner.start(attempt, outerPort, wantedPort)
+            if (!probe.socksGreets(innerPort)) error("${inner.name} SOCKS5 on 127.0.0.1:$innerPort did not answer")
+            log.info("$tag ${hop2()}${inner.name} up in ${clock() - t0}ms")
+            onPhase(ChainPhase.REQUEST, "first request · ${attempt.label}")
+            val ms = probe.realRequestMs(innerPort) ?: probe.realRequestMs(innerPort)
+                ?: error(if (spec.outer == ChainOuter.NONE) "core up but no answer through it" else "both hops up but no answer through the chain")
+            log.info("$tag first real request through ${if (spec.outer == ChainOuter.NONE) inner.name else "the chain"}: ${ms}ms")
+            onPhase(ChainPhase.EXIT_CHECK, "exit check · ${attempt.label}")
+            val exit = probe.exit(innerPort)
+            exitCountry = exit?.countryCode.orEmpty().uppercase()
+            log.info("$tag exit check: ${exit?.let { "${it.countryCode.uppercase()} via ${it.via}" } ?: "unknown (lookup failed)"}")
+            if (exitCountry == IRAN) throw BadExit()
+            val session = ChainSession(spec, outerPort, innerPort, attempt, exitCountry, ms, clock() - started)
+            onResult(attempt, ChainAttemptResult(true, ms, exitCountry))
+            log.ok("$tag connected ${attempt.label} exit=${exitCountry.ifBlank { "?" }} ${ms}ms in ${session.elapsedMs}ms")
+            return session
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
+            val badExit = error is BadExit
+            val reason = error.message.orEmpty().take(160).ifBlank { error.javaClass.simpleName }
+            log.warn(
+                if (badExit) "$tag $label failed: exit is in Iran; marked bad, trying the next"
+                else "$tag $label failed: $reason",
+            )
+            onResult(attempt, ChainAttemptResult(false, null, exitCountry, badExit, reason))
+            runCatching { inner.stop() }
+            throw error
+        }
+    }
+
+    private fun hop2(): String = if (spec.outer == ChainOuter.NONE) "" else "hop 2 "
+
     private suspend fun startOuter(): Int {
+        // A single-core engine has no hop 1: its core dials the network itself.
+        if (spec.outer == ChainOuter.NONE) return 0
         val port = freePort()
         onPhase(ChainPhase.OUTER, outer.name)
         log.info("$tag hop 1 ${outer.name}: starting, local SOCKS5 127.0.0.1:$port")
@@ -142,5 +209,7 @@ class ChainRunner(
         const val IRAN = "IR"
         /** A connect stops after this many inner attempts so the user is never kept waiting long. */
         const val MAX_ATTEMPTS = 4
+        /** Exits one rotation may try (two others, then the one it had) before leaving it to the watchdog. */
+        const val SWAP_ATTEMPTS = 3
     }
 }

@@ -8,6 +8,8 @@ enum class ChainOuter(val label: String) {
     WARP("WARP"),
     /** DIRECT UAC: the serverless DPI bypass on the bundled Xray core, as a local SOCKS5. */
     DIRECT("DIRECT UAC"),
+    /** No hop 1: a single-core engine whose core dials the phone's network itself. */
+    NONE(""),
 }
 
 /** The core that picks the exit, dialing every connection through the outer leg's SOCKS5. */
