@@ -96,6 +96,8 @@ object AutoConnector {
         EngineMode.UAC_DIRECT -> 60_000L
         // Up to six configs, each handshake + request + exit check.
         EngineMode.AMNEZIA -> 150_000L
+        // Up to six keys, each a dynamic-key fetch, TCP reach + request + exit check.
+        EngineMode.OUTLINE -> 150_000L
         EngineMode.XRAY_CF -> 75_000L
     }
 
@@ -116,6 +118,13 @@ object AutoConnector {
                 it == EngineMode.AMNEZIA && (
                     !com.uacspoofer.mobile.engine.amnezia.AmneziaCore.available(app) ||
                         runCatching { com.uacspoofer.mobile.engine.amnezia.AmneziaStore.get(app).snapshot().configs.isEmpty() }.getOrDefault(true)
+                    )
+            }
+            // Outline needs its core in this build and at least one key the user added.
+            .filterNot {
+                it == EngineMode.OUTLINE && (
+                    !com.uacspoofer.mobile.engine.outline.OutlineCore.available(app) ||
+                        runCatching { com.uacspoofer.mobile.engine.outline.OutlineStore.get(app).snapshot().keys.isEmpty() }.getOrDefault(true)
                     )
             }
             .ifEmpty { listOf(EngineModeStore.get(app).snapshot()) }

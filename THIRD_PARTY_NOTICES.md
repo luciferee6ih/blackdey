@@ -135,6 +135,21 @@ The manual ClientHello fragmentation presets are adapted from [patterniha/Server
 - Blackdey side: `core/amnezia/*.go` (SOCKS5 front and process wrapper, AGPL-3.0-only like the app) and `engine/amnezia` (Kotlin). No servers, keys or configs are bundled: the engine only runs configs the user imports.
 - AmneziaWG and Amnezia are names of their owners; this app is not affiliated with or endorsed by the Amnezia project.
 
+## Outline SDK (Outline engine core)
+
+- Version: tag `v0.1.0` at `7d80dc7257aaff864bc208bbbfba1ba27c4003fd` (module `golang.getoutline.org/sdk`; the same project was published as `github.com/Jigsaw-Code/outline-sdk` up to v0.0.23)
+- Purpose: the Shadowsocks AEAD client of the Outline engine (engine 9), including the salt prefix of Outline access keys. Its `transport` and `transport/shadowsocks` packages are linked into the separate executable `liboutline.so` (arm64-v8a, armeabi-v7a), built from `core/outline/` in CI; it is exec'd by the app and is not linked into the app process
+- License: Apache-2.0, Copyright The Outline Authors (the upstream repository's LICENSE file at that tag)
+- Bundled license: `third_party/outline-sdk-LICENSE.txt`
+- Upstream: https://github.com/OutlineFoundation/outline-sdk (formerly https://github.com/Jigsaw-Code/outline-sdk)
+- Source: unmodified upstream module, pinned by `core/outline/go.mod` and `core/outline/go.sum`; build script `core/outline/build-android.sh`, CI step in `.github/workflows/build.yml`
+- Go dependencies linked into `liboutline.so` (each keeps its own licence; versions in `core/outline/go.sum`):
+  - `github.com/shadowsocks/go-shadowsocks2` v0.1.5 (its `socks` address package): Apache-2.0, Copyright the go-shadowsocks2 authors (`third_party/go-shadowsocks2-LICENSE.txt`)
+  - `golang.org/x/crypto` v0.41.0 (chacha20poly1305, hkdf): BSD-3-Clause, Copyright The Go Authors (`third_party/golang-x-LICENSE.txt`); `golang.org/x/sys` v0.35.0 is in `go.sum` but not linked on Android
+  - The Go runtime and standard library: BSD-3-Clause, Copyright The Go Authors
+- Blackdey side: `core/outline/*.go` (SOCKS5 front and process wrapper, AGPL-3.0-only like the app) and `engine/outline` (Kotlin). No servers, keys or access-key addresses are bundled: the engine only runs access keys the user imports.
+- Outline is a name of its owners; this app is not affiliated with or endorsed by the Outline project or Jigsaw.
+
 ## Natural Earth
 
 - Data: Admin 0 – Countries, 1:50m (`ne_50m_admin_0_countries`)

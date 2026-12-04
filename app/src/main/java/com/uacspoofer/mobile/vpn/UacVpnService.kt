@@ -47,6 +47,9 @@ import com.uacspoofer.mobile.engine.wireguard.WireGuardConnectionCoordinator
 import com.uacspoofer.mobile.engine.amnezia.AmneziaConnectionCoordinator
 import com.uacspoofer.mobile.engine.amnezia.AmneziaPhase
 import com.uacspoofer.mobile.engine.amnezia.AmneziaStatusStore
+import com.uacspoofer.mobile.engine.outline.OutlineConnectionCoordinator
+import com.uacspoofer.mobile.engine.outline.OutlinePhase
+import com.uacspoofer.mobile.engine.outline.OutlineStatusStore
 import com.uacspoofer.mobile.engine.geph.GephConnectionCoordinator
 import com.uacspoofer.mobile.engine.geph.GephPhase
 import com.uacspoofer.mobile.engine.geph.GephStatusStore
@@ -189,9 +192,11 @@ class UacVpnService : VpnService() {
     private lateinit var wgCoordinator: WireGuardConnectionCoordinator
     private lateinit var gephCoordinator: GephConnectionCoordinator
     private lateinit var amneziaCoordinator: AmneziaConnectionCoordinator
+    private lateinit var outlineCoordinator: OutlineConnectionCoordinator
     @Volatile private var wgHealthFailures = 0
     @Volatile private var gephHealthFailures = 0
     @Volatile private var amneziaHealthFailures = 0
+    @Volatile private var outlineHealthFailures = 0
     @Volatile private var foxyHealthFailures = 0
     private lateinit var networkGuardStore: NetworkGuardStore
 
@@ -231,6 +236,7 @@ class UacVpnService : VpnService() {
         wgCoordinator = WireGuardConnectionCoordinator(this)
         gephCoordinator = GephConnectionCoordinator(this)
         amneziaCoordinator = AmneziaConnectionCoordinator(this)
+        outlineCoordinator = OutlineConnectionCoordinator(this)
         networkGuardStore = NetworkGuardStore.get(this)
         androidx.core.content.ContextCompat.registerReceiver(
             this,
@@ -628,6 +634,7 @@ class UacVpnService : VpnService() {
                         activeEngine.isWireGuard -> connectWireGuardEngine(token, settings)
                         activeEngine.isGeph -> connectGephEngine(token, settings)
                         activeEngine.isAmnezia -> connectAmneziaEngine(token, settings)
+                        activeEngine.isOutline -> connectOutlineEngine(token, settings)
                         else -> {
                             val profile = profileStore.selectedProfile()
                             connectXray(token, settings, profile)
@@ -664,6 +671,9 @@ class UacVpnService : VpnService() {
                 if (activeEngine.isAmnezia && ConnectionStateStore.state.value != ConnectionState.CONNECTING) {
                     AmneziaStatusStore.reset()
                 }
+                if (activeEngine.isOutline && ConnectionStateStore.state.value != ConnectionState.CONNECTING) {
+                    OutlineStatusStore.reset()
+                }
             } catch (error: Throwable) {
                 if (activeEngine.isDirect && token != generation.get()) return@launch
                 ConnectRescueStore.hide()
@@ -690,6 +700,10 @@ class UacVpnService : VpnService() {
                 if (activeEngine.isAmnezia) {
                     AmneziaStatusStore.update { it.copy(phase = AmneziaPhase.FAILED, detail = error.message.orEmpty().take(160)) }
                     AppLogRepository.warning(LogSource.SERVICE, "[AMNEZIA] failed: ${error.message.orEmpty().take(160)}")
+                }
+                if (activeEngine.isOutline) {
+                    OutlineStatusStore.update { it.copy(phase = OutlinePhase.FAILED, detail = error.message.orEmpty().take(160)) }
+                    AppLogRepository.warning(LogSource.SERVICE, "[OUTLINE] failed: ${error.message.orEmpty().take(160)}")
                 }
                 if (activeEngine.isFoxy) {
                     val reason = FoxyErrors.persian(error)
@@ -756,6 +770,11 @@ class UacVpnService : VpnService() {
                 // Pause is the Iran split's direct-only mode (the flag was set above).
                 check(amneziaCoordinator.supportsPause()) { "Pause needs «Iranian sites direct» for Amnezia" }
                 AppLogRepository.info(LogSource.SERVICE, "[AMNEZIA] pause=$paused via the Iran split")
+            }
+            activeEngine.isOutline -> {
+                // Pause is the Iran split's direct-only mode (the flag was set above).
+                check(outlineCoordinator.supportsPause()) { "Pause needs «Iranian sites direct» for Outline" }
+                AppLogRepository.info(LogSource.SERVICE, "[OUTLINE] pause=$paused via the Iran split")
             }
             activeEngine.isPow || activeEngine.isTor -> {
                 // SOCKS split already honors the flag; live sockets were dropped in setTrafficPaused.
@@ -831,7 +850,7 @@ class UacVpnService : VpnService() {
         when {
             activeEngine.isFoxy -> foxyCoordinator.reload(VpnPauseStore.isPaused())
             activeEngine.isWireGuard -> wgCoordinator.reload(VpnPauseStore.isPaused())
-            activeEngine.isPow || activeEngine.isTor || activeEngine.isGeph || activeEngine.isAmnezia -> {
+            activeEngine.isPow || activeEngine.isTor || activeEngine.isGeph || activeEngine.isAmnezia || activeEngine.isOutline -> {
                 // SOCKS match is live; nothing to rebuild.
                 AppLogRepository.info(LogSource.SERVICE, "Whitelist live for PoW/Tor SOCKS (no reload)")
             }
@@ -967,6 +986,7 @@ class UacVpnService : VpnService() {
         runCatching { wgCoordinator.stop() }
         runCatching { gephCoordinator.stop() }
         runCatching { amneziaCoordinator.stop() }
+        runCatching { outlineCoordinator.stop() }
         connectJob?.cancel()
         connectJob = null
         healthJob?.cancel()
@@ -1017,7 +1037,7 @@ class UacVpnService : VpnService() {
     }
 
     private fun requestSwitchProfile() {
-        if (engineModeStore.snapshot().isTor || engineModeStore.snapshot().isPow || engineModeStore.snapshot().isFoxy || engineModeStore.snapshot().isWireGuard || engineModeStore.snapshot().isGeph || engineModeStore.snapshot().isAmnezia) {
+        if (engineModeStore.snapshot().isTor || engineModeStore.snapshot().isPow || engineModeStore.snapshot().isFoxy || engineModeStore.snapshot().isWireGuard || engineModeStore.snapshot().isGeph || engineModeStore.snapshot().isAmnezia || engineModeStore.snapshot().isOutline) {
             AppLogRepository.info(LogSource.SERVICE, "Profile switch ignored while a dedicated engine is selected")
             return
         }
@@ -1859,6 +1879,7 @@ class UacVpnService : VpnService() {
         runCatching { foxyCoordinator.stop() }
         runCatching { gephCoordinator.stop() }
         runCatching { amneziaCoordinator.stop() }
+        runCatching { outlineCoordinator.stop() }
         runCatching { nativeTunEngine.stop() }
         runCatching { proxyCore.stop() }
         try {
@@ -1896,6 +1917,7 @@ class UacVpnService : VpnService() {
         runCatching { foxyCoordinator.stop() }
         runCatching { wgCoordinator.stop() }
         runCatching { amneziaCoordinator.stop() }
+        runCatching { outlineCoordinator.stop() }
         runCatching { nativeTunEngine.stop() }
         runCatching { proxyCore.stop() }
         try {
@@ -1933,6 +1955,7 @@ class UacVpnService : VpnService() {
         runCatching { foxyCoordinator.stop() }
         runCatching { wgCoordinator.stop() }
         runCatching { gephCoordinator.stop() }
+        runCatching { outlineCoordinator.stop() }
         runCatching { nativeTunEngine.stop() }
         runCatching { proxyCore.stop() }
         try {
@@ -1955,6 +1978,44 @@ class UacVpnService : VpnService() {
         startHealthMonitor(token)
         onSessionUp()
         AppLogRepository.success(LogSource.SERVICE, "[AMNEZIA] Amnezia active ${amneziaCoordinator.activeLabel()}")
+    }
+
+    /** Engine 9: Outline (the user's Outline access keys on the Outline SDK core) behind the same TUN relay. */
+    private suspend fun connectOutlineEngine(token: Long, settings: AdvancedSettingsData) {
+        coroutineContext.ensureActive()
+        if (token != generation.get()) throw CancellationException("stale connect generation")
+        activeEngine = EngineMode.OUTLINE
+        outlineHealthFailures = 0
+        OutlineStatusStore.reset()
+        runCatching { torCoordinator.stop() }
+        runCatching { powCoordinator.stop() }
+        runCatching { directCoordinator.stop() }
+        runCatching { foxyCoordinator.stop() }
+        runCatching { wgCoordinator.stop() }
+        runCatching { gephCoordinator.stop() }
+        runCatching { amneziaCoordinator.stop() }
+        runCatching { nativeTunEngine.stop() }
+        runCatching { proxyCore.stop() }
+        try {
+            outlineCoordinator.connect(settings, sessionTunBackend) { candidateSettings -> establishTun(candidateSettings) }
+        } catch (error: Throwable) {
+            runCatching { outlineCoordinator.stop() }
+            throw error
+        }
+        coroutineContext.ensureActive()
+        if (token != generation.get()) throw CancellationException("stale connect generation")
+        resourcesActive = true
+        if (!ConnectionStateStore.markConnected()) {
+            cleanupRoute()
+            resourcesActive = false
+            return
+        }
+        runCatching { updateNotification(connected = true) }
+            .onFailure { Log.w(TAG, "connected notification update failed", it) }
+        startStatsMonitor(token)
+        startHealthMonitor(token)
+        onSessionUp()
+        AppLogRepository.success(LogSource.SERVICE, "[OUTLINE] Outline active ${outlineCoordinator.activeLabel()}")
     }
 
     private fun requestApplyDirectExit() {
@@ -2046,7 +2107,7 @@ class UacVpnService : VpnService() {
         settings: AdvancedSettingsData,
     ): android.os.ParcelFileDescriptor? {
         val routing = AppRoutingPreferences.snapshot(this)
-        val torRelay = activeEngine.isTor || activeEngine.isFoxy || activeEngine.isWireGuard || activeEngine.isGeph || activeEngine.isAmnezia
+        val torRelay = activeEngine.isTor || activeEngine.isFoxy || activeEngine.isWireGuard || activeEngine.isGeph || activeEngine.isAmnezia || activeEngine.isOutline
         val dns = if (torRelay) TorTunRelayConfig.MAP_DNS else settings.nativeDns
         AppLogRepository.debug(
             LogSource.TUN,
@@ -2162,6 +2223,7 @@ class UacVpnService : VpnService() {
         runCatching { wgCoordinator.stop() }
         runCatching { gephCoordinator.stop() }
         runCatching { amneziaCoordinator.stop() }
+        runCatching { outlineCoordinator.stop() }
         nativeTunEngine.stop()
         proxyCore.stop()
         TunPacketFilter.stop()
@@ -2187,6 +2249,7 @@ class UacVpnService : VpnService() {
         activeEngine.isWireGuard -> wgCoordinator.tunStats()
         activeEngine.isGeph -> gephCoordinator.tunStats()
         activeEngine.isAmnezia -> amneziaCoordinator.tunStats()
+        activeEngine.isOutline -> outlineCoordinator.tunStats()
         else -> nativeTunEngine.stats()
     }
 
@@ -2199,6 +2262,7 @@ class UacVpnService : VpnService() {
         activeEngine.isWireGuard -> TunStats.ZERO
         activeEngine.isGeph -> TunStats.ZERO
         activeEngine.isAmnezia -> TunStats.ZERO
+        activeEngine.isOutline -> TunStats.ZERO
         else -> nativeTunEngine.probeStats()
     }
 
@@ -2212,6 +2276,7 @@ class UacVpnService : VpnService() {
         activeEngine.isWireGuard -> wgCoordinator.isRunning()
         activeEngine.isGeph -> gephCoordinator.isRunning()
         activeEngine.isAmnezia -> amneziaCoordinator.isRunning()
+        activeEngine.isOutline -> outlineCoordinator.isRunning()
         isProxyMode() -> proxyCore.isRunning()
         else -> nativeTunEngine.isRunning()
     }
@@ -2473,7 +2538,7 @@ class UacVpnService : VpnService() {
 
     private fun maybePrewarm(reason: String) {
         if (!resourcesActive || ConnectionStateStore.state.value != ConnectionState.CONNECTED) return
-        if (activeEngine.isTor || activeEngine.isPow || activeEngine.isDirect || activeEngine.isFoxy || activeEngine.isWireGuard || activeEngine.isGeph || activeEngine.isAmnezia) return
+        if (activeEngine.isTor || activeEngine.isPow || activeEngine.isDirect || activeEngine.isFoxy || activeEngine.isWireGuard || activeEngine.isGeph || activeEngine.isAmnezia || activeEngine.isOutline) return
         if (!advancedSettingsStore.snapshot().prewarm) return
         val now = android.os.SystemClock.elapsedRealtime()
         if (now - lastPrewarmAt < PREWARM_MIN_GAP_MS) return
@@ -2570,6 +2635,25 @@ class UacVpnService : VpnService() {
                     if (amneziaHealthFailures >= 3) {
                         AppLogRepository.warning(LogSource.SERVICE, "[AMNEZIA] 3 failed checks through the tunnel; reconnecting")
                         scheduleRuntimeRecovery(token, "Amnezia watchdog failed", penalizeCandidate = false)
+                        return@launch
+                    }
+                    if (!ok) nextDelayMs = 15_000L
+                    continue
+                }
+                if (activeEngine.isOutline) {
+                    if (!activeCoreRunning()) {
+                        AppLogRepository.warning(LogSource.SERVICE, "[OUTLINE] core or relay exited; recovering")
+                        scheduleRuntimeRecovery(token, "Outline exited", penalizeCandidate = false)
+                        return@launch
+                    }
+                    nextDelayMs = FOXY_WATCHDOG_INTERVAL_MS
+                    if (VpnPauseStore.isPaused() || !isScreenInteractive()) continue
+                    val ok = runCatching { outlineCoordinator.healthy() }.getOrDefault(false)
+                    if (token != generation.get() || !resourcesActive) return@launch
+                    outlineHealthFailures = if (ok) 0 else outlineHealthFailures + 1
+                    if (outlineHealthFailures >= 3) {
+                        AppLogRepository.warning(LogSource.SERVICE, "[OUTLINE] 3 failed checks through the tunnel; reconnecting")
+                        scheduleRuntimeRecovery(token, "Outline watchdog failed", penalizeCandidate = false)
                         return@launch
                     }
                     if (!ok) nextDelayMs = 15_000L
@@ -2776,6 +2860,7 @@ class UacVpnService : VpnService() {
                         activeEngine.isWireGuard -> connectWireGuardEngine(recoveryToken, settings)
                         activeEngine.isGeph -> connectGephEngine(recoveryToken, settings)
                         activeEngine.isAmnezia -> connectAmneziaEngine(recoveryToken, settings)
+                        activeEngine.isOutline -> connectOutlineEngine(recoveryToken, settings)
                         else -> connectXray(recoveryToken, settings, profile, recovering = true)
                     }
                 }
@@ -2896,6 +2981,7 @@ class UacVpnService : VpnService() {
         activeEngine.isWireGuard -> wgCoordinator.socksPort().takeIf { it > 0 } ?: advancedSettingsStore.snapshot().socksPort
         activeEngine.isGeph -> gephCoordinator.socksPort().takeIf { it > 0 } ?: advancedSettingsStore.snapshot().socksPort
         activeEngine.isAmnezia -> amneziaCoordinator.socksPort().takeIf { it > 0 } ?: advancedSettingsStore.snapshot().socksPort
+        activeEngine.isOutline -> outlineCoordinator.socksPort().takeIf { it > 0 } ?: advancedSettingsStore.snapshot().socksPort
         activeEngine.isTor -> torCoordinator.publicSocksPort().takeIf { it > 0 }
             ?: torEngineStore.snapshot().socksPort
         else -> advancedSettingsStore.snapshot().socksPort
@@ -3200,6 +3286,7 @@ class UacVpnService : VpnService() {
             engine.isWireGuard -> "WireGuard"
             engine.isGeph -> "Geph"
             engine.isAmnezia -> "Amnezia"
+            engine.isOutline -> "Outline"
             engine.isTor -> "Tor"
             engine.isPow -> "Psiphon/WARP"
             engine.isDirect -> "Direct"

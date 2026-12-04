@@ -74,7 +74,8 @@ class PowEngineIsolationTest {
         assertEquals(EngineMode.WIREGUARD, EngineMode.FOXY_FIREFOX.next())
         assertEquals(EngineMode.GEPH, EngineMode.WIREGUARD.next())
         assertEquals(EngineMode.AMNEZIA, EngineMode.GEPH.next())
-        assertEquals(EngineMode.XRAY_CF, EngineMode.AMNEZIA.next())
+        assertEquals(EngineMode.OUTLINE, EngineMode.AMNEZIA.next())
+        assertEquals(EngineMode.XRAY_CF, EngineMode.OUTLINE.next())
     }
 
     @Test

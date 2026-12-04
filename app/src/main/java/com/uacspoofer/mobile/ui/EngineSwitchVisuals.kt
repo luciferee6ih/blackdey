@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Hub
+import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Pets
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.VpnKey
@@ -100,6 +101,7 @@ internal fun EngineMode.identityAccent(): Color = when (this) {
     EngineMode.WIREGUARD -> Color(0xFFE85D63)
     EngineMode.GEPH -> Color(0xFF8FD16A)
     EngineMode.AMNEZIA -> Color(0xFFB98CFF)
+    EngineMode.OUTLINE -> Color(0xFF4FC3B5)
 }
 
 internal fun EngineMode.toHomeRemoteSlot(): HomeRemoteSlot = when (this) {
@@ -111,6 +113,7 @@ internal fun EngineMode.toHomeRemoteSlot(): HomeRemoteSlot = when (this) {
     EngineMode.WIREGUARD -> HomeRemoteSlot.Other
     EngineMode.GEPH -> HomeRemoteSlot.Other
     EngineMode.AMNEZIA -> HomeRemoteSlot.Other
+    EngineMode.OUTLINE -> HomeRemoteSlot.Other
 }
 
 @Composable
@@ -123,6 +126,7 @@ internal fun EngineMode.switchContentDescription(): String = when (this) {
     EngineMode.WIREGUARD -> homeText("WireGuard engine", "موتور WireGuard")
     EngineMode.GEPH -> homeText("Geph engine", "موتور Geph")
     EngineMode.AMNEZIA -> homeText("Amnezia engine", "موتور Amnezia")
+    EngineMode.OUTLINE -> homeText("Outline engine", "موتور Outline")
 }
 
 private fun EngineMode.identityIcon(): ImageVector = when (this) {
@@ -134,6 +138,7 @@ private fun EngineMode.identityIcon(): ImageVector = when (this) {
     EngineMode.WIREGUARD -> Icons.Outlined.VpnKey
     EngineMode.GEPH -> Icons.Outlined.Hub
     EngineMode.AMNEZIA -> Icons.Outlined.Security
+    EngineMode.OUTLINE -> Icons.Outlined.Key
 }
 
 private fun EngineMode.shortName(): String = info.latin

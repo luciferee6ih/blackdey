@@ -58,6 +58,7 @@ object LogExport {
         EngineMode.WIREGUARD -> "Engine 6 - WireGuard"
         EngineMode.GEPH -> "Engine 7 - Geph"
         EngineMode.AMNEZIA -> "Engine 8 - Amnezia"
+        EngineMode.OUTLINE -> "Engine 9 - Outline"
     }
 
     /** Writes the text to the place the user picked in the system file dialog. */

@@ -137,16 +137,22 @@ object LocationState {
                 countryless = mode.isDirect && !(e[3] as Boolean),
             )
         }.distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, Selection())
-        val reported = combine(
-            FoxyStatusStore.status, PowStatusStore.status, DirectStatusStore.status,
+        // The typed combine takes five flows at most: the exec'd engines' own countries come in one.
+        val execReported = combine(
             com.uacspoofer.mobile.engine.geph.GephStatusStore.status,
             com.uacspoofer.mobile.engine.amnezia.AmneziaStatusStore.status,
-        ) { f, p, d, g, a ->
+            com.uacspoofer.mobile.engine.outline.OutlineStatusStore.status,
+        ) { g, a, o ->
             listOf(
-                f.countryCode, p.exitRegion, d.exitCountryCode,
                 if (g.phase == com.uacspoofer.mobile.engine.geph.GephPhase.CONNECTED) g.countryCode else "",
                 if (a.phase == com.uacspoofer.mobile.engine.amnezia.AmneziaPhase.CONNECTED) a.countryCode else "",
+                if (o.phase == com.uacspoofer.mobile.engine.outline.OutlinePhase.CONNECTED) o.countryCode else "",
             )
+        }
+        val reported = combine(
+            FoxyStatusStore.status, PowStatusStore.status, DirectStatusStore.status, execReported,
+        ) { f, p, d, x ->
+            listOf(f.countryCode, p.exitRegion, d.exitCountryCode) + x
         }
         scope.launchCollect(selectionFlow) { mutableSelection.value = it }
         val currentFlow = combine(
@@ -163,6 +169,7 @@ object LocationState {
                 engine.isDirect -> rep[2]
                 engine.isGeph -> rep[3]
                 engine.isAmnezia -> rep[4]
+                engine.isOutline -> rep[5]
                 else -> ""
             }.trim().uppercase(Locale.ROOT).takeIf { it.length == 2 }.orEmpty()
             CurrentLocation(conn, sel, running, exit, engineCode)

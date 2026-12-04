@@ -15,7 +15,9 @@ enum class EngineMode(val id: String) {
     /** Engine 7: Geph (geph5-client), free anonymous account made in the app, or the user's own. */
     GEPH("geph"),
     /** Engine 8: Amnezia, the user's own AmneziaWG configs on the amneziawg-go core. */
-    AMNEZIA("amnezia");
+    AMNEZIA("amnezia"),
+    /** Engine 9: Outline, the user's own Outline (Shadowsocks) access keys on the Outline SDK core. */
+    OUTLINE("outline");
 
     val isTor: Boolean get() = this == TOR_WEBTUNNEL
     val isXray: Boolean get() = this == XRAY_CF
@@ -25,6 +27,7 @@ enum class EngineMode(val id: String) {
     val isWireGuard: Boolean get() = this == WIREGUARD
     val isGeph: Boolean get() = this == GEPH
     val isAmnezia: Boolean get() = this == AMNEZIA
+    val isOutline: Boolean get() = this == OUTLINE
 
     fun next(): EngineMode = when (this) {
         XRAY_CF -> TOR_WEBTUNNEL
@@ -34,7 +37,8 @@ enum class EngineMode(val id: String) {
         FOXY_FIREFOX -> WIREGUARD
         WIREGUARD -> GEPH
         GEPH -> AMNEZIA
-        AMNEZIA -> XRAY_CF
+        AMNEZIA -> OUTLINE
+        OUTLINE -> XRAY_CF
     }
 
     fun toggled(): EngineMode = next()

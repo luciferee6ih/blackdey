@@ -5,6 +5,7 @@ import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.FlightTakeoff
 import androidx.compose.material.icons.outlined.Hub
+import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.NearMe
@@ -110,8 +111,15 @@ internal object EngineCatalog {
         icon = Icons.Outlined.Security, mode = EngineMode.AMNEZIA,
     )
 
+    /** Engine 9: Outline, the user's own Outline access keys. */
+    val Outline = EngineInfo(
+        key = "outline", latin = "Outline", persian = "Outline",
+        subtitleEn = "Your own Outline access keys", subtitleFa = "کلید Outline خودتان",
+        icon = Icons.Outlined.Key, mode = EngineMode.OUTLINE,
+    )
+
     /** Every known engine, in rail order. */
-    val all: List<EngineInfo> = listOf(Parvaz, Sayeh, Shahpar, Tir, Rubah, WireGuard, Geph, Amnezia)
+    val all: List<EngineInfo> = listOf(Parvaz, Sayeh, Shahpar, Tir, Rubah, WireGuard, Geph, Amnezia, Outline)
     val subEngines: List<EngineInfo> = listOf(Nur, Abr, Pol, Auto)
 
     /** Engines that can be picked on the home rail: one per shipped [EngineMode]. */

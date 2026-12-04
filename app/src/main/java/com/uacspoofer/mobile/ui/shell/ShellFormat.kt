@@ -5,6 +5,7 @@ import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.FlightTakeoff
 import androidx.compose.material.icons.outlined.Hub
+import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.NearMe
@@ -34,6 +35,7 @@ val EngineMode.icon: ImageVector
         EngineMode.WIREGUARD -> Icons.Outlined.VpnKey
         EngineMode.GEPH -> Icons.Outlined.Hub
         EngineMode.AMNEZIA -> Icons.Outlined.Security
+        EngineMode.OUTLINE -> Icons.Outlined.Key
     }
 
 val EngineMode.descFa: String
@@ -46,6 +48,7 @@ val EngineMode.descFa: String
         EngineMode.WIREGUARD -> "کانفیگ WireGuard خودتان، Proton VPN یا Windscribe با حساب خودتان"
         EngineMode.GEPH -> "Geph رایگان، بدون ایمیل و فایل؛ یا حساب Geph خودتان"
         EngineMode.AMNEZIA -> "کانفیگ AmneziaWG خودتان (.conf، QR، لینک یا کلید vpn://)"
+        EngineMode.OUTLINE -> "کلید Outline خودتان (ss://، کلید پویای ssconf:// یا QR)"
     }
 
 object SubEngines {

@@ -54,6 +54,9 @@ object SelectionActions {
                 EngineMode.AMNEZIA -> runCatching {
                     com.uacspoofer.mobile.engine.amnezia.AmneziaStore.get(app).select(target.profileId.takeIf { it.isNotEmpty() })
                 }
+                EngineMode.OUTLINE -> runCatching {
+                    com.uacspoofer.mobile.engine.outline.OutlineStore.get(app).select(target.profileId.takeIf { it.isNotEmpty() })
+                }
             }
         }
         LocationState.bumpProfiles()
@@ -81,7 +84,7 @@ object SelectionActions {
                     EngineMode.TOR_WEBTUNNEL -> VpnController.applyTorExit(app)
                     EngineMode.UAC_POW -> VpnController.applyPowExit(app)
                     EngineMode.UAC_DIRECT -> Unit // selectDirectExit already applied it live
-                    EngineMode.WIREGUARD, EngineMode.GEPH, EngineMode.AMNEZIA -> restartWith(app, target.engine, connect)
+                    EngineMode.WIREGUARD, EngineMode.GEPH, EngineMode.AMNEZIA, EngineMode.OUTLINE -> restartWith(app, target.engine, connect)
                 }
             } else {
                 restartWith(app, target.engine, connect)

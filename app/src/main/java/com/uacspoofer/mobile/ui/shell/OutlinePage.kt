@@ -1,0 +1,203 @@
+package com.uacspoofer.mobile.ui.shell
+
+import android.content.ClipboardManager
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.QrCode
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.uacspoofer.mobile.engine.EngineMode
+import com.uacspoofer.mobile.engine.outline.OutlineCore
+import com.uacspoofer.mobile.engine.outline.OutlineKey
+import com.uacspoofer.mobile.engine.outline.OutlinePhase
+import com.uacspoofer.mobile.engine.outline.OutlineStatusStore
+import com.uacspoofer.mobile.engine.outline.OutlineStore
+import com.uacspoofer.mobile.simorgh.SelectionActions
+import com.uacspoofer.mobile.simorgh.Target
+import com.uacspoofer.mobile.simorgh.countryName
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * Outline engine: the user's own Outline access keys (an `ss://` key, an `ssconf://` dynamic
+ * key, a QR image, a `.txt`/`.json` file or pasted text), «automatic» or one picked key.
+ */
+@Composable
+internal fun OutlinePage(onBack: () -> Unit, onConnect: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val store = remember(context) { OutlineStore.get(context) }
+    val library by store.library.collectAsStateWithLifecycle()
+    val status by OutlineStatusStore.status.collectAsStateWithLifecycle()
+    val available = remember(context) { OutlineCore.available(context) }
+    var pasted by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf<String?>(null) }
+    var confirmDelete by remember { mutableStateOf<OutlineKey?>(null) }
+
+    fun importText(text: String, name: String? = null) {
+        val clean = text.trim()
+        if (clean.isEmpty()) { message = "متنی برای وارد کردن پیدا نشد"; return }
+        scope.launch {
+            message = "در حال خواندن کلید…"
+            // Dynamic keys are fetched over the network here, so off the main thread.
+            message = runCatching {
+                val n = withContext(Dispatchers.IO) { store.importText(clean, name).size }
+                "$n کلید Outline اضافه شد"
+            }.getOrElse { it.message ?: "کلید خوانده نشد" }
+        }
+    }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
+        uris.take(50).forEach { uri ->
+            scope.launch {
+                val (name, bytes) = withContext(Dispatchers.IO) {
+                    val n = runCatching {
+                        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                            ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+                    }.getOrNull()
+                    val b = runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes().take(MAX_PICK_BYTES).toByteArray() } }.getOrNull()
+                    n to b
+                }
+                if (bytes == null) message = "فایل خوانده نشد" else importText(bytes.decodeToString(), name?.substringBeforeLast('.'))
+            }
+        }
+    }
+    val qrPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri != null) scope.launch {
+            val text = withContext(Dispatchers.Default) { decodeQr(context, uri) }
+            if (text == null) message = "کد QR در تصویر پیدا نشد" else importText(text)
+        }
+    }
+
+    SubPage(title = "Outline", onBack = onBack, subtitle = "کلید دسترسی Outline خودتان") {
+        if (!available) item(key = "missing") {
+            SNote("هستهٔ Outline در این نسخه از برنامه نیست (فقط در نسخه‌های arm64-v8a و armeabi-v7a ساخته‌شده در GitHub هست).", tone = LocalSx.current.warn)
+        }
+        if (library.storageError) item(key = "storage") {
+            SNote("فضای امن کلیدهای Outline خوانده نشد. با «پاک کردن همه» از نو شروع کنید.", tone = LocalSx.current.bad)
+        }
+        item(key = "import") {
+            SGroup("افزودن کلید", footer = "فقط کلیدهایی که خودتان دارید: کلید ss:// یا کلید پویای ssconf:// (از Outline Manager یا سرور خودتان)، تصویر QR، یا فایل .txt / .json. کلید پویا پیش از هر اتصال دوباره خوانده می‌شود. برنامه هیچ سروری از خودش ندارد.") {
+                SRow(Icons.Outlined.ContentPaste, "از کلیپ‌بورد", "کلید ss:// یا ssconf://") {
+                    val cm = context.getSystemService(ClipboardManager::class.java)
+                    importText(runCatching { cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString() }.getOrNull().orEmpty())
+                }
+                RowDivider()
+                SRow(Icons.Outlined.Description, "از فایل", ".txt یا .json") {
+                    runCatching { picker.launch(arrayOf("*/*")) }
+                }
+                RowDivider()
+                SRow(Icons.Outlined.QrCode, "از تصویر QR", "عکس QR کلید") {
+                    runCatching { qrPicker.launch("image/*") }
+                }
+                Column(Modifier.padding(14.dp)) {
+                    SField(pasted, { pasted = it }, "یا کلید را این‌جا بچسبانید", singleLine = false, ltr = true, minHeight = 96.dp)
+                    Spacer(Modifier.height(10.dp))
+                    SButton("افزودن", onClick = { importText(pasted); pasted = "" }, modifier = Modifier.fillMaxWidth(), enabled = pasted.isNotBlank())
+                }
+            }
+        }
+        item(key = "head") { SectionTitle("کلیدها (${library.keys.size})") }
+        if (library.keys.isEmpty()) item(key = "empty") {
+            SNote("هنوز کلیدی نیست. کلید Outline خودتان را از بالا اضافه کنید.")
+        } else item(key = "auto") {
+            Row(
+                Modifier.fillMaxWidth().sxCard(LocalSx.current, highlight = library.selectedId == null)
+                    .sxClick { SelectionActions.apply(context, Target(EngineMode.OUTLINE, ""), onConnect) }
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Outlined.AutoAwesome, null, tint = LocalSx.current.accent)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    SText("خودکار", size = 15.sp)
+                    SText("بهترین کلید اول؛ اگر خروجی ایران بود، بعدی", size = 12.sp, color = LocalSx.current.textDim, maxLines = 1)
+                }
+            }
+        }
+        items(library.keys, key = { it.id }) { k ->
+            val result = library.results[k.id]
+            val selected = library.selectedId == k.id
+            val exit = result?.exitCountry.orEmpty()
+            val detail = buildString {
+                append(k.method)
+                if (k.dynamic) append(" · پویا")
+                if (k.prefix != null) append(" · prefix")
+                if (exit.isNotEmpty()) append(" · خروجی ").append(countryName(exit).ifEmpty { exit })
+                if (result?.badExit == true) append(" · خروجی ایران")
+                else if (result != null && !result.ok && result.error.isNotBlank()) append(" · ").append(result.error.take(60))
+            }
+            Row(
+                Modifier.fillMaxWidth().sxCard(LocalSx.current, highlight = selected)
+                    .sxClick { SelectionActions.apply(context, Target(EngineMode.OUTLINE, k.countryCode.orEmpty(), k.id), onConnect) }
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FlagBox(exit.ifEmpty { k.countryCode }, 26.dp)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    SText(k.name, size = 15.sp, maxLines = 1)
+                    SText(detail, size = 12.sp, color = if (result?.badExit == true) LocalSx.current.bad else LocalSx.current.textDim, maxLines = 1)
+                }
+                PingPill(result?.takeIf { it.ok }?.latencyMs, failed = result != null && !result.ok)
+                Icon(
+                    Icons.Outlined.Delete, "حذف", tint = LocalSx.current.textFaint,
+                    modifier = Modifier.padding(start = 6.dp).sxClick { confirmDelete = k }.padding(6.dp),
+                )
+            }
+        }
+        if (status.phase != OutlinePhase.IDLE && status.detail.isNotBlank()) item(key = "status") {
+            SNote(status.detail, tone = if (status.phase == OutlinePhase.FAILED) LocalSx.current.bad else LocalSx.current.accent)
+        }
+        message?.let { m -> item(key = "msg") { SNote(m) } }
+        if (library.storageError) item(key = "wipe") {
+            SGroup {
+                SRow(Icons.Outlined.Delete, "پاک کردن همه", "همهٔ کلیدهای Outline از این گوشی حذف می‌شوند", tint = LocalSx.current.bad) {
+                    store.wipe(); message = "پاک شد"
+                }
+            }
+        }
+    }
+
+    confirmDelete?.let { k ->
+        SConfirmDialog(
+            "حذف «${k.name}»؟", "این کلید از گوشی حذف می‌شود.", "حذف",
+            onConfirm = {
+                confirmDelete = null
+                runCatching { store.delete(setOf(k.id)) }
+                message = "کلید حذف شد"
+            },
+            onDismiss = { confirmDelete = null },
+            destructive = true,
+        )
+    }
+}
+
+private const val MAX_PICK_BYTES = 1024 * 1024
