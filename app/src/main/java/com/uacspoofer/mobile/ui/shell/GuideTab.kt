@@ -1,5 +1,6 @@
 package com.uacspoofer.mobile.ui.shell
 
+import com.uacspoofer.mobile.engine.EngineMode
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -72,11 +73,11 @@ internal val GUIDE: List<GuideSection> = listOf(
             GuideItem("WARP → Psiphon", "زنجیرهٔ دولایه: اول WARP (همان اتصال WARP UAC، MASQUE روی HTTP/2) وصل می‌شود و Psiphon همهٔ اتصال‌هایش را از داخل آن می‌زند و کشور خروجی را انتخاب می‌کند؛ پس خروجی شما Psiphon است، نه WARP که گاهی ایران نشان داده می‌شود. بعد از اتصال کشور خروجی بررسی می‌شود و اگر ایران بود، روش بعدی Psiphon امتحان می‌شود.", "WARP → Psiphon" to Route.CHAIN_WARP_PSIPHON),
             GuideItem("DIRECT → Tor", "زنجیره: DIRECT UAC (بدون سرور، شکل‌دادن به دست‌دادن TLS) اتصال پل‌های WebTunnel شبکهٔ Tor را حمل می‌کند. پل‌ها همان پل‌های موتور Tor هستند. اگر خروجی ایران بود، دستهٔ بعدی پل‌ها امتحان می‌شود. کند است ولی بیشترین ناشناسی را دارد.", "DIRECT → Tor" to Route.CHAIN_DIRECT_TOR),
             GuideItem("DIRECT → Psiphon", "زنجیره: DIRECT UAC اتصال Psiphon را حمل می‌کند؛ اول Psiphon از راه CDN (fronted meek)، بعد روش‌های مستقیم. Psiphon کشور خروجی را انتخاب می‌کند و اگر ایران بود، روش بعدی امتحان می‌شود.", "DIRECT → Psiphon" to Route.CHAIN_DIRECT_PSIPHON),
-            GuideItem(EngineMode.DNSTT.label, "<function guide at 0xffff9527cb80>", EngineMode.DNSTT.label to Route.DNSTT),
-            GuideItem(EngineMode.DONATED_QUIC.label, "<function guide at 0xffff93190b80>", EngineMode.DONATED_QUIC.label to Route.DONATED_QUIC),
-            GuideItem(EngineMode.UNBOUNDED.label, "<function guide at 0xffff8661cb80>", EngineMode.UNBOUNDED.label to Route.UNBOUNDED),
-            GuideItem(EngineMode.LANTERN.label, "<function guide at 0xffff88ebccc0>", EngineMode.LANTERN.label to Route.LANTERN),
-            GuideItem(EngineMode.SNOWFLAKE.label, "<function guide at 0xffffa1f3ce00>", EngineMode.SNOWFLAKE.label to Route.SNOWFLAKE),
+            GuideItem(EngineMode.DNSTT.label, "آخرین راه، برای وقتی که فقط DNS باز است: داده‌ها داخل پرس‌وجوهای DNS به یک سرور dnstt می‌رود و بسیار کند است. دامنهٔ سرور و کلید عمومی آن را از کسی بگیرید که سرور را راه انداخته؛ در برنامه هیچ سروری از پیش نیست. Resolver اختیاری است و اگر خالی بماند DNS خود گوشی به کار می‌رود.", EngineMode.DNSTT.label to Route.DNSTT),
+            GuideItem(EngineMode.DONATED_QUIC.label, "سرورهای Hysteria2 و TUIC (روی UDP/QUIC) که دیگران اهدا کرده‌اند، روی هستهٔ sing-box داخل برنامه. هشدار: گردانندهٔ هر سرور می‌تواند ببیند به چه سایت‌هایی وصل می‌شوید؛ برای کارهای حساس استفاده نکنید. تا هشدار را نپذیرید وصل نمی‌شود. منبع‌های اهدایی فقط پس از تأیید گردانندهٔ برنامه اضافه می‌شوند؛ لینک hysteria2:// یا tuic:// خودتان را هم می‌توانید وارد کنید.", EngineMode.DONATED_QUIC.label to Route.DONATED_QUIC),
+            GuideItem(EngineMode.UNBOUNDED.label, "Lantern Unbounded: اتصال از راه داوطلبانی که با WebRTC اینترنت خود را به اشتراک می‌گذارند. نشانی سرور هماهنگ‌کننده، صفحهٔ داوطلبان و سرور خروجی (SOCKS5) را کسی می‌دهد که این شبکه را راه انداخته؛ در برنامه هیچ نشانی از پیش نیست.", EngineMode.UNBOUNDED.label to Route.UNBOUNDED),
+            GuideItem(EngineMode.LANTERN.label, "روی هستهٔ lantern-box: کانفیگ JSON (lantern-box یا sing-box) را که گردانندهٔ یک سرور به شما داده وارد کنید؛ هر خروجی آن جدا امتحان می‌شود. شبکهٔ خود Lantern با حساب و برنامهٔ خود Lantern کار می‌کند و این برنامه به آن دسترسی ندارد.", EngineMode.LANTERN.label to Route.LANTERN),
+            GuideItem(EngineMode.SNOWFLAKE.label, "Tor از راه Snowflake: به‌جای پل ثابت، اتصال Tor از پراکسی‌های داوطلب WebRTC می‌گذرد که مدام عوض می‌شوند و بستنشان سخت است. کند است ولی ناشناسی Tor را دارد. بعد از اتصال کشور خروجی بررسی می‌شود.", EngineMode.SNOWFLAKE.label to Route.SNOWFLAKE),
             GuideItem("DIRECT UAC", "بدون سرور: فقط بسته‌ها طوری فرستاده می‌شوند که فیلتر (DPI) آن‌ها را نشناسد. IP شما عوض نمی‌شود.", "تنظیمات DIRECT UAC" to Route.DIRECT_SETTINGS),
         ),
     ),
