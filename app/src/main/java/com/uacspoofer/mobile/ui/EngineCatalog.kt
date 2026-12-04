@@ -52,12 +52,12 @@ internal object EngineCatalog {
         icon = Icons.Outlined.Layers, mode = EngineMode.TOR_WEBTUNNEL,
     )
     val Shahpar = EngineInfo(
-        key = "pow", latin = "Psiphon/WARP", persian = "Psiphon/WARP",
+        key = "pow", latin = EngineMode.UAC_POW.label, persian = EngineMode.UAC_POW.label,
         subtitleEn = "Chains WARP, Psiphon and WebTunnel", subtitleFa = "زنجیره‌ی WARP، Psiphon و WebTunnel",
         icon = Icons.Outlined.Shield, mode = EngineMode.UAC_POW,
     )
     val Tir = EngineInfo(
-        key = "direct", latin = "Direct", persian = "Direct",
+        key = "direct", latin = EngineMode.UAC_DIRECT.label, persian = EngineMode.UAC_DIRECT.label,
         subtitleEn = "Direct, no server", subtitleFa = "مستقیم، بدون سرور",
         icon = Icons.Outlined.NearMe, mode = EngineMode.UAC_DIRECT,
     )

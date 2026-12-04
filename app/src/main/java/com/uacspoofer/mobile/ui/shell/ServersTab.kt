@@ -389,7 +389,7 @@ internal fun ServersTab(
                             }
                         }
                     }
-                    val pickerEngine = EngineMode.entries.firstOrNull { it.id == engineFilter && !it.isXray }
+                    val pickerEngine = EngineMode.byId(engineFilter)?.takeIf { !it.isXray }
                     if (pickerEngine != null) item(key = "auto-exit") {
                         Row(
                             Modifier.fillMaxWidth().sxCard(sx).sxClick { apply(Target(pickerEngine, "")) }.padding(14.dp),

@@ -2,24 +2,42 @@ package com.uacspoofer.mobile.engine
 
 import com.uacspoofer.mobile.core.ConnectionState
 
-enum class EngineMode(val id: String) {
-    XRAY_CF("xray_cf"),
-    TOR_WEBTUNNEL("tor_webtunnel"),
-    UAC_POW("uac_pow"),
-    /** Engine 4: Direct, serverless direct DPI bypass on the bundled Xray core. */
-    UAC_DIRECT("uac_direct"),
-    /** Engine 5: Rubah, Mozilla's Firefox VPN with the user's own Firefox account (sing-box MASQUE). */
-    FOXY_FIREFOX("foxy_firefox"),
-    /** Engine 6: WireGuard on Xray's userspace outbound (own configs, Proton VPN, Windscribe). */
-    WIREGUARD("wireguard"),
+/**
+ * Every engine has one real name, used everywhere: [label] on screen, in the exported log header
+ * and in notifications; [id] in settings, backups and Auto's order; [logTag] in the live log.
+ * [legacyIds] are ids an older build saved, read as this engine so the user's choice survives an
+ * update; the store writes [id] back the next time it saves.
+ */
+enum class EngineMode(
+    val id: String,
+    val number: Int,
+    val label: String,
+    val logTag: String,
+    val legacyIds: Set<String> = emptySet(),
+) {
+    /** Engine 1: Xray, the user's own configs and subscriptions. */
+    XRAY_CF("xray_cf", 1, "Xray", "XRAY"),
+    /** Engine 2: Tor over WebTunnel bridges. */
+    TOR_WEBTUNNEL("tor_webtunnel", 2, "Tor", "TOR"),
+    /** Engine 3: WARP UAC, WARP (aether core) with Psiphon over it, WARP only or Psiphon only. */
+    UAC_POW("warp_uac", 3, "WARP UAC", "WARP UAC", setOf("uac_pow")),
+    /** Engine 4: DIRECT UAC, serverless direct DPI bypass on the bundled Xray core. */
+    UAC_DIRECT("direct_uac", 4, "DIRECT UAC", "DIRECT UAC", setOf("uac_direct", "act_hitch")),
+    /** Engine 5: Firefox VPN with the user's own Firefox account (sing-box MASQUE). */
+    FOXY_FIREFOX("foxy_firefox", 5, "Firefox VPN", "FOXY"),
+    /** Engine 6: WireGuard on Xray's userspace outbound (Windscribe, Proton VPN, own configs). */
+    WIREGUARD("wireguard", 6, "Windscribe", "WIREGUARD"),
     /** Engine 7: Geph (geph5-client), free anonymous account made in the app, or the user's own. */
-    GEPH("geph"),
+    GEPH("geph", 7, "Geph", "GEPH"),
     /** Engine 8: Amnezia, a built-in pool plus the user's own AmneziaWG configs on the amneziawg-go core. */
-    AMNEZIA("amnezia"),
+    AMNEZIA("amnezia", 8, "Amnezia", "AMNEZIA"),
     /** Engine 9: Outline, a built-in pool plus the user's own Outline (Shadowsocks) access keys on the Outline SDK core. */
-    OUTLINE("outline"),
+    OUTLINE("outline", 9, "Outline", "OUTLINE"),
     /** Engine 10: OpenVPN, the public VPN Gate servers plus the user's own .ovpn profiles on the OpenVPN core. */
-    OPENVPN("openvpn");
+    OPENVPN("openvpn", 10, "OpenVPN", "OPENVPN");
+
+    /** "Engine 3 - WARP UAC": the exported log header and anywhere an engine is named with its number. */
+    val numberedLabel: String get() = "Engine $number - $label"
 
     val isTor: Boolean get() = this == TOR_WEBTUNNEL
     val isXray: Boolean get() = this == XRAY_CF
@@ -48,11 +66,20 @@ enum class EngineMode(val id: String) {
     fun toggled(): EngineMode = next()
 
     companion object {
-        fun fromStored(raw: String?): EngineMode {
+        /** The engine a saved id names, current or legacy (any case); null for anything else. */
+        fun byId(raw: String?): EngineMode? {
             val key = raw?.trim().orEmpty()
-            // Old uncommitted engine-4 id from the ACT WIP; keep the user's engine-4 selection.
-            if (key.equals("act_hitch", ignoreCase = true)) return UAC_DIRECT
-            return entries.firstOrNull { it.id.equals(key, ignoreCase = true) } ?: XRAY_CF
+            if (key.isEmpty()) return null
+            return entries.firstOrNull { it.id.equals(key, ignoreCase = true) }
+                ?: entries.firstOrNull { mode -> mode.legacyIds.any { it.equals(key, ignoreCase = true) } }
+        }
+
+        fun fromStored(raw: String?): EngineMode = byId(raw) ?: XRAY_CF
+
+        /** True when [raw] names an engine by an id an older build used; the caller rewrites it. */
+        fun isLegacyId(raw: String?): Boolean {
+            val mode = byId(raw) ?: return false
+            return !mode.id.equals(raw?.trim(), ignoreCase = true)
         }
     }
 }

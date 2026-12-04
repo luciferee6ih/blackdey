@@ -306,7 +306,7 @@ private fun PowSettingsPanel(onOpenCountries: () -> Unit) {
         Column(verticalArrangement = Arrangement.spacedBy(PowGap)) {
             if (!AetherNative.available) {
                 Text(
-                    homeText(AetherNative.unavailableReason, "این گوشی از Psiphon/WARP پشتیبانی نمی‌کند."),
+                    homeText(AetherNative.unavailableReason, "این گوشی از WARP UAC پشتیبانی نمی‌کند."),
                     color = UacColors.ErrorRed,
                     fontSize = 13.sp,
                     lineHeight = 19.sp,
@@ -1404,7 +1404,7 @@ private fun PowKeyCard(
     var fetching by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val fetchingLabel = homeText("Getting the key…", "در حال گرفتن کلید…")
-    val busyLabel = homeText("Disconnect Psiphon/WARP first.", "اول اتصال Psiphon/WARP را قطع کن.")
+    val busyLabel = homeText("Disconnect WARP UAC first.", "اول اتصال WARP UAC را قطع کن.")
     val fetchedLabel = homeText("Key saved.", "کلید ذخیره شد.")
     val failedLabel = homeText("Key request failed.", "گرفتن کلید ناموفق بود.")
     val certAskingLabel = homeText("Getting a certificate…", "در حال گرفتن گواهی…")

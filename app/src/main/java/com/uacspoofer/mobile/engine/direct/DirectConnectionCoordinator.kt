@@ -68,7 +68,7 @@ class DirectConnectionCoordinator(private val context: VpnService) {
             selectedCarrier = { if (settings.wireGuardOverDirect) wireGuard.selectedCarrierIp() else null },
             prepareRetry = { failedCarrier, detail ->
                 AppLogRepository.warning(
-                    LogSource.XRAY,
+                    LogSource.DIRECT,
                     "Direct startup verification failed via $failedCarrier; trying another route: $detail",
                 )
                 // Keep capturing VPN traffic while the replacement carrier starts.
@@ -103,7 +103,7 @@ class DirectConnectionCoordinator(private val context: VpnService) {
             dnsSelector.select(resolverProxy).also {
                 DirectStatusStore.setDnsSelection(it)
                 AppLogRepository.info(
-                    LogSource.XRAY,
+                    LogSource.DIRECT,
                     it?.let { "Direct DNS selected: ${it.resolver.id} ${it.latencyMs}ms" }
                         ?: "Direct DNS selection: no resolver passed, using configured DNS",
                 )
@@ -116,7 +116,7 @@ class DirectConnectionCoordinator(private val context: VpnService) {
             port = s.socksPort
             if (chainedPort == null) DirectStatusStore.update(DirectPhase.BUILDING, 20, "Building direct TLS routes")
             AppLogRepository.info(
-                LogSource.XRAY,
+                LogSource.DIRECT,
                 "Direct: adaptive=${settings.adaptiveClientHello} manual=${settings.fragmentEnabled}",
             )
             val detail = when {
@@ -126,7 +126,7 @@ class DirectConnectionCoordinator(private val context: VpnService) {
             DirectStatusStore.update(DirectPhase.STARTING, 50, detail)
             val attempt = runCatching { start(settings, s, proxyMode, noise = true, establishTun) }
             if (attempt.isFailure && settings.udpNoise) {
-                AppLogRepository.warning(LogSource.XRAY, "Direct: retrying startup without UDP noise", attempt.exceptionOrNull())
+                AppLogRepository.warning(LogSource.DIRECT, "Direct: retrying startup without UDP noise", attempt.exceptionOrNull())
                 stopLocked(keepTun = excludedCarrierIp != null)
                 start(settings, s, proxyMode, noise = false, establishTun)
             } else {
@@ -149,7 +149,7 @@ class DirectConnectionCoordinator(private val context: VpnService) {
             val result = verify(s)
             if (!result.ok) {
                 AppLogRepository.debug(
-                    LogSource.XRAY,
+                    LogSource.DIRECT,
                     "Direct DNS/HTTPS startup check $round/$rounds failed after " +
                         "${SystemClock.elapsedRealtime() - started} ms: ${result.detail}",
                 )
@@ -164,7 +164,7 @@ class DirectConnectionCoordinator(private val context: VpnService) {
         }
         if (result.ok) {
             if (chainedPort != null) wireGuard.rememberVerifiedCompatibilityRoute()
-            AppLogRepository.success(LogSource.XRAY, "Direct DNS and HTTPS verified: ${result.detail}")
+            AppLogRepository.success(LogSource.DIRECT, "Direct DNS and HTTPS verified: ${result.detail}")
         }
         return result
     }
@@ -264,7 +264,7 @@ class DirectConnectionCoordinator(private val context: VpnService) {
                 val child = ProcessBuilder(command).redirectErrorStream(true).start()
                 Thread {
                     runCatching { child.inputStream.bufferedReader().useLines { lines ->
-                        lines.forEach { AppLogRepository.debug(LogSource.XRAY, "Direct $name: $it") }
+                        lines.forEach { AppLogRepository.debug(LogSource.DIRECT, "Direct $name: $it") }
                     } }
                 }.apply { isDaemon = true }.start()
                 if (awaitMaskReady(child, loopback, port)) {
@@ -272,9 +272,9 @@ class DirectConnectionCoordinator(private val context: VpnService) {
                     ports[name] = port
                 } else {
                     stopProcess(child)
-                    AppLogRepository.warning(LogSource.XRAY, "Direct $name skipped: helper did not answer SOCKS5")
+                    AppLogRepository.warning(LogSource.DIRECT, "Direct $name skipped: helper did not answer SOCKS5")
                 }
-            }.onFailure { AppLogRepository.warning(LogSource.XRAY, "Direct could not start $name", it) }
+            }.onFailure { AppLogRepository.warning(LogSource.DIRECT, "Direct could not start $name", it) }
         }
         return ports
     }
@@ -308,7 +308,7 @@ class DirectConnectionCoordinator(private val context: VpnService) {
             override fun startup(): Long = 0L
             override fun shutdown(): Long = 0L
             override fun onEmitStatus(code: Long, message: String?): Long {
-                if (!message.isNullOrBlank()) AppLogRepository.debug(LogSource.XRAY, "Direct status=$code: $message")
+                if (!message.isNullOrBlank()) AppLogRepository.debug(LogSource.DIRECT, "Direct status=$code: $message")
                 return 0L
             }
         })
@@ -325,7 +325,7 @@ class DirectConnectionCoordinator(private val context: VpnService) {
             .directory(context.filesDir).redirectErrorStream(true).start()
         process = p
         Thread {
-            runCatching { p.inputStream.bufferedReader().useLines { it.forEach { line -> AppLogRepository.info(LogSource.XRAY, line) } } }
+            runCatching { p.inputStream.bufferedReader().useLines { it.forEach { line -> AppLogRepository.info(LogSource.DIRECT, line) } } }
         }.apply { isDaemon = true }.start()
         Thread.sleep(350)
         check(isAliveCompat(p)) { "Xray exited during startup" }
@@ -349,7 +349,7 @@ class DirectConnectionCoordinator(private val context: VpnService) {
         val old = controller
         controller = null
         runCatching { old?.stopLoop() }
-            .onFailure { AppLogRepository.warning(LogSource.XRAY, "Direct stop before reload failed", it) }
+            .onFailure { AppLogRepository.warning(LogSource.DIRECT, "Direct stop before reload failed", it) }
         startController(config, tun)
         TunPacketFilter.setEngineQuicRejection(settings.blockQuic && !paused)
     }
@@ -367,7 +367,7 @@ class DirectConnectionCoordinator(private val context: VpnService) {
         stopProcess()
         startProcess()
         AppLogRepository.info(
-            LogSource.XRAY,
+            LogSource.DIRECT,
             "Direct proxy reloaded pause=${VpnPauseStore.isPaused()}",
         )
     }

@@ -14,9 +14,14 @@ class EngineModeStore private constructor(context: Context) {
     val mode: StateFlow<EngineMode> = mutableMode.asStateFlow()
 
     private fun loadInitialMode(): EngineMode {
-        val stored = EngineMode.fromStored(prefs.getString(KEY_MODE, null))
+        val raw = prefs.getString(KEY_MODE, null)
+        val stored = EngineMode.fromStored(raw)
         val introApplied = prefs.getBoolean(EngineDirectIntro.FLAG_KEY, false)
         val resolved = EngineDirectIntro.resolve(stored, introApplied)
+        // A choice saved under an engine's old id (uac_pow, uac_direct) is rewritten under its id now.
+        if (EngineMode.isLegacyId(raw) && introApplied && resolved == stored) {
+            prefs.edit().putString(KEY_MODE, resolved.id).commit()
+        }
         if (!introApplied || resolved != stored) {
             prefs.edit()
                 .putString(KEY_MODE, resolved.id)

@@ -6,11 +6,14 @@ package com.uacspoofer.mobile.logging
  * where text reaches the screen or an exported file.
  */
 internal object BrandText {
-    // Real engine names on screen (1.1): only the internal labels are rewritten.
+    // Real engine names on screen: only the internal labels are rewritten. Engine names match
+    // EngineMode.label.
     private val map = linkedMapOf(
         "Tor / WebTunnel" to "Tor + WebTunnel",
-        "UAC PoW" to "WARP/Psiphon", "UAC Direct" to "Direct",
-        "PoW" to "WARP/Psiphon", "POW" to "WARP/PSIPHON",
+        // The two engines that keep the word: listed first so "UAC" below never rewrites them.
+        "WARP UAC" to "WARP UAC", "DIRECT UAC" to "DIRECT UAC",
+        "UAC PoW" to "WARP UAC", "UAC Direct" to "DIRECT UAC",
+        "PoW" to "WARP UAC", "POW" to "WARP UAC",
         "Aether" to "WARP", "AETHER" to "WARP",
         "Foxy" to "Firefox VPN", "FOXY" to "FIREFOX VPN",
         "UAC" to "Blackdey",

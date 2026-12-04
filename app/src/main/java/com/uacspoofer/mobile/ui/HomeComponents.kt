@@ -392,7 +392,7 @@ internal fun AppTitle(compact: Boolean, accent: Color) {
         Text(
             text = when {
                 engineMode.isTor -> "SIMORGH TOR BRIDGE"
-                engineMode.isPow -> "Psiphon/WARP"
+                engineMode.isPow -> "WARP UAC"
                 engineMode.isDirect -> "TIR"
                 engineMode.isFoxy -> "RUBAH"
                 else -> "SIMORGH"
@@ -1185,9 +1185,9 @@ internal fun ConnectionStatus(state: ConnectionState, accent: Color) {
                 homeText("Device VPN is routing through Tor", "VPN دستگاه از Tor می‌گذره")
             }
             engineMode.isPow -> if (advanced.connectionMode == CONNECTION_MODE_PROXY) {
-                homeText("Local Psiphon/WARP SOCKS only · no device VPN", "فقط SOCKS محلی Psiphon/WARP · بدون VPN دستگاه")
+                homeText("Local WARP UAC SOCKS only · no device VPN", "فقط SOCKS محلی WARP UAC · بدون VPN دستگاه")
             } else {
-                homeText("Device VPN is routing through Psiphon/WARP", "VPN دستگاه از Psiphon/WARP می‌گذره")
+                homeText("Device VPN is routing through WARP UAC", "VPN دستگاه از WARP UAC می‌گذره")
             }
             engineMode.isDirect && directStatus.usingWireGuard -> homeText(
                 "Connected · Direct",
@@ -1712,7 +1712,7 @@ private fun stageLabel(text: String, persian: Boolean): PowStepCopy {
         }
     }
     return when {
-        text.startsWith("Starting Shahpar") -> PowStepCopy("راه‌اندازی Psiphon/WARP")
+        text.startsWith("Starting Shahpar") -> PowStepCopy("راه‌اندازی WARP UAC")
         text.startsWith("Reconnecting for country") -> PowStepCopy("اتصال دوباره برای کشور انتخاب‌شده", lastWord(text))
         text.startsWith("Connecting MASQUE") -> PowStepCopy("اتصال به MASQUE")
         text.startsWith("Connecting WireGuard") -> PowStepCopy("اتصال به WireGuard")

@@ -157,7 +157,7 @@ internal fun FoxySettingsPanel(
         Text(homeText("If Firefox VPN is weak, switch to", "اگر Firefox VPN ضعیف بود، برو سراغ"), color = UacColors.TextPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             FoxyChip(homeText("Xray", "Xray"), settings.fallback == FoxyFallback.PARVAZ) { onFallback(FoxyFallback.PARVAZ) }
-            FoxyChip(homeText("Psiphon/WARP", "Psiphon/WARP"), settings.fallback == FoxyFallback.SHAHPAR) { onFallback(FoxyFallback.SHAHPAR) }
+            FoxyChip(homeText("WARP UAC", "WARP UAC"), settings.fallback == FoxyFallback.SHAHPAR) { onFallback(FoxyFallback.SHAHPAR) }
             FoxyChip(homeText("Don't switch", "عوض نکن"), settings.fallback == FoxyFallback.NONE) { onFallback(FoxyFallback.NONE) }
         }
         if (status.phase != FoxyPhase.IDLE && status.detail.isNotBlank()) {

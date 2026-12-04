@@ -154,5 +154,8 @@ enum class LogSource(val label: String) {
     PROXY("PROXY"),
     TUN("TUN"),
     TOR("TOR"),
-    POW("POW"),
+    /** Engine 3, WARP UAC. */
+    POW("WARP UAC"),
+    /** Engine 4, DIRECT UAC. */
+    DIRECT("DIRECT UAC"),
 }

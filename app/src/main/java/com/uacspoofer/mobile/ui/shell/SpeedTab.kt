@@ -181,7 +181,7 @@ fun SpeedTab(contentPadding: PaddingValues) {
                     InfoRow("سرور", serverLabel ?: "—")
                     DividerLine()
                     val routeTunnel = if (showLive) live.viaTunnel else last?.viaTunnel == true
-                    val routeEngine = if (showLive) live.engine?.fa else EngineMode.entries.firstOrNull { it.id == last?.engineId }?.fa
+                    val routeEngine = if (showLive) live.engine?.fa else EngineMode.byId(last?.engineId)?.fa
                     InfoRow(
                         "مسیر",
                         if (routeTunnel) "ایران ← تونل ${routeEngine ?: ""} ← ${countryName(location.connectedCode).ifEmpty { "خارج" }}" else "مستقیم (بدون تونل)",
@@ -362,7 +362,7 @@ private fun HistoryRow(r: SpeedResult) {
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             SText((if (r.provider == SpeedProvider.OOKLA) "Ookla · " else "") + r.server, size = 14.sp, weight = FontWeight.Bold)
-            val route = if (r.viaTunnel) EngineMode.entries.firstOrNull { it.id == r.engineId }?.fa ?: "تونل" else "بدون تونل"
+            val route = if (r.viaTunnel) EngineMode.byId(r.engineId)?.fa ?: "تونل" else "بدون تونل"
             SText("${timeLabel(r.atMs)} · $route", size = 12.sp, color = sx.textDim)
         }
         Column(horizontalAlignment = Alignment.End) {

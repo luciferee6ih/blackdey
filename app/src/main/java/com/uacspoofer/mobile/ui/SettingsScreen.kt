@@ -300,7 +300,7 @@ internal fun SettingsScreen(
                         Triple(Icons.Outlined.Tune, "Xray", com.uacspoofer.mobile.ui.shell.Route.XRAY_SETTINGS) to "DNS، تونل و روش انتقال",
                         Triple(Icons.Outlined.Hub, "Cloudflare WARP و Psiphon", com.uacspoofer.mobile.ui.shell.Route.POW_SETTINGS) to "مسیر اتصال، کشور و MASQUE",
                         Triple(Icons.Outlined.Shield, "Tor + WebTunnel", com.uacspoofer.mobile.ui.shell.Route.TOR_SETTINGS) to "پل‌ها، کشور خروجی و گزینه‌های اتصال",
-                        Triple(Icons.Outlined.Tune, "Direct", com.uacspoofer.mobile.ui.shell.Route.DIRECT_SETTINGS) to "DNS و اتصال در حالت بدون سرور",
+                        Triple(Icons.Outlined.Tune, "DIRECT UAC", com.uacspoofer.mobile.ui.shell.Route.DIRECT_SETTINGS) to "DNS و اتصال در حالت بدون سرور",
                     )
                     routes.forEachIndexed { i, (t, summary) ->
                         SettingsNavRow(

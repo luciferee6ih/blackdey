@@ -53,7 +53,7 @@ class RecentLocations private constructor(context: Context) {
         val arr = JSONArray(prefs.getString("items", "[]") ?: "[]")
         (0 until arr.length()).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
-            val engine = EngineMode.entries.firstOrNull { it.id == o.optString("e") } ?: return@mapNotNull null
+            val engine = EngineMode.byId(o.optString("e")) ?: return@mapNotNull null
             RecentLocation(engine, o.optString("c"), o.optString("s"), o.optString("p"), o.optString("n"), o.optLong("t"))
         }
     }.getOrDefault(emptyList())

@@ -629,8 +629,7 @@ object SettingsBackup {
                 return current
             }
             val raw = entry.value.trim()
-            val known = raw.equals("act_hitch", ignoreCase = true) ||
-                EngineMode.entries.any { it.id.equals(raw, ignoreCase = true) }
+            val known = EngineMode.byId(raw) != null
             return if (known) {
                 tally.applied++
                 EngineMode.fromStored(raw)

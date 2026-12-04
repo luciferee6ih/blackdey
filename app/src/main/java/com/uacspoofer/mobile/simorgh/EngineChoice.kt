@@ -10,8 +10,8 @@ import com.uacspoofer.mobile.simorgh.auto.AutoEngineStore
 
 /**
  * The rows of the «موتور اتصال» screen, by their real names. Several rows can share one
- * [EngineMode]: the PoW engine runs Cloudflare WARP, Psiphon, or Psiphon over WARP
- * depending on its exit mode, so each of those is its own choice here.
+ * [EngineMode]: WARP UAC runs Cloudflare WARP, Psiphon, or Psiphon over WARP depending on its
+ * exit mode, so each of those is its own choice here, named after the engine.
  */
 enum class EngineChoice(
     val title: String,
@@ -21,17 +21,17 @@ enum class EngineChoice(
 ) {
     AUTO("Auto", "انتخاب خودکار سریع‌ترین موتور سالم", null),
     XRAY("Xray", "VLESS، VMess، Trojan، Reality · کانفیگ و اشتراک خودتان", EngineMode.XRAY_CF),
-    WARP("Cloudflare WARP", "WireGuard / MASQUE روی شبکه‌ی کلودفلر", EngineMode.UAC_POW, PowEngineSettings.EXIT_WARP),
+    WARP("WARP UAC · WARP", "WireGuard / MASQUE روی شبکه‌ی کلودفلر", EngineMode.UAC_POW, PowEngineSettings.EXIT_WARP),
     FIREFOX("Firefox VPN", "MASQUE با حساب فایرفاکس خودتان", EngineMode.FOXY_FIREFOX),
-    PSIPHON("Psiphon", "بدون کانفیگ، مقاوم در فیلترینگ سنگین", EngineMode.UAC_POW, PowEngineSettings.EXIT_PSIPHON),
+    PSIPHON("WARP UAC · Psiphon", "بدون کانفیگ، مقاوم در فیلترینگ سنگین", EngineMode.UAC_POW, PowEngineSettings.EXIT_PSIPHON),
     GEPH("Geph", "بدون ایمیل و فایل، حساب رایگان ناشناس داخل برنامه", EngineMode.GEPH),
     AMNEZIA("Amnezia", "سرورهای داخلی، یا کانفیگ AmneziaWG خودتان (.conf، QR یا لینک)", EngineMode.AMNEZIA),
     OUTLINE("Outline", "سرورهای داخلی، یا کلید Outline خودتان (ss://، ssconf:// یا QR)", EngineMode.OUTLINE),
     OPENVPN("OpenVPN", "سرورهای داوطلب VPN Gate بدون فایل، یا پروفایل .ovpn خودتان", EngineMode.OPENVPN),
-    PSIPHON_WARP("Psiphon + WARP", "دو لایه: Psiphon از روی WARP", EngineMode.UAC_POW, PowEngineSettings.EXIT_CHAIN),
-    TOR("Tor + WebTunnel", "بیشترین ناشناسی، سرعت کمتر", EngineMode.TOR_WEBTUNNEL),
+    PSIPHON_WARP("WARP UAC · Psiphon + WARP", "دو لایه: Psiphon از روی WARP", EngineMode.UAC_POW, PowEngineSettings.EXIT_CHAIN),
+    TOR("Tor", "پل‌های WebTunnel · بیشترین ناشناسی، سرعت کمتر", EngineMode.TOR_WEBTUNNEL),
     WIREGUARD("Windscribe", "حساب رایگان Windscribe خودتان، ضد سانسور ایران", EngineMode.WIREGUARD),
-    DIRECT("Direct", "بدون سرور، عبور مستقیم از فیلتر (DPI)", EngineMode.UAC_DIRECT),
+    DIRECT("DIRECT UAC", "بدون سرور، عبور مستقیم از فیلتر (DPI)", EngineMode.UAC_DIRECT),
     ;
 
     companion object {
@@ -78,18 +78,10 @@ enum class EngineChoice(
 
 /** Real, user-facing name of an engine (never the old Persian codenames). */
 fun engineDisplayName(mode: EngineMode, powExit: String = PowEngineSettings.EXIT_CHAIN): String = when (mode) {
-    EngineMode.XRAY_CF -> "Xray"
-    EngineMode.TOR_WEBTUNNEL -> "Tor + WebTunnel"
     EngineMode.UAC_POW -> when (powExit) {
-        PowEngineSettings.EXIT_WARP -> "Cloudflare WARP"
-        PowEngineSettings.EXIT_PSIPHON -> "Psiphon"
-        else -> "Psiphon + WARP"
+        PowEngineSettings.EXIT_WARP -> EngineChoice.WARP.title
+        PowEngineSettings.EXIT_PSIPHON -> EngineChoice.PSIPHON.title
+        else -> EngineChoice.PSIPHON_WARP.title
     }
-    EngineMode.UAC_DIRECT -> "Direct"
-    EngineMode.FOXY_FIREFOX -> "Firefox VPN"
-    EngineMode.WIREGUARD -> "Windscribe"
-    EngineMode.GEPH -> "Geph"
-    EngineMode.AMNEZIA -> "Amnezia"
-    EngineMode.OUTLINE -> "Outline"
-    EngineMode.OPENVPN -> "OpenVPN"
+    else -> mode.label
 }

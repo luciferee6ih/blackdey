@@ -1792,7 +1792,7 @@ class UacVpnService : VpnService() {
             ) throw error
             coroutineContext.ensureActive()
             if (token != generation.get()) throw CancellationException("stale connect generation")
-            val target = if (fallback == FoxyFallback.SHAHPAR) "Psiphon/WARP" else "Xray"
+            val target = if (fallback == FoxyFallback.SHAHPAR) EngineMode.UAC_POW.label else EngineMode.XRAY_CF.label
             FoxyStatusStore.update { it.copy(phase = FoxyPhase.FALLBACK, detail = "$reason ← رفتن به موتور $target") }
             AppLogRepository.warning(LogSource.SERVICE, "[FOXY] falling back to ${fallback.id}")
             withContext(Dispatchers.Main) {
@@ -3392,18 +3392,7 @@ class UacVpnService : VpnService() {
     private fun engineShortName(): String {
         // After a Rubah fallback the running engine differs from the selected one.
         val engine = if (resourcesActive) activeEngine else engineModeStore.snapshot()
-        return when {
-            engine.isFoxy -> "Firefox VPN"
-            engine.isWireGuard -> "WireGuard"
-            engine.isGeph -> "Geph"
-            engine.isAmnezia -> "Amnezia"
-            engine.isOutline -> "Outline"
-            engine.isOpenVpn -> "OpenVPN"
-            engine.isTor -> "Tor"
-            engine.isPow -> "Psiphon/WARP"
-            engine.isDirect -> "Direct"
-            else -> "Xray"
-        }
+        return engine.label
     }
 
     private fun engineConnectedLabel(): String = "متصل · موتور ${engineShortName()}"

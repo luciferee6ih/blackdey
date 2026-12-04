@@ -51,7 +51,7 @@ internal class DirectWireGuard(private val service: VpnService) {
             JSONObject().put("peers", JSONArray(listOfNotNull(hint))).toString(),
         )
         AppLogRepository.warning(
-            LogSource.XRAY,
+            LogSource.DIRECT,
             "Direct MASQUE startup timed out; retrying with H2 fragmentation off (network hint=${hint != null})",
         )
         DirectStatusStore.update(DirectPhase.BUILDING, 10, "Trying another route")
@@ -90,7 +90,7 @@ internal class DirectWireGuard(private val service: VpnService) {
         val startedAt = SystemClock.elapsedRealtime()
         val network = captureNetwork()
         AppLogRepository.info(
-            LogSource.XRAY,
+            LogSource.DIRECT,
             "Direct native startup: profile=$profile scan=${scanMode.id} h2_fragmentation=$fragmentation " +
                 "budget_ms=$startupBudgetMs excluded_ip=${excludedCarrierIp ?: "none"} " +
                 "transport=${network?.transport ?: "unknown"} carrier=${network?.carrierClass ?: "unknown"}",
@@ -157,7 +157,7 @@ internal class DirectWireGuard(private val service: VpnService) {
             }
             val peer = DirectIpScan.selectedCarrierIp(lastLog) ?: "unknown"
             AppLogRepository.success(
-                LogSource.XRAY,
+                LogSource.DIRECT,
                 "Direct native ready: profile=$profile peer=$peer elapsed_ms=${SystemClock.elapsedRealtime() - startedAt}",
             )
             return port
@@ -166,12 +166,12 @@ internal class DirectWireGuard(private val service: VpnService) {
             stopWorker(task)
             if (error !is CancellationException) {
                 AppLogRepository.warning(
-                    LogSource.XRAY,
+                    LogSource.DIRECT,
                     "Direct native startup failed: profile=$profile elapsed_ms=$elapsed budget_expired=$budgetExpired",
                 )
                 val snapshot = runCatching { DirectNative.lastLog() }.getOrDefault("")
                     .takeUnless { it == previousLog }.orEmpty()
-                directStartupReport(snapshot).forEach { AppLogRepository.debug(LogSource.XRAY, it) }
+                directStartupReport(snapshot).forEach { AppLogRepository.debug(LogSource.DIRECT, it) }
             }
             throw error
         }

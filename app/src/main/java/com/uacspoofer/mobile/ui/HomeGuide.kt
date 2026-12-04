@@ -199,7 +199,7 @@ internal fun HomeGuideOverlay(
             }
             val body = when (step) {
                 HomeGuideStep.Engine -> homeText(
-                    "These three icons switch the connection engine. Tap the one you want — Cloudflare, Tor, or Psiphon/WARP.",
+                    "These three icons switch the connection engine. Tap the one you want — Cloudflare, Tor, or WARP UAC.",
                     "با این سه آیکون می‌تونی موتور اتصال را عوض کنی. روی هر کدام که می‌خوای بزن.",
                 )
                 HomeGuideStep.Country -> homeText(

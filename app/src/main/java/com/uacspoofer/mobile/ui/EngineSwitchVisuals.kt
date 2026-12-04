@@ -123,8 +123,8 @@ internal fun EngineMode.toHomeRemoteSlot(): HomeRemoteSlot = when (this) {
 internal fun EngineMode.switchContentDescription(): String = when (this) {
     EngineMode.XRAY_CF -> homeText("Xray engine", "موتور Xray")
     EngineMode.TOR_WEBTUNNEL -> homeText("Tor engine", "موتور Tor")
-    EngineMode.UAC_POW -> homeText("Psiphon/WARP engine", "موتور Psiphon/WARP")
-    EngineMode.UAC_DIRECT -> homeText("Direct engine", "موتور Direct")
+    EngineMode.UAC_POW -> homeText("WARP UAC engine", "موتور WARP UAC")
+    EngineMode.UAC_DIRECT -> homeText("DIRECT UAC engine", "موتور DIRECT UAC")
     EngineMode.FOXY_FIREFOX -> homeText("Firefox VPN engine", "موتور Firefox VPN")
     EngineMode.WIREGUARD -> homeText("WireGuard engine", "موتور WireGuard")
     EngineMode.GEPH -> homeText("Geph engine", "موتور Geph")

@@ -159,7 +159,7 @@ class AutoEngineStore private constructor(context: Context) {
         }
         private const val MAX_NETWORKS = 24
 
-        private fun modeOf(id: String): EngineMode? = EngineMode.entries.firstOrNull { it.id == id.trim() }
+        private fun modeOf(id: String): EngineMode? = EngineMode.byId(id)
 
         @Volatile private var instance: AutoEngineStore? = null
 

@@ -49,18 +49,7 @@ object LogExport {
         }
     }
 
-    private fun engineLabel(mode: EngineMode): String = when (mode) {
-        EngineMode.XRAY_CF -> "Engine 1 - Xray"
-        EngineMode.TOR_WEBTUNNEL -> "Engine 2 - Tor WebTunnel"
-        EngineMode.UAC_POW -> "Engine 3 - PoW"
-        EngineMode.UAC_DIRECT -> "Engine 4 - Direct"
-        EngineMode.FOXY_FIREFOX -> "Engine 5 - Firefox VPN"
-        EngineMode.WIREGUARD -> "Engine 6 - WireGuard"
-        EngineMode.GEPH -> "Engine 7 - Geph"
-        EngineMode.AMNEZIA -> "Engine 8 - Amnezia"
-        EngineMode.OUTLINE -> "Engine 9 - Outline"
-        EngineMode.OPENVPN -> "Engine 10 - OpenVPN"
-    }
+    private fun engineLabel(mode: EngineMode): String = mode.numberedLabel
 
     /** Writes the text to the place the user picked in the system file dialog. */
     fun writeTo(context: Context, uri: Uri, text: String): Boolean = runCatching {
