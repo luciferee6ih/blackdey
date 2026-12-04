@@ -31,6 +31,9 @@ enum class EngineChoice(
     PSIPHON_WARP("WARP UAC · Psiphon + WARP", "دو لایه: Psiphon از روی WARP", EngineMode.UAC_POW, PowEngineSettings.EXIT_CHAIN),
     TOR("Tor", "پل‌های WebTunnel · بیشترین ناشناسی، سرعت کمتر", EngineMode.TOR_WEBTUNNEL),
     WIREGUARD("Windscribe", "حساب رایگان Windscribe خودتان، ضد سانسور ایران", EngineMode.WIREGUARD),
+    WARP_PSIPHON_CHAIN(EngineMode.WARP_PSIPHON.label, "زنجیره: WARP لایهٔ اول، خروجی Psiphon (غیرایرانی)", EngineMode.WARP_PSIPHON),
+    DIRECT_TOR_CHAIN(EngineMode.DIRECT_TOR.label, "زنجیره: پل‌های Tor از روی DIRECT UAC", EngineMode.DIRECT_TOR),
+    DIRECT_PSIPHON_CHAIN(EngineMode.DIRECT_PSIPHON.label, "زنجیره: Psiphon از روی DIRECT UAC", EngineMode.DIRECT_PSIPHON),
     DIRECT("DIRECT UAC", "بدون سرور، عبور مستقیم از فیلتر (DPI)", EngineMode.UAC_DIRECT),
     ;
 

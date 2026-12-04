@@ -34,7 +34,13 @@ enum class EngineMode(
     /** Engine 9: Outline, a built-in pool plus the user's own Outline (Shadowsocks) access keys on the Outline SDK core. */
     OUTLINE("outline", 9, "Outline", "OUTLINE"),
     /** Engine 10: OpenVPN, the public VPN Gate servers plus the user's own .ovpn profiles on the OpenVPN core. */
-    OPENVPN("openvpn", 10, "OpenVPN", "OPENVPN");
+    OPENVPN("openvpn", 10, "OpenVPN", "OPENVPN"),
+    /** Engine 11: WARP (MASQUE) outer leg, Psiphon dials through it and picks the exit. */
+    WARP_PSIPHON("warp_psiphon", 11, "WARP → Psiphon", "WARP>PSIPHON"),
+    /** Engine 12: DIRECT UAC outer leg carries Tor's WebTunnel bridge connection. */
+    DIRECT_TOR("direct_tor", 12, "DIRECT → Tor", "DIRECT>TOR"),
+    /** Engine 13: DIRECT UAC outer leg carries Psiphon's dial. */
+    DIRECT_PSIPHON("direct_psiphon", 13, "DIRECT → Psiphon", "DIRECT>PSIPHON");
 
     /** "Engine 3 - WARP UAC": the exported log header and anywhere an engine is named with its number. */
     val numberedLabel: String get() = "Engine $number - $label"
@@ -49,6 +55,8 @@ enum class EngineMode(
     val isAmnezia: Boolean get() = this == AMNEZIA
     val isOutline: Boolean get() = this == OUTLINE
     val isOpenVpn: Boolean get() = this == OPENVPN
+    /** A chain engine (engine/chain): an outer leg's local SOCKS5 carries an inner core. */
+    val isChain: Boolean get() = this == WARP_PSIPHON || this == DIRECT_TOR || this == DIRECT_PSIPHON
 
     fun next(): EngineMode = when (this) {
         XRAY_CF -> TOR_WEBTUNNEL
@@ -60,7 +68,10 @@ enum class EngineMode(
         GEPH -> AMNEZIA
         AMNEZIA -> OUTLINE
         OUTLINE -> OPENVPN
-        OPENVPN -> XRAY_CF
+        OPENVPN -> WARP_PSIPHON
+        WARP_PSIPHON -> DIRECT_TOR
+        DIRECT_TOR -> DIRECT_PSIPHON
+        DIRECT_PSIPHON -> XRAY_CF
     }
 
     fun toggled(): EngineMode = next()

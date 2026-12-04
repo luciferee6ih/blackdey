@@ -73,10 +73,24 @@ x86_64      494154A10429A43494D14AC1A78F44870206121D6E8AFBEE6ED94CF3CF68999A
 
 ## Psiphon tunnel-core
 
-- Purpose: inner circumvention hop for the PoW engine (`psiphontunnel-2.0.39.aar`)
+- Purpose: inner circumvention hop for WARP UAC (engine 3) and the inner core of the chain engines WARP -> Psiphon (11) and DIRECT -> Psiphon (13), which set its `UpstreamProxyURL` to the outer leg's loopback SOCKS5 (`psiphontunnel-2.0.39.aar`)
 - License: GNU GPL v3
 - Bundled AAR: `app/libs/psiphontunnel-2.0.39.aar`
 - Upstream: https://github.com/Psiphon-Labs/psiphon-tunnel-core
+
+## Tor
+
+- Purpose: the Tor engine (engine 2) and the inner core of the chain engine DIRECT -> Tor (12), which sets `Socks5Proxy` to the outer leg's loopback SOCKS5
+- Binary: `libtor.so` from Guardian Project tor-android (see `scripts/tor-runtime-origin.txt` for the artifact and checksum)
+- License: 3-clause BSD (tor)
+- Upstream: https://gitlab.torproject.org/tpo/core/tor , https://github.com/guardianproject/tor-android
+
+## WebTunnel client and goptlib
+
+- Purpose: the WebTunnel pluggable transport for the Tor engine and DIRECT -> Tor, built as `libwebtunnel.so` from `third_party/webtunnel-client` (module `gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/webtunnel` v0.0.6 with goptlib v1.6.0)
+- Modified in this repository: `third_party/webtunnel-client/upstream.go` and the proxy handling in `main.go`/`transport.go` let the transport dial bridges through the SOCKS5 proxy tor hands over (TOR_PT_PROXY)
+- License: MIT (webtunnel, `third_party/webtunnel-LICENSE.txt`); CC0 1.0 (goptlib, `third_party/goptlib-COPYING.txt`)
+- Upstream: https://gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/webtunnel , https://gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/goptlib
 
 
 ## Engine 4 (Direct) method

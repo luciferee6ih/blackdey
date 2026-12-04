@@ -10,6 +10,7 @@ import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.NearMe
 import androidx.compose.material.icons.outlined.Pets
+import androidx.compose.material.icons.outlined.Route
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.VpnKey
@@ -126,8 +127,32 @@ internal object EngineCatalog {
         icon = Icons.Outlined.VpnLock, mode = EngineMode.OPENVPN,
     )
 
+    /** Engine 11: WARP outer leg, Psiphon picks the exit through it. */
+    val WarpPsiphon = EngineInfo(
+        key = "warp_psiphon", latin = EngineMode.WARP_PSIPHON.label, persian = EngineMode.WARP_PSIPHON.label,
+        subtitleEn = "Psiphon exit through WARP", subtitleFa = "خروجی Psiphon از روی WARP",
+        icon = Icons.Outlined.Route, mode = EngineMode.WARP_PSIPHON,
+    )
+
+    /** Engine 12: DIRECT UAC carries Tor's bridge connection. */
+    val DirectTor = EngineInfo(
+        key = "direct_tor", latin = EngineMode.DIRECT_TOR.label, persian = EngineMode.DIRECT_TOR.label,
+        subtitleEn = "Tor bridges through DIRECT UAC", subtitleFa = "پل‌های Tor از روی DIRECT UAC",
+        icon = Icons.Outlined.Route, mode = EngineMode.DIRECT_TOR,
+    )
+
+    /** Engine 13: DIRECT UAC carries Psiphon's dial. */
+    val DirectPsiphon = EngineInfo(
+        key = "direct_psiphon", latin = EngineMode.DIRECT_PSIPHON.label, persian = EngineMode.DIRECT_PSIPHON.label,
+        subtitleEn = "Psiphon through DIRECT UAC", subtitleFa = "Psiphon از روی DIRECT UAC",
+        icon = Icons.Outlined.Route, mode = EngineMode.DIRECT_PSIPHON,
+    )
+
     /** Every known engine, in rail order. */
-    val all: List<EngineInfo> = listOf(Parvaz, Sayeh, Shahpar, Tir, Rubah, WireGuard, Geph, Amnezia, Outline, OpenVpn)
+    val all: List<EngineInfo> = listOf(
+        Parvaz, Sayeh, Shahpar, Tir, Rubah, WireGuard, Geph, Amnezia, Outline, OpenVpn,
+        WarpPsiphon, DirectTor, DirectPsiphon,
+    )
     val subEngines: List<EngineInfo> = listOf(Nur, Abr, Pol, Auto)
 
     /** Engines that can be picked on the home rail: one per shipped [EngineMode]. */

@@ -60,6 +60,8 @@ object SelectionActions {
                 EngineMode.OPENVPN -> runCatching {
                     com.uacspoofer.mobile.engine.openvpn.OpenVpnStore.get(app).select(target.profileId.takeIf { it.isNotEmpty() })
                 }
+                // The chain engines pick their exit themselves (exit check, Iranian exits last).
+                EngineMode.WARP_PSIPHON, EngineMode.DIRECT_TOR, EngineMode.DIRECT_PSIPHON -> Unit
             }
         }
         LocationState.bumpProfiles()
@@ -87,7 +89,8 @@ object SelectionActions {
                     EngineMode.TOR_WEBTUNNEL -> VpnController.applyTorExit(app)
                     EngineMode.UAC_POW -> VpnController.applyPowExit(app)
                     EngineMode.UAC_DIRECT -> Unit // selectDirectExit already applied it live
-                    EngineMode.WIREGUARD, EngineMode.GEPH, EngineMode.AMNEZIA, EngineMode.OUTLINE, EngineMode.OPENVPN -> restartWith(app, target.engine, connect)
+                    EngineMode.WIREGUARD, EngineMode.GEPH, EngineMode.AMNEZIA, EngineMode.OUTLINE, EngineMode.OPENVPN,
+                    EngineMode.WARP_PSIPHON, EngineMode.DIRECT_TOR, EngineMode.DIRECT_PSIPHON -> restartWith(app, target.engine, connect)
                 }
             } else {
                 restartWith(app, target.engine, connect)

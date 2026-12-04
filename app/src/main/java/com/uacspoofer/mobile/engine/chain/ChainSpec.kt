@@ -1,0 +1,45 @@
+package com.uacspoofer.mobile.engine.chain
+
+import com.uacspoofer.mobile.engine.EngineMode
+
+/** The leg that reaches past the filter and serves a loopback SOCKS5 for the inner core. */
+enum class ChainOuter(val label: String) {
+    /** WARP over MASQUE (aether core), the same outer leg WARP UAC uses. */
+    WARP("WARP"),
+    /** DIRECT UAC: the serverless DPI bypass on the bundled Xray core, as a local SOCKS5. */
+    DIRECT("DIRECT UAC"),
+}
+
+/** The core that picks the exit, dialing every connection through the outer leg's SOCKS5. */
+enum class ChainInner(val label: String) {
+    /** psiphon-tunnel-core: `UpstreamProxyURL`. */
+    PSIPHON("Psiphon"),
+    /** tor: `Socks5Proxy`, handed to the WebTunnel transport as TOR_PT_PROXY. */
+    TOR("Tor"),
+    /** geph5-client: no upstream proxy setting (see [ChainSpecs.innerAcceptsUpstream]). */
+    GEPH("Geph"),
+}
+
+/** One chain engine: which outer leg carries which inner core, under which engine. */
+data class ChainSpec(val mode: EngineMode, val outer: ChainOuter, val inner: ChainInner) {
+    /** Live-log tag, e.g. "[WARP>PSIPHON]". */
+    val tag: String get() = "[${mode.logTag}]"
+}
+
+object ChainSpecs {
+    val WARP_PSIPHON = ChainSpec(EngineMode.WARP_PSIPHON, ChainOuter.WARP, ChainInner.PSIPHON)
+    val DIRECT_TOR = ChainSpec(EngineMode.DIRECT_TOR, ChainOuter.DIRECT, ChainInner.TOR)
+    val DIRECT_PSIPHON = ChainSpec(EngineMode.DIRECT_PSIPHON, ChainOuter.DIRECT, ChainInner.PSIPHON)
+
+    /** Every chain engine shipped. WARP -> Geph is not here: see [innerAcceptsUpstream]. */
+    val all: List<ChainSpec> = listOf(WARP_PSIPHON, DIRECT_TOR, DIRECT_PSIPHON)
+
+    fun of(mode: EngineMode): ChainSpec? = all.firstOrNull { it.mode == mode }
+
+    /**
+     * Whether the inner core can be told to dial through a local SOCKS5. geph5-client's config
+     * (`#[serde(deny_unknown_fields)]`, geph5-misc-rpc client_config.rs) has no upstream proxy
+     * field, so Geph cannot be an inner core without a patched geph5-client.
+     */
+    fun innerAcceptsUpstream(inner: ChainInner): Boolean = inner != ChainInner.GEPH
+}

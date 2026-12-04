@@ -17,6 +17,7 @@ import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Pets
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.VpnKey
+import androidx.compose.material.icons.outlined.Route
 import androidx.compose.material.icons.outlined.VpnLock
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -104,6 +105,9 @@ internal fun EngineMode.identityAccent(): Color = when (this) {
     EngineMode.AMNEZIA -> Color(0xFFB98CFF)
     EngineMode.OUTLINE -> Color(0xFF4FC3B5)
     EngineMode.OPENVPN -> Color(0xFFF2A65A)
+    EngineMode.WARP_PSIPHON -> Color(0xFF5FD3F3)
+    EngineMode.DIRECT_TOR -> Color(0xFFD9A8F0)
+    EngineMode.DIRECT_PSIPHON -> Color(0xFFF5D76E)
 }
 
 internal fun EngineMode.toHomeRemoteSlot(): HomeRemoteSlot = when (this) {
@@ -117,21 +121,11 @@ internal fun EngineMode.toHomeRemoteSlot(): HomeRemoteSlot = when (this) {
     EngineMode.AMNEZIA -> HomeRemoteSlot.Other
     EngineMode.OUTLINE -> HomeRemoteSlot.Other
     EngineMode.OPENVPN -> HomeRemoteSlot.Other
+    EngineMode.WARP_PSIPHON, EngineMode.DIRECT_TOR, EngineMode.DIRECT_PSIPHON -> HomeRemoteSlot.Other
 }
 
 @Composable
-internal fun EngineMode.switchContentDescription(): String = when (this) {
-    EngineMode.XRAY_CF -> homeText("Xray engine", "موتور Xray")
-    EngineMode.TOR_WEBTUNNEL -> homeText("Tor engine", "موتور Tor")
-    EngineMode.UAC_POW -> homeText("WARP UAC engine", "موتور WARP UAC")
-    EngineMode.UAC_DIRECT -> homeText("DIRECT UAC engine", "موتور DIRECT UAC")
-    EngineMode.FOXY_FIREFOX -> homeText("Firefox VPN engine", "موتور Firefox VPN")
-    EngineMode.WIREGUARD -> homeText("WireGuard engine", "موتور WireGuard")
-    EngineMode.GEPH -> homeText("Geph engine", "موتور Geph")
-    EngineMode.AMNEZIA -> homeText("Amnezia engine", "موتور Amnezia")
-    EngineMode.OUTLINE -> homeText("Outline engine", "موتور Outline")
-    EngineMode.OPENVPN -> homeText("OpenVPN engine", "موتور OpenVPN")
-}
+internal fun EngineMode.switchContentDescription(): String = homeText("$label engine", "موتور $label")
 
 private fun EngineMode.identityIcon(): ImageVector = when (this) {
     EngineMode.XRAY_CF -> XrayBoltIcon
@@ -144,6 +138,7 @@ private fun EngineMode.identityIcon(): ImageVector = when (this) {
     EngineMode.AMNEZIA -> Icons.Outlined.Security
     EngineMode.OUTLINE -> Icons.Outlined.Key
     EngineMode.OPENVPN -> Icons.Outlined.VpnLock
+    EngineMode.WARP_PSIPHON, EngineMode.DIRECT_TOR, EngineMode.DIRECT_PSIPHON -> Icons.Outlined.Route
 }
 
 private fun EngineMode.shortName(): String = info.latin

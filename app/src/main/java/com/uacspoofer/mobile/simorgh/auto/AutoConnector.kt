@@ -100,6 +100,10 @@ object AutoConnector {
         EngineMode.OUTLINE -> 150_000L
         // Up to six servers, each dial + TLS handshake + request + exit check.
         EngineMode.OPENVPN -> 200_000L
+        // Hop 1 (up to a minute per WARP transport) then up to four hop-2 attempts.
+        EngineMode.WARP_PSIPHON, EngineMode.DIRECT_PSIPHON -> 240_000L
+        // Tor bootstraps over bridges through hop 1 (up to 90 s per batch).
+        EngineMode.DIRECT_TOR -> 300_000L
         EngineMode.XRAY_CF -> 75_000L
     }
 
@@ -135,6 +139,11 @@ object AutoConnector {
                     !com.uacspoofer.mobile.engine.openvpn.OpenVpnCore.available(app) ||
                         runCatching { com.uacspoofer.mobile.engine.openvpn.OpenVpnStore.get(app).snapshot().isEmpty }.getOrDefault(true)
                     )
+            }
+            // A chain engine is only tried when both of its cores are in this build.
+            .filterNot { mode ->
+                val spec = com.uacspoofer.mobile.engine.chain.ChainSpecs.of(mode)
+                spec != null && !com.uacspoofer.mobile.engine.chain.ChainAvailability.available(app, spec)
             }
             .ifEmpty { listOf(EngineModeStore.get(app).snapshot()) }
         job = scope.launch {

@@ -284,6 +284,7 @@ private fun ConnectStep(location: CurrentLocation) {
     val amnezia = com.uacspoofer.mobile.engine.amnezia.AmneziaStatusStore.status.collectAsStateWithLifecycle().value
     val outline = com.uacspoofer.mobile.engine.outline.OutlineStatusStore.status.collectAsStateWithLifecycle().value
     val openVpn = com.uacspoofer.mobile.engine.openvpn.OpenVpnStatusStore.status.collectAsStateWithLifecycle().value
+    val chain = com.uacspoofer.mobile.engine.chain.ChainStatusStore.status.collectAsStateWithLifecycle().value
     // Which step the engine is on right now, so the user sees it is still working.
     val (percent, step) = when {
         engine.isTor -> tor.bootstrapPercent to tor.detail
@@ -295,6 +296,7 @@ private fun ConnectStep(location: CurrentLocation) {
         engine.isAmnezia -> 0 to amnezia.detail
         engine.isOutline -> 0 to outline.detail
         engine.isOpenVpn -> 0 to openVpn.detail
+        engine.isChain -> 0 to chain.detail
         else -> 0 to ""
     }
     var seconds by remember { androidx.compose.runtime.mutableIntStateOf(0) }

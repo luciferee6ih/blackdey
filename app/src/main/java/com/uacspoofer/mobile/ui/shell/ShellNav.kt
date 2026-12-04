@@ -32,7 +32,7 @@ enum class Route {
     LOCATIONS, SERVERS, PERSONALIZE, SETTINGS, AUTO_SETTINGS,
     // Engine pages
     XRAY_SETTINGS, POW_SETTINGS, TOR_SETTINGS, DIRECT_SETTINGS, FIREFOX, WIREGUARD, PROTON_SIGN_IN,
-    TOR_COUNTRIES, POW_COUNTRIES, FOXY_COUNTRIES, GEPH, GEPH_COUNTRIES, AMNEZIA, OUTLINE, OPENVPN, FLUX, CLEAN_IP, GAME_DNS,
+    TOR_COUNTRIES, POW_COUNTRIES, FOXY_COUNTRIES, GEPH, GEPH_COUNTRIES, AMNEZIA, OUTLINE, OPENVPN, CHAIN_WARP_PSIPHON, CHAIN_DIRECT_TOR, CHAIN_DIRECT_PSIPHON, FLUX, CLEAN_IP, GAME_DNS,
     // Configs and tools
     CONFIGS, SHARE, APP_BYPASS, SNI_MAKER, ROUTE_TEST, LIVE_LOGS, BATTERY, DIAGNOSTICS,
     // About
@@ -52,6 +52,9 @@ internal fun settingsRouteFor(choiceMode: EngineMode?): Route = when (choiceMode
     EngineMode.AMNEZIA -> Route.AMNEZIA
     EngineMode.OUTLINE -> Route.OUTLINE
     EngineMode.OPENVPN -> Route.OPENVPN
+    EngineMode.WARP_PSIPHON -> Route.CHAIN_WARP_PSIPHON
+    EngineMode.DIRECT_TOR -> Route.CHAIN_DIRECT_TOR
+    EngineMode.DIRECT_PSIPHON -> Route.CHAIN_DIRECT_PSIPHON
 }
 
 /** Stack as a comma list so it survives process death through rememberSaveable. */
@@ -101,6 +104,9 @@ internal fun RouteHost(
             Route.AMNEZIA -> AmneziaPage(onBack = onBack, onConnect = onConnect)
             Route.OUTLINE -> OutlinePage(onBack = onBack, onConnect = onConnect)
             Route.OPENVPN -> OpenVpnPage(onBack = onBack, onConnect = onConnect)
+            Route.CHAIN_WARP_PSIPHON -> ChainPage(EngineMode.WARP_PSIPHON, onBack = onBack, onConnect = onConnect)
+            Route.CHAIN_DIRECT_TOR -> ChainPage(EngineMode.DIRECT_TOR, onBack = onBack, onConnect = onConnect)
+            Route.CHAIN_DIRECT_PSIPHON -> ChainPage(EngineMode.DIRECT_PSIPHON, onBack = onBack, onConnect = onConnect)
             Route.FIREFOX -> FirefoxPage(onBack = onBack, onOpenCountries = { onOpen(Route.FOXY_COUNTRIES) })
             Route.APP_BYPASS -> SplitTunnelPage(onBack = onBack)
             Route.LIVE_LOGS -> LiveLogPage(onBack = onBack)

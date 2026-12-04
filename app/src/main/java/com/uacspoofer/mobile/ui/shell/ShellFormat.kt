@@ -12,6 +12,7 @@ import androidx.compose.material.icons.outlined.NearMe
 import androidx.compose.material.icons.outlined.Pets
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.VpnKey
+import androidx.compose.material.icons.outlined.Route as ChainRouteIcon
 import androidx.compose.material.icons.outlined.VpnLock
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.WbSunny
@@ -38,6 +39,7 @@ val EngineMode.icon: ImageVector
         EngineMode.AMNEZIA -> Icons.Outlined.Security
         EngineMode.OUTLINE -> Icons.Outlined.Key
         EngineMode.OPENVPN -> Icons.Outlined.VpnLock
+        EngineMode.WARP_PSIPHON, EngineMode.DIRECT_TOR, EngineMode.DIRECT_PSIPHON -> Icons.Outlined.ChainRouteIcon
     }
 
 val EngineMode.descFa: String
@@ -52,6 +54,9 @@ val EngineMode.descFa: String
         EngineMode.AMNEZIA -> "سرورهای داخلی، یا کانفیگ AmneziaWG خودتان (.conf، QR، لینک یا کلید vpn://)"
         EngineMode.OUTLINE -> "سرورهای داخلی، یا کلید Outline خودتان (ss://، کلید پویای ssconf:// یا QR)"
         EngineMode.OPENVPN -> "سرورهای داوطلب VPN Gate بدون فایل، یا پروفایل .ovpn خودتان"
+        EngineMode.WARP_PSIPHON -> "زنجیره: WARP لایهٔ اول، Psiphon از روی آن خروجی را انتخاب می‌کند"
+        EngineMode.DIRECT_TOR -> "زنجیره: DIRECT UAC اتصال پل‌های Tor را حمل می‌کند"
+        EngineMode.DIRECT_PSIPHON -> "زنجیره: DIRECT UAC اتصال Psiphon را حمل می‌کند"
     }
 
 object SubEngines {
