@@ -46,9 +46,9 @@ internal fun AddConfigSheet(
     onQr: () -> Unit,
     onText: (String) -> Unit,
     onManage: () -> Unit,
+    onShare: () -> Unit,
     argoUrl: String = "",
     onArgoRefresh: ((String) -> Unit)? = null,
-    onShare: () -> Unit,
 ) {
     val sx = LocalSx.current
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
