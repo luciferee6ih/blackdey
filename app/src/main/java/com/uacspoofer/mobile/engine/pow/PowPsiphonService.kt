@@ -81,6 +81,11 @@ open class PowPsiphonService : Service() {
         try {
             GoJniLoader.forcePowLibrary()
             val serverEntries = readServerEntries()
+            // Behind our loopback upstream (WARP) our own TUN coming up must not reset Psiphon.
+            ca.psiphon.NetworkChangeGate.suppress = runCatching {
+                JSONObject(configJson).optString("UpstreamProxyURL").isNotBlank()
+            }.getOrDefault(false)
+            Log.i(TAG, "Psiphon network-change gate suppress=${ca.psiphon.NetworkChangeGate.suppress}")
             val next = PsiphonTunnel.newPsiphonTunnel(host)
             next.setVpnMode(false)
             tunnel = next

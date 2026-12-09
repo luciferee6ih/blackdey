@@ -192,6 +192,7 @@ val isolatePsiphonAar = tasks.register<Exec>("isolatePsiphonAar") {
     val out = generatedPowAars.map { it.file("psiphontunnel-isolated.aar") }
     inputs.file(file("libs/psiphontunnel-2.0.39.aar"))
     inputs.file(rootProject.file("scripts/isolate_psiphon_aar.py"))
+    inputs.dir(rootProject.file("scripts/psiphon_patch/classes"))
     outputs.file(out)
     commandLine("python", rootProject.file("scripts/isolate_psiphon_aar.py").absolutePath)
     environment("POW_PSIPHON_SRC", file("libs/psiphontunnel-2.0.39.aar").absolutePath)
