@@ -1,0 +1,2 @@
+Mami engine core ported from MLM VPN (https://github.com/mlmvpn/mlmvpn_android), licensed GPL-3.0.
+Full text: https://www.gnu.org/licenses/gpl-3.0.txt
