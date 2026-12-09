@@ -160,6 +160,9 @@ struct NativeStartOptions {
     /// MASQUE HTTP/2 TLS fingerprint. Missing = "default" (the old hello).
     #[serde(default)]
     h2_fingerprint: Option<String>,
+    /// Smart-SNI: the TLS server name for MASQUE/connect. Missing = www.cloudflare.com.
+    #[serde(default)]
+    connect_sni: Option<String>,
     /// `ip_scan` is the user's IP setting rather than the recipe's choice.
     #[serde(default)]
     ip_scan_strict: bool,
@@ -209,6 +212,7 @@ impl Default for NativeStartOptions {
             h2_socket_tuning: true,
             h2_speed_pick: true,
             h2_fingerprint: None,
+            connect_sni: None,
             ip_scan_strict: false,
         }
     }
@@ -285,6 +289,7 @@ impl TryFrom<NativeStartOptions> for StartOptions {
             .filter(|v| !v.is_empty())
             .unwrap_or_else(|| "default".into());
         options.ip_scan_strict = value.ip_scan_strict;
+        crate::consts::set_connect_sni(value.connect_sni.clone());
         options.http_proxy = match value.http_proxy.as_deref().map(str::trim) {
             None | Some("") => None,
             Some(raw) => Some(parse_address("http_proxy", raw)?),

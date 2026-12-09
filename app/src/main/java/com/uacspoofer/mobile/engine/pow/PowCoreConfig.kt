@@ -1,8 +1,13 @@
 package com.uacspoofer.mobile.engine.pow
 
 import android.content.Context
+import com.uacspoofer.mobile.engine.pow.sni.AetherCapabilities
+import com.uacspoofer.mobile.engine.pow.sni.SmartSniCandidates
+import com.uacspoofer.mobile.engine.pow.sni.SmartSniStore
+import com.uacspoofer.mobile.engine.pow.sni.SniScanner
 import org.json.JSONObject
 import java.io.File
+import java.util.Locale
 
 object PowCoreConfig {
     const val SOCKS_PORT = 1819
@@ -77,39 +82,138 @@ object PowCoreConfig {
         discovery: String = DISCOVERY_CACHE,
         scanMode: String = PowCoreConfig.SCAN_BALANCED,
         mci: Boolean = false,
-    ): String = JSONObject().apply {
-        put("config_path", identityPath(context).absolutePath)
-        put("protocol", protocol)
-        put("listen", "127.0.0.1:$CHAIN_SOCKS_PORT")
-        put("scan_mode", scanMode)
+        sniOverride: String? = null,
+    ): String {
         val plan = outerPlan(settings, mci)
-        put("ip_scan", ipScanFor(settings, plan, protocol))
-        put("ip_scan_strict", ipScanStrict(settings, protocol))
-        put("endpoint_cache_path", masqueCachePath(context).absolutePath)
-        put(
-            "endpoint_discovery",
-            if (settings.linkRecipe == RECIPE_MASQUE_H2_SAVED) "clean" else discovery,
+        val baseJson = JSONObject().apply {
+            put("config_path", identityPath(context).absolutePath)
+            put("protocol", protocol)
+            put("listen", "127.0.0.1:$CHAIN_SOCKS_PORT")
+            put("scan_mode", scanMode)
+            put("ip_scan", ipScanFor(settings, plan, protocol))
+            put("ip_scan_strict", ipScanStrict(settings, protocol))
+            put("endpoint_cache_path", masqueCachePath(context).absolutePath)
+            put(
+                "endpoint_discovery",
+                if (settings.linkRecipe == RECIPE_MASQUE_H2_SAVED) "clean" else discovery,
+            )
+            put("masque_transport", when {
+                protocol != "masque" -> "h3"
+                settings.linkRecipe == RECIPE_MASQUE_H3_EXPERIMENTAL -> NATIVE_H3_EXPERIMENTAL
+                else -> plan.masqueTransport
+            })
+            put("obfuscation_profile", obfuscationFor(settings, protocol, plan))
+            put("retry_obfuscation_profiles", true)
+            put("tls_curve_preset", "chrome")
+            put("wireguard_data_check", true)
+            put("log_level", "info")
+            put("perf_profile", "high")
+            put("h2_fragmentation", h2FragmentEffective(context, settings, protocol, plan))
+            put("quic_tuned", settings.quicTuned)
+            put("h2_large_windows", settings.h2LargeWindows)
+            put("h2_socket_tuning", settings.h2SocketTuning)
+            put("h2_speed_pick", settings.h2SpeedPick)
+            put("h2_fingerprint", settings.validated().h2Fingerprint)
+            put("api_camo", settings.keyFetch)
+            put("gateway", false)
+        }.toString()
+        val learnedSni = sniOverride ?: smartSniFromStore(context, protocol, settings, plan)
+        return attachConnectSni(
+            json = baseJson,
+            protocol = protocol,
+            settings = settings,
+            plan = plan,
+            capabilitySupported = AetherCapabilities.supportsConnectSni(context),
+            learnedSni = learnedSni,
         )
-        put("masque_transport", when {
-            protocol != "masque" -> "h3"
-            settings.linkRecipe == RECIPE_MASQUE_H3_EXPERIMENTAL -> NATIVE_H3_EXPERIMENTAL
-            else -> plan.masqueTransport
-        })
-        put("obfuscation_profile", obfuscationFor(settings, protocol, plan))
-        put("retry_obfuscation_profiles", true)
-        put("tls_curve_preset", "chrome")
-        put("wireguard_data_check", true)
-        put("log_level", "info")
-        put("perf_profile", "high")
-        put("h2_fragmentation", h2FragmentEffective(context, settings, protocol, plan))
-        put("quic_tuned", settings.quicTuned)
-        put("h2_large_windows", settings.h2LargeWindows)
-        put("h2_socket_tuning", settings.h2SocketTuning)
-        put("h2_speed_pick", settings.h2SpeedPick)
-        put("h2_fingerprint", settings.validated().h2Fingerprint)
-        put("api_camo", settings.keyFetch)
-        put("gateway", false)
-    }.toString()
+    }
+
+    internal fun isMasqueH2(protocol: String, settings: PowEngineSettings, plan: PowOuterPlan): Boolean =
+        protocol == "masque" &&
+            settings.linkRecipe != RECIPE_MASQUE_H3_EXPERIMENTAL &&
+            plan.masqueTransport == "h2"
+
+    internal fun resolveConnectSni(
+        protocol: String,
+        settings: PowEngineSettings,
+        plan: PowOuterPlan,
+        capabilitySupported: Boolean,
+        learnedSni: String?,
+    ): String? {
+        if (!capabilitySupported) return null
+        if (!isMasqueH2(protocol, settings, plan)) return null
+        val valid = settings.validated()
+        // Manual mode: smart SNI off + the user's own list -> their first SNI, no scan.
+        // Smart off + empty list -> no override (core default SNI).
+        val chosen = if (valid.smartSni) learnedSni
+            else SmartSniCandidates.parseCustomSnis(valid.customSnis).firstOrNull()
+        val clean = chosen?.trim()?.lowercase(Locale.US)
+            ?.takeIf { SmartSniCandidates.isValidHostname(it) }
+            ?: return null
+        if (clean == SmartSniCandidates.DEFAULT_SNI) return null
+        return clean
+    }
+
+    internal fun attachConnectSni(
+        json: String,
+        protocol: String,
+        settings: PowEngineSettings,
+        plan: PowOuterPlan,
+        capabilitySupported: Boolean,
+        learnedSni: String?,
+    ): String {
+        val sni = resolveConnectSni(protocol, settings, plan, capabilitySupported, learnedSni)
+            ?: return json
+        val trimmed = json.trimEnd()
+        if (!trimmed.endsWith("}")) return json
+        val escaped = escapeJsonString(sni)
+        val body = trimmed.dropLast(1)
+        val prefix = if (body.trim() == "{") "{" else "$body,"
+        return "$prefix\"connect_sni\":\"$escaped\"}"
+    }
+
+    private fun smartSniFromStore(
+        context: Context,
+        protocol: String,
+        settings: PowEngineSettings,
+        plan: PowOuterPlan,
+    ): String? {
+        if (!settings.validated().smartSni || !isMasqueH2(protocol, settings, plan)) return null
+        return SmartSniStore.get(context).freshSni(context)
+    }
+
+    suspend fun ensureSmartSni(
+        context: Context,
+        settings: PowEngineSettings,
+        protocol: String,
+        mci: Boolean = usesMciFirewall(context, settings),
+    ): String? {
+        val valid = settings.validated()
+        if (!valid.smartSni) return null
+        val plan = outerPlan(valid, mci)
+        if (!isMasqueH2(protocol, valid, plan)) return null
+        if (!AetherCapabilities.supportsConnectSni(context)) return null
+        val store = SmartSniStore.get(context)
+        store.freshSni(context)?.let { return it }
+        val result = SniScanner().scanForContext(context, customSnis = valid.customSnis)
+        val best = result.best ?: return null
+        store.saveForCurrentNetwork(context, best)
+        return best.sni
+    }
+
+    fun invalidateSmartSni(context: Context) {
+        SmartSniStore.get(context).invalidateCurrent(context)
+    }
+
+    private fun escapeJsonString(value: String): String = buildString(value.length) {
+        for (ch in value) {
+            when (ch) {
+                '\\' -> append("\\\\")
+                '"' -> append("\\\"")
+                else -> append(ch)
+            }
+        }
+    }
 
     /** MASQUE uses the user's IP setting when it is not "auto"; other protocols keep the recipe's. */
     fun ipScanFor(settings: PowEngineSettings, plan: PowOuterPlan, protocol: String): String =

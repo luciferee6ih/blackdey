@@ -920,6 +920,11 @@ class PowConnectionCoordinator(
                 "Outer attempt ${offset + 1}/${ordered.size}: $label (${budget / 1000}s, $attemptScan)" +
                     if (retune) " fresh" else "",
             )
+            val smartSni = if (chainPort == PowCoreConfig.CHAIN_SOCKS_PORT) {
+                runCatching { PowCoreConfig.ensureSmartSni(appContext, currentSettings, protocol, mci) }
+                    .getOrNull()
+            } else null
+            if (smartSni != null) AppLogRepository.info(LogSource.POW, "Smart SNI: $smartSni")
             val baseConfig = if (chainPort == PowCoreConfig.CHAIN_SOCKS_PORT) {
                 PowCoreConfig.chainOuterJson(
                     appContext,
@@ -928,6 +933,7 @@ class PowConnectionCoordinator(
                     discovery = discovery,
                     scanMode = attemptScan,
                     mci = mci,
+                    sniOverride = smartSni,
                 )
             } else {
                 PowGhostHandover.shadowChainJson(appContext, protocol, currentSettings, chainPort, mci)
@@ -982,6 +988,7 @@ class PowConnectionCoordinator(
             }
             if (stopRequested.get()) return null
             AppLogRepository.warning(LogSource.POW, "$label did not come up in ${budget / 1000}s")
+            if (smartSni != null) PowCoreConfig.invalidateSmartSni(appContext)
             stopOuterLeg()
             if (protocol == "masque") {
                 AppLogRepository.warning(
@@ -1523,12 +1530,15 @@ class PowConnectionCoordinator(
     private fun scheduleZeroTunnelTimeout(reason: String) {
         if (zeroTunnelJob?.isActive == true) return
         zeroTunnelJob = qualityScope.launch {
-            delay(10_000L)
+            // Psiphon's own NetworkMonitor terminates its tunnel once when our TUN comes up
+            // (log 2026-12-10: "set current active network VPN" -> "terminated tunnel"); its
+            // re-establish through WARP took ~15s, so 10s tore down a path that was recovering.
+            delay(ZERO_TUNNEL_GRACE_MS)
             if (stopRequested.get() || retuning.get() || !innerReady || restoreWaiting.get()) return@launch
             if (psiphonTunnelCount.get() <= 0) {
                 AppLogRepository.warning(
                     LogSource.POW,
-                    "Psiphon tunnel dropped and failed to recover in 10s ($reason); recovering path",
+                    "Psiphon tunnel dropped and failed to recover in ${ZERO_TUNNEL_GRACE_MS / 1000}s ($reason); recovering path",
                 )
                 notifyPathLost("psiphon tunnel dropped ($reason)")
             }
@@ -2542,6 +2552,7 @@ class PowConnectionCoordinator(
     }
 
     companion object {
+        private const val ZERO_TUNNEL_GRACE_MS = 30_000L
         private const val CONNECT_GRACE_MS = 8_000L
         private const val OUTER_START_GRACE_MS = 4_000L
         private const val OUTER_STOP_GRACE_MS = 4_000L

@@ -3,6 +3,23 @@ pub const API_VERSION: &str = "v0a4471";
 
 pub const CONNECT_SNI: &str = "www.cloudflare.com";
 pub const L4_CONNECT_SNI: &str = "www.cloudflare.com";
+static SNI_OVERRIDE: std::sync::RwLock<Option<String>> = std::sync::RwLock::new(None);
+
+/// Smart-SNI override from the app (NativeStartOptions.connect_sni); None keeps the defaults.
+pub fn set_connect_sni(value: Option<String>) {
+    if let Ok(mut guard) = SNI_OVERRIDE.write() {
+        *guard = value.map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
+    }
+}
+
+pub fn connect_sni() -> String {
+    SNI_OVERRIDE.read().ok().and_then(|g| g.clone()).unwrap_or_else(|| CONNECT_SNI.to_string())
+}
+
+pub fn l4_connect_sni() -> String {
+    SNI_OVERRIDE.read().ok().and_then(|g| g.clone()).unwrap_or_else(|| L4_CONNECT_SNI.to_string())
+}
+
 pub const CONNECT_URI: &str = "https://cloudflareaccess.com";
 
 pub const ECH_PUBLIC_NAME: &str = "cloudflare-ech.com";

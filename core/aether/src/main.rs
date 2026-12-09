@@ -954,7 +954,7 @@ async fn select_peer(
             log::info!("[*] hunting for a working MASQUE gateway (deep connect-ip verification)");
             crate::ffi::record_log("Finding a verified MASQUE gateway");
             let probe = prober::MasqueProbe {
-                sni: consts::CONNECT_SNI.to_string(),
+                sni: consts::connect_sni(),
                 authority: quic::default_authority().to_string(),
                 path: quic::default_path().to_string(),
                 cert_pem: std::sync::Arc::from(identity.cert_pem.clone()),
@@ -1418,7 +1418,7 @@ async fn quick_verify_masque_peer(
 ) -> Result<()> {
     let vp = quic::VerifyParams {
         peer,
-        sni: consts::CONNECT_SNI.to_string(),
+        sni: consts::connect_sni(),
         authority: quic::default_authority().to_string(),
         path: quic::default_path().to_string(),
         cert_pem: identity.cert_pem.clone(),
@@ -1433,7 +1433,7 @@ async fn quick_verify_masque_peer(
     if masque_h2::enabled() {
         let cfg = masque_h2::H2TunnelConfig {
             peer: masque_h2::h2_peer(peer),
-            sni: consts::L4_CONNECT_SNI.to_string(),
+            sni: consts::l4_connect_sni(),
             authority: quic::default_authority().to_string(),
             path: quic::default_path().to_string(),
             cert_pem: identity.cert_pem.clone(),
@@ -1607,7 +1607,7 @@ enum PassOutcome {
 fn saved_h2_config(identity: &account::Identity, peer: SocketAddr) -> masque_h2::H2TunnelConfig {
     masque_h2::H2TunnelConfig {
         peer,
-        sni: consts::L4_CONNECT_SNI.to_string(),
+        sni: consts::l4_connect_sni(),
         authority: quic::default_authority().to_string(),
         path: quic::default_path().to_string(),
         cert_pem: identity.cert_pem.clone(),
@@ -1728,7 +1728,7 @@ async fn dial_clean_edge_h2(identity: &account::Identity) -> Option<SocketAddr> 
         crate::ffi::record_log(format!("Trying clean edge {peer} via HTTP/2"));
         let cfg = masque_h2::H2TunnelConfig {
             peer,
-            sni: consts::L4_CONNECT_SNI.to_string(),
+            sni: consts::l4_connect_sni(),
             authority: quic::default_authority().to_string(),
             path: quic::default_path().to_string(),
             cert_pem: identity.cert_pem.clone(),
@@ -1988,7 +1988,7 @@ async fn hunt_masque_peer(
         mode.label()
     ));
     let probe = prober::MasqueProbe {
-        sni: consts::CONNECT_SNI.to_string(),
+        sni: consts::connect_sni(),
         authority: quic::default_authority().to_string(),
         path: quic::default_path().to_string(),
         cert_pem: std::sync::Arc::from(identity.cert_pem.clone()),
@@ -2903,7 +2903,7 @@ fn masque_quic_config(
 ) -> quic::TunnelConfig {
     quic::TunnelConfig {
         peer,
-        sni: consts::CONNECT_SNI.to_string(),
+        sni: consts::connect_sni(),
         authority: quic::default_authority().to_string(),
         path: quic::default_path().to_string(),
         cert_pem: identity.cert_pem.clone(),
@@ -2985,7 +2985,7 @@ async fn run_masque_tunnel(
     let mut tunnel_task = if use_h2 {
         let h2cfg = masque_h2::H2TunnelConfig {
             peer: masque_h2::h2_peer(peer),
-            sni: consts::L4_CONNECT_SNI.to_string(),
+            sni: consts::l4_connect_sni(),
             authority: quic::default_authority().to_string(),
             path: quic::default_path().to_string(),
             cert_pem: identity.cert_pem.clone(),
@@ -4697,7 +4697,7 @@ mod tests {
     fn h2_connect_request_is_a_plain_connect() {
         let cfg = masque_h2::H2TunnelConfig {
             peer: "162.159.198.2:443".parse().unwrap(),
-            sni: consts::CONNECT_SNI.to_string(),
+            sni: consts::connect_sni(),
             authority: "cloudflareaccess.com".to_string(),
             path: "/".to_string(),
             cert_pem: b"cert".to_vec(),
@@ -4794,7 +4794,7 @@ mod tests {
     fn h2_connect_request_over_l4_sni_is_a_plain_connect() {
         let cfg = masque_h2::H2TunnelConfig {
             peer: "162.159.196.1:443".parse().unwrap(),
-            sni: consts::L4_CONNECT_SNI.to_string(),
+            sni: consts::l4_connect_sni(),
             authority: quic::default_authority().to_string(),
             path: quic::default_path().to_string(),
             cert_pem: Vec::new(),

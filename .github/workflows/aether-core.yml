@@ -1,0 +1,66 @@
+name: Build Aether Core
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-aether:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install native build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build cmake clang libclang-dev
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android NDK and CMake
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "ndk;26.3.11579264" "cmake;3.22.1"
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+
+      - name: Cache Cargo registry and cargo-ndk
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/cargo-ndk
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: ${{ runner.os }}-cargo-ndk-4.1.2-${{ hashFiles('core/aether/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-ndk-4.1.2-
+
+      - name: Install cargo-ndk 4.1.2
+        run: |
+          if ! command -v cargo-ndk >/dev/null || [[ "$(cargo-ndk --version)" != *"4.1.2"* ]]; then
+            cargo install cargo-ndk --version 4.1.2 --locked --force
+          fi
+
+      - name: Build libaether.so for arm64-v8a
+        run: |
+          chmod +x core/build-android.sh
+          ./core/build-android.sh -Abi arm64-v8a -Core Pow
+
+      - name: Build libaether.so for armeabi-v7a
+        run: |
+          ./core/build-android.sh -Abi armeabi-v7a -Core Pow
+
+      - name: Upload libaether.so artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: aether-core-libs
+          path: |
+            core/android-libs/arm64-v8a/libaether.so
+            core/android-libs/armeabi-v7a/libaether.so
+          if-no-files-found: error

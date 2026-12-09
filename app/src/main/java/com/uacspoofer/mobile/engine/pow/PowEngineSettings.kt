@@ -1,5 +1,7 @@
 package com.uacspoofer.mobile.engine.pow
 
+import com.uacspoofer.mobile.engine.pow.sni.SmartSniCandidates
+
 data class PowEngineSettings(
     val exitCountryCode: String = "",
     val outerTransport: String = PowCoreConfig.OUTER_AUTO,
@@ -32,6 +34,10 @@ data class PowEngineSettings(
     val h2Fingerprint: String = H2_FP_DEFAULT,
     /** MASQUE IP family: "auto" = the recipe decides (old behaviour), else v4 / v6 / both. */
     val masqueIpVersion: String = MASQUE_IP_AUTO,
+    /** Smart SNI rotation/scanning for MASQUE HTTP/2 when default www.cloudflare.com is filtered. */
+    val smartSni: Boolean = true,
+    /** User-supplied extra SNI hostnames (comma or newline separated). */
+    val customSnis: String = "",
 ) {
     fun validated(): PowEngineSettings = validatedRaw().let { it.copy(chainPsiphon = it.exitMode != EXIT_WARP) }
 
@@ -60,6 +66,7 @@ data class PowEngineSettings(
             h2FragmentMode = h2FragmentMode.trim().lowercase().let { if (it in H2_FRAG_CHOICES) it else H2_FRAG_AUTO },
             h2Fingerprint = h2Fingerprint.trim().lowercase().let { if (it in H2_FP_CHOICES) it else H2_FP_DEFAULT },
             masqueIpVersion = masqueIpVersion.trim().lowercase().let { if (it in MASQUE_IP_CHOICES) it else MASQUE_IP_AUTO },
+            customSnis = SmartSniCandidates.normalizeCustomSnis(customSnis),
             // Always on — toggles removed from UI; ignore any old off prefs.
             ghostHandover = true,
             h2LargeWindows = true,
