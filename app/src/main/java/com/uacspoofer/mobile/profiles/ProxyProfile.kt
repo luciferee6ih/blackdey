@@ -6,6 +6,7 @@ enum class ProxyProtocol(val wireName: String) {
     TROJAN("trojan"),
     VLESS("vless"),
     VMESS("vmess"),
+    SOCKS("socks"),
 }
 
 
@@ -88,7 +89,7 @@ data class ProxyProfile(
                 sni = sni,
                 host = host,
                 path = path,
-                alpn = TlsAlpnResolver.canonicalString(alpn, network),
+                alpn = if (protocol == ProxyProtocol.SOCKS) "" else TlsAlpnResolver.canonicalString(alpn, network),
                 fingerprint = fingerprint,
                 allowInsecure = allowInsecure,
                 flow = flow,

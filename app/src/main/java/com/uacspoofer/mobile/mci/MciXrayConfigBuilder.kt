@@ -257,6 +257,18 @@ internal object MciXrayConfigBuilder {
         runtimeOptions: MciXrayRuntimeOptions,
         muxEnabled: Boolean,
     ): String {
+        if (identity.protocol == ProxyProtocol.SOCKS) {
+            val usersJson = if (identity.credential.isNotBlank()) {
+                val colon = identity.credential.indexOf(':')
+                val user = if (colon >= 0) identity.credential.substring(0, colon) else identity.credential
+                val pass = if (colon >= 0) identity.credential.substring(colon + 1) else ""
+                ""","users":[{"user":"${q(user)}","pass":"${q(pass)}"}]"""
+            } else {
+                ""
+            }
+            val protocolSettings = """{"servers":[{"address":"${q(edge.address)}","port":${edge.port}$usersJson}]}"""
+            return """{"tag":"${q(tag)}","protocol":"socks","settings":$protocolSettings,"streamSettings":{"network":"tcp","security":"none"}}"""
+        }
         val protocolSettings = when (identity.protocol) {
             ProxyProtocol.TROJAN ->
                 """{"servers":[{"address":"${q(edge.address)}","port":${edge.port},"password":"${q(identity.credential)}"}]}"""
@@ -275,6 +287,7 @@ internal object MciXrayConfigBuilder {
                 userJson = "\"id\":\"${q(identity.credential)}\",\"alterId\":${identity.alterId},\"security\":\"${q(identity.encryption.ifBlank { "auto" })}\"",
                 packetEncoding = identity.packetEncoding,
             )
+            ProxyProtocol.SOCKS -> error("Handled above")
         }
         val stream = streamSettings(
             identity,
@@ -418,7 +431,9 @@ internal object MciXrayConfigBuilder {
             identity.fingerprint.equals(MciConfig.TLS_FINGERPRINT, ignoreCase = true)
 
     private fun validateIdentity(identity: RuntimeProxyIdentity, runtimeOptions: MciXrayRuntimeOptions) {
-        require(identity.credential.isNotBlank()) { "Selected profile credential is missing" }
+        if (identity.protocol != ProxyProtocol.SOCKS) {
+            require(identity.credential.isNotBlank()) { "Selected profile credential is missing" }
+        }
         require(identity.security == "tls" || identity.security == "none" || identity.security == "reality") {
             "Selected profile must use TLS, REALITY or no security"
         }

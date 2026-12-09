@@ -3,6 +3,7 @@ package com.uacspoofer.mobile.engine.amnezia
 import android.content.Context
 import com.uacspoofer.mobile.logging.AppLogRepository
 import com.uacspoofer.mobile.logging.LogSource
+import com.uacspoofer.mobile.pool.PoolStorage
 import java.security.MessageDigest
 import org.json.JSONObject
 
@@ -20,8 +21,8 @@ import org.json.JSONObject
  * written to the encrypted store: it is read from the APK each start, and the user's own configs
  * are always ranked before it.
  *
- * No runtime refresh: the pool is the list as it was when the app was built. Configs that stop
- * working sink to the end of «automatic» through their recorded results.
+ * When a fresh pool was downloaded by [com.uacspoofer.mobile.pool.PoolUpdater], configs from
+ * [PoolStorage] are parsed and prepended before the asset fallback configs.
  */
 object AmneziaPool {
     const val ASSET = "amnezia_pool.json"
@@ -29,19 +30,53 @@ object AmneziaPool {
 
     @Volatile private var cached: List<AmneziaConfig>? = null
 
-    /** The shipped configs, read once per process. Empty (and logged) when the asset is unreadable. */
+    /** Invalidates in-memory cache so subsequent [load] calls re-read from storage and assets. */
+    fun invalidate() {
+        cached = null
+    }
+
+    /** The configs (cached dynamic pool if present, then asset configs), read once per process or until invalidated. */
     fun load(context: Context): List<AmneziaConfig> = cached ?: synchronized(this) {
-        cached ?: runCatching {
-            context.applicationContext.assets.open(ASSET).bufferedReader().use { parse(it.readText()) }
-        }.onSuccess {
-            AppLogRepository.info(LogSource.SERVICE, "[AMNEZIA] built-in pool: ${it.size} config(s)")
-        }.getOrElse {
-            AppLogRepository.warning(LogSource.SERVICE, "[AMNEZIA] built-in pool not loaded", it)
-            emptyList()
-        }.also { cached = it }
+        cached ?: run {
+            val app = context.applicationContext
+            val dynamicConfigs = runCatching {
+                val cachedTexts = PoolStorage.load(app, "amnezia")
+                if (!cachedTexts.isNullOrEmpty()) {
+                    cachedTexts.mapIndexedNotNull { index, raw ->
+                        parseConfigBlock(raw, "Pool ${index + 1}", null)
+                    }
+                } else {
+                    emptyList()
+                }
+            }.getOrDefault(emptyList())
+
+            val assetConfigs = runCatching {
+                app.assets.open(ASSET).bufferedReader().use { parse(it.readText()) }
+            }.onSuccess {
+                AppLogRepository.info(LogSource.SERVICE, "[AMNEZIA] built-in pool: ${it.size} config(s)")
+            }.getOrElse {
+                AppLogRepository.warning(LogSource.SERVICE, "[AMNEZIA] built-in pool not loaded", it)
+                emptyList()
+            }
+
+            val merged = LinkedHashMap<String, AmneziaConfig>()
+            dynamicConfigs.forEach { cfg -> merged.putIfAbsent(cfg.id, cfg) }
+            assetConfigs.forEach { cfg -> merged.putIfAbsent(cfg.id, cfg) }
+
+            merged.values.toList().also { cached = it }
+        }
     }
 
     fun isPool(id: String): Boolean = id.startsWith(ID_PREFIX)
+
+    /** Parses a single config block into an [AmneziaConfig] with a stable pool ID, or null if invalid. */
+    fun parseConfigBlock(raw: String, label: String, countryHint: String?): AmneziaConfig? {
+        if (!raw.contains("[Interface]", ignoreCase = true)) return null
+        val parsed = runCatching { AmneziaConfigParser.parseIni(raw, label, now = 0L) }.getOrNull() ?: return null
+        val id = ID_PREFIX + digest("${parsed.endpointHost}|${parsed.endpointPort}|${parsed.publicKey}|${parsed.privateKey}")
+        val cc = countryHint?.uppercase()?.takeIf { it.length == 2 } ?: parsed.countryCode
+        return parsed.copy(id = id, name = label, countryCode = cc, addedAt = 0L)
+    }
 
     /** Every usable entry of [text]; an entry the parser refuses is skipped, duplicates are dropped. */
     fun parse(text: String): List<AmneziaConfig> {
@@ -50,13 +85,11 @@ object AmneziaPool {
         for (n in 0 until servers.length()) {
             val o = servers.optJSONObject(n) ?: continue
             val raw = o.optString("r")
-            if (!raw.contains("[Interface]", ignoreCase = true)) continue
             val label = o.optString("n").ifBlank { "Pool ${n + 1}" }
-            val parsed = runCatching { AmneziaConfigParser.parseIni(raw, label, now = 0L) }.getOrNull() ?: continue
-            val id = ID_PREFIX + digest("${parsed.endpointHost}|${parsed.endpointPort}|${parsed.publicKey}|${parsed.privateKey}")
-            if (id in out) continue
-            val cc = o.optString("c").uppercase().takeIf { it.length == 2 } ?: parsed.countryCode
-            out[id] = parsed.copy(id = id, name = label, countryCode = cc, addedAt = 0L)
+            val cc = o.optString("c").takeIf { it.isNotBlank() }
+            val parsed = parseConfigBlock(raw, label, cc) ?: continue
+            if (parsed.id in out) continue
+            out[parsed.id] = parsed
         }
         return out.values.toList()
     }

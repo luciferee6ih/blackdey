@@ -27,7 +27,7 @@ object DirectCompatProfileParser {
     internal fun parseRaw(profile: ProxyProfile): DirectCompatProfile? = parseUnfiltered(profile)
 
     private fun parseUnfiltered(profile: ProxyProfile): DirectCompatProfile? {
-        if (profile.rawUri.isBlank()) return null
+        if (profile.protocol == ProxyProtocol.SOCKS || profile.rawUri.isBlank()) return null
         return runCatching {
             if (profile.rawUri.startsWith("vmess://", ignoreCase = true)) {
                 parseVmess(profile.rawUri)
@@ -37,11 +37,12 @@ object DirectCompatProfileParser {
         }.getOrNull()
     }
 
-    private fun parseUri(raw: String): DirectCompatProfile {
+    private fun parseUri(raw: String): DirectCompatProfile? {
         val uri = URI(raw.trim().replace("&amp;", "&", ignoreCase = true))
         val protocol = when (uri.scheme?.lowercase()) {
             "vless" -> ProxyProtocol.VLESS
             "trojan" -> ProxyProtocol.TROJAN
+            "socks", "socks5" -> return null
             else -> error("Direct compatibility supports VLESS, Trojan and VMess only")
         }
         val address = uri.host?.removePrefix("[")?.removeSuffix("]").orEmpty()

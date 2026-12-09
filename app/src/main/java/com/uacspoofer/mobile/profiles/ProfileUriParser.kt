@@ -32,6 +32,7 @@ object ProfileUriParser {
 
     private val REALITY_KEY = Regex("^[A-Za-z0-9_-]{43}=?$")
     private val REALITY_SHORT_ID = Regex("^[0-9a-fA-F]{0,16}$")
+    private val BASE64_TOKEN = Regex("^[A-Za-z0-9+/=_-]+$")
 
     /**
      * Unknown keys (e.g. `Telegram=@channel` junk) are logged and ignored instead of rejecting
@@ -179,10 +180,14 @@ object ProfileUriParser {
             return parseVmess(text, id, nameOverride)
         }
         val uri = runCatching { URI(text) }.getOrElse { throw IllegalArgumentException("Malformed configuration URI") }
-        val protocol = when (uri.scheme?.lowercase()) {
+        val scheme = uri.scheme?.lowercase()
+        if (scheme == "socks" || scheme == "socks5") {
+            return parseSocks(uri, text, id, nameOverride)
+        }
+        val protocol = when (scheme) {
             "trojan" -> ProxyProtocol.TROJAN
             "vless" -> ProxyProtocol.VLESS
-            else -> throw IllegalArgumentException("Only VLESS, Trojan and VMess configurations are supported")
+            else -> throw IllegalArgumentException("Only VLESS, Trojan, VMess and SOCKS configurations are supported")
         }
         val credential = decode(uri.rawUserInfo.orEmpty()).trim()
         require(credential.isNotEmpty()) {
@@ -286,7 +291,62 @@ object ProfileUriParser {
         )
     }
 
-    
+    private fun parseSocks(uri: URI, text: String, id: String, nameOverride: String?): ProxyProfile {
+        val sourceServerHost = uri.host?.trim()?.removePrefix("[")?.removeSuffix("]").orEmpty()
+        require(sourceServerHost.isNotEmpty()) { "Server host is missing or invalid" }
+        val sourceServerPort = uri.port
+        require(sourceServerPort in 1..65535) { "Server port is invalid" }
+
+        val credential = parseSocksCredential(uri.rawUserInfo.orEmpty())
+        val fragmentName = decode(uri.rawFragment.orEmpty()).trim()
+        val name = nameOverride?.trim().orEmpty().ifBlank {
+            fragmentName.ifBlank { "SOCKS • $sourceServerHost" }
+        }.take(80)
+
+        return ProxyProfile(
+            id = id,
+            name = name,
+            protocol = ProxyProtocol.SOCKS,
+            credential = credential,
+            serverHost = sourceServerHost,
+            serverPort = sourceServerPort,
+            network = "tcp",
+            security = "none",
+            sni = "",
+            host = "",
+            path = "",
+            alpn = "",
+            fingerprint = "",
+            allowInsecure = false,
+            rawUri = text,
+        )
+    }
+
+    private fun parseSocksCredential(rawUserInfo: String): String {
+        val raw = rawUserInfo.trim()
+        if (raw.isEmpty()) return ""
+        val decoded = decode(raw.replace("+", "%2B"))
+        if (':' in decoded) return decoded
+        val b64Decoded = tryDecodeBase64UserPass(decoded)
+        return b64Decoded ?: decoded
+    }
+
+    private fun tryDecodeBase64UserPass(value: String): String? {
+        if (!BASE64_TOKEN.matches(value) || value.length % 4 == 1) return null
+        val standard = value.replace('-', '+').replace('_', '/')
+        val padded = when (standard.length % 4) {
+            2 -> "$standard=="
+            3 -> "$standard="
+            else -> standard
+        }
+        val decoded = runCatching {
+            Base64Codec.decode(padded).toString(Charsets.UTF_8)
+        }.getOrNull() ?: return null
+        if (':' !in decoded) return null
+        if (decoded.any { it == '\uFFFD' || (it.code < 0x20 && it != '\t') }) return null
+        return decoded
+    }
+
     fun parseForSniMaker(raw: String, id: String = newId()): ProxyProfile {
         val clean = raw.trim().replace("&amp;", "&", ignoreCase = true)
         return runCatching { parse(clean, id = id) }.getOrElse {
@@ -299,7 +359,7 @@ object ProfileUriParser {
     }
 
     fun extractUris(text: String): List<String> {
-        val matcher = Regex("(?i)(?:vless|trojan|vmess)://[^\\s<>\\\"'`]+")
+        val matcher = Regex("(?i)(?:vless|trojan|vmess|socks5?)://[^\\s<>\\\"'`]+")
         return matcher.findAll(text)
             .map { it.value.trim().trim('`', '"', '\'').trimEnd(',', ';', ')', ']', '}', '`', '*', '~', '"', '\'') }
             .filter { it.isNotEmpty() }
@@ -310,6 +370,22 @@ object ProfileUriParser {
     fun canonicalUri(profile: ProxyProfile): String {
         if (profile.usesAdvancedSettingsIdentity()) return ""
         if (profile.rawUri.isNotBlank()) return profile.rawUri
+        if (profile.protocol == ProxyProtocol.SOCKS) {
+            val host = if (profile.serverHost.contains(':')) "[${profile.serverHost}]" else profile.serverHost
+            val userInfo = if (profile.credential.isNotBlank()) {
+                val colon = profile.credential.indexOf(':')
+                val encoded = if (colon >= 0) {
+                    "${encode(profile.credential.substring(0, colon))}:${encode(profile.credential.substring(colon + 1))}"
+                } else {
+                    encode(profile.credential)
+                }
+                "$encoded@"
+            } else {
+                ""
+            }
+            val fragment = profile.name.takeIf { it.isNotBlank() }?.let { "#${encode(it)}" }.orEmpty()
+            return "socks://$userInfo$host:${profile.serverPort}$fragment"
+        }
         if (profile.protocol == ProxyProtocol.VMESS) {
             val payload = JSONObject()
                 .put("v", "2")
