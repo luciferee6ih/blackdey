@@ -68,6 +68,10 @@ data class ArmanStatus(
     val connectPending: Boolean = false,
     val connectFailure: String = "",
     val autoConnecting: Boolean = false,
+    // TODO: confirm exact active_account and account_counts field names in GET /api/status in internal/service/dashboard_api.go.
+    val activeAccountId: String = "",
+    val activeAccountEmail: String = "",
+    val readyAccountCount: Int? = null,
     val raw: JSONObject = JSONObject(),
 )
 
@@ -95,6 +99,12 @@ data class ArmanAccount(
     val enabled: Boolean = true,
     val active: Boolean = false,
     val hasPassword: Boolean = false,
+    // TODO: confirm exact quota/usage field names on GET /api/accounts items in internal/service/dashboard_api.go.
+    val usedBytes: Long? = null,
+    val limitBytes: Long? = null,
+    val remainingBytes: Long? = null,
+    val resetAt: String = "",
+    val unlimited: Boolean = false,
 )
 
 data class ArmanSignInResponse(
@@ -382,6 +392,20 @@ class ArmanApi(
                     sni = w.optString("sni", ""),
                 )
             }
+            // TODO: confirm active_account and account_counts keys in GET /api/status in internal/service/dashboard_api.go.
+            val activeObj = json.optJSONObject("active_account")
+            val activeAccountId = activeObj?.optString("id", "").orEmpty()
+                .ifBlank { json.optString("active_account_id", "") }
+            val activeAccountEmail = activeObj?.optString("email", "").orEmpty()
+                .ifBlank { json.optString("active_account_email", "") }
+            val countsObj = json.optJSONObject("account_counts")
+            val readyCount = when {
+                countsObj != null && countsObj.has("ready") && !countsObj.isNull("ready") ->
+                    countsObj.optInt("ready")
+                json.has("ready_accounts") && !json.isNull("ready_accounts") ->
+                    json.optInt("ready_accounts")
+                else -> null
+            }
             return ArmanStatus(
                 version = json.optString("version", ""),
                 canExit = json.optBoolean("can_exit", false),
@@ -393,6 +417,9 @@ class ArmanApi(
                 connectPending = json.optBoolean("connect_pending", false),
                 connectFailure = json.optString("connect_failure", ""),
                 autoConnecting = json.optBoolean("auto_connecting", false),
+                activeAccountId = activeAccountId,
+                activeAccountEmail = activeAccountEmail,
+                readyAccountCount = readyCount,
                 raw = json,
             )
         }
@@ -452,6 +479,15 @@ class ArmanApi(
             return buildList(array.length()) {
                 for (i in 0 until array.length()) {
                     val item = array.optJSONObject(i) ?: continue
+                    // TODO: confirm exact quota/usage object & field names on GET /api/accounts in internal/service/dashboard_api.go.
+                    val usage = item.optJSONObject("usage") ?: item.optJSONObject("quota") ?: item
+                    val usedBytes = usage.optLongOrNull("used_bytes", "used")
+                    val limitBytes = usage.optLongOrNull("limit_bytes", "limit")
+                    val remainingBytes = usage.optLongOrNull("remaining_bytes", "remaining")
+                    val resetAt = usage.optString("reset_at", "").ifBlank {
+                        usage.optString("reset", "")
+                    }
+                    val unlimited = usage.optBoolean("unlimited", false)
                     add(
                         ArmanAccount(
                             id = item.optString("id", ""),
@@ -461,6 +497,11 @@ class ArmanApi(
                             enabled = item.optBoolean("enabled", true),
                             active = item.optBoolean("active", false),
                             hasPassword = item.optBoolean("has_password", false),
+                            usedBytes = usedBytes,
+                            limitBytes = limitBytes,
+                            remainingBytes = remainingBytes,
+                            resetAt = resetAt,
+                            unlimited = unlimited,
                         ),
                     )
                 }
@@ -496,6 +537,15 @@ class ArmanApi(
                 errorCode = errorCode,
                 raw = json,
             )
+        }
+
+        private fun JSONObject.optLongOrNull(vararg keys: String): Long? {
+            for (key in keys) {
+                if (has(key) && !isNull(key)) {
+                    return optLong(key)
+                }
+            }
+            return null
         }
 
         private fun JSONArray?.toStringList(): List<String> {

@@ -73,7 +73,7 @@ class ArmanSignInTest {
                     id = "s1",
                     step = "need_email_code",
                     message = "Check email",
-                    error = "Wrong or expired code",
+                    error = "کد تایید نادرست یا منقضی شده است؛ دوباره وارد کنید.",
                     errorCode = "wrong_code",
                     passwordAccepted = true,
                 ),
@@ -105,7 +105,7 @@ class ArmanSignInTest {
         }
 
         val prompt2 = sm.state.value as ArmanSignInUiState.AwaitingInput
-        assertEquals("Wrong or expired code", prompt2.error)
+        assertEquals("کد تایید نادرست یا منقضی شده است؛ دوباره وارد کنید.", prompt2.error)
         assertEquals(ArmanSignInErrorCode.WRONG_CODE, prompt2.errorCode)
 
         sm.submitCode("123456")

@@ -9,6 +9,10 @@ import java.net.InetSocketAddress
 import java.net.Proxy
 import java.net.Socket
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.StateFlow
 
 data class ArmanBackendStatus(
     val running: Boolean,
@@ -34,7 +38,15 @@ data class ArmanBackendStatus(
  */
 internal class ArmanFoxyBackend(context: Context) {
     private val core = ArmanCore(context.applicationContext)
+    private val quotaScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val quotaMonitor = ArmanQuotaMonitor(
+        scope = quotaScope,
+        ioDispatcher = Dispatchers.IO,
+        refreshIntervalMs = QUOTA_REFRESH_INTERVAL_MS,
+    )
     @Volatile private var api: ArmanApi? = null
+
+    val quotaState: StateFlow<ArmanQuotaState> = quotaMonitor.state
 
     fun socksPort(): Int = core.socksPort
 
@@ -43,6 +55,13 @@ internal class ArmanFoxyBackend(context: Context) {
     fun isRunning(): Boolean = core.isRunning()
 
     fun apiOrNull(): ArmanApi? = api
+
+    fun refreshAccountQuota(accountId: String? = null) {
+        quotaMonitor.refreshOnDemand(accountId)
+    }
+
+    suspend fun refreshAccountQuotaNow(accountId: String? = null): ArmanQuotaState =
+        quotaMonitor.refreshNow(accountId)
 
     /**
      * Blocking; call from Dispatchers.IO.
@@ -89,6 +108,7 @@ internal class ArmanFoxyBackend(context: Context) {
                 throw FoxyUnusableException("Arman core error: $msg")
             }
             if (current.state.phase == "running" && !current.connectPending && portOpen(socksPort)) {
+                quotaMonitor.start(ArmanApiQuotaSource(localApi))
                 AppLogger.i(TAG, "Arman backend ready on 127.0.0.1:$socksPort")
                 return
             }
@@ -101,6 +121,7 @@ internal class ArmanFoxyBackend(context: Context) {
 
     @Synchronized
     fun stop() {
+        quotaMonitor.stop()
         val currentApi = api
         api = null
         if (currentApi != null && core.isRunning()) {
@@ -197,5 +218,6 @@ internal class ArmanFoxyBackend(context: Context) {
         private const val TAG = "ArmanFoxyBackend"
         private const val DEFAULT_CONNECT_TIMEOUT_MS = 60_000L
         private const val POLL_MS = 200L
+        private const val QUOTA_REFRESH_INTERVAL_MS = ArmanQuotaMonitor.DEFAULT_REFRESH_INTERVAL_MS
     }
 }
