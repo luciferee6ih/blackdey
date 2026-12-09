@@ -1,0 +1,103 @@
+name: Build SoftEther Native Library
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Branch, tag, or commit of hoang-rio/SoftEther-Android-Module"
+        required: false
+        default: "main"
+
+jobs:
+  build-softether-native:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout hoang-rio/SoftEther-Android-Module
+        uses: actions/checkout@v4
+        with:
+          repository: hoang-rio/SoftEther-Android-Module
+          ref: ${{ inputs.ref }}
+          path: softether-module
+          submodules: recursive
+
+      - name: Locate or install Android NDK
+        id: ndk
+        run: |
+          # UNVERIFIED: adjust NDK version if hoang-rio/SoftEther-Android-Module requires a specific NDK release.
+          NDK_DIR="${ANDROID_NDK_HOME:-}"
+          if [ -z "$NDK_DIR" ] && [ -n "${ANDROID_SDK_ROOT:-}" ] && [ -d "$ANDROID_SDK_ROOT/ndk" ]; then
+            NDK_DIR="$(ls -1d "$ANDROID_SDK_ROOT"/ndk/* 2>/dev/null | sort -V | tail -n 1 || true)"
+          fi
+          if [ -z "$NDK_DIR" ] && [ -n "${ANDROID_HOME:-}" ] && [ -d "$ANDROID_HOME/ndk" ]; then
+            NDK_DIR="$(ls -1d "$ANDROID_HOME"/ndk/* 2>/dev/null | sort -V | tail -n 1 || true)"
+          fi
+          if [ -z "$NDK_DIR" ]; then
+            yes | sdkmanager --licenses >/dev/null || true
+            sdkmanager "ndk;26.3.11579264"
+            NDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/ndk/26.3.11579264"
+          fi
+          echo "ndk_dir=$NDK_DIR" >> "$GITHUB_OUTPUT"
+          echo "Using NDK: $NDK_DIR"
+
+      - name: Build libsoftether_client.so for armeabi-v7a and arm64-v8a
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk_dir }}
+        run: |
+          set -euo pipefail
+          # UNVERIFIED: exact build commands for hoang-rio/SoftEther-Android-Module have not been
+          # tested against the upstream repo and may need adjusting (CMake target name, JNI wrapper,
+          # OpenSSL/zlib prebuilts, or Gradle module task).
+          SRC_DIR="$PWD/softether-module"
+          DIST_DIR="$PWD/dist/jniLibs"
+          ABIS=("armeabi-v7a" "arm64-v8a")
+
+          for ABI in "${ABIS[@]}"; do
+            mkdir -p "$DIST_DIR/$ABI"
+            BUILD_DIR="$PWD/build-$ABI"
+            rm -rf "$BUILD_DIR"
+
+            if [ -f "$SRC_DIR/CMakeLists.txt" ]; then
+              cmake -S "$SRC_DIR" -B "$BUILD_DIR" \
+                -G Ninja \
+                -DCMAKE_BUILD_TYPE=Release \
+                -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
+                -DANDROID_ABI="$ABI" \
+                -DANDROID_PLATFORM=android-24
+              cmake --build "$BUILD_DIR" --parallel "$(nproc)"
+              SO_FILE="$(find "$BUILD_DIR" -type f -name '*.so' | head -n 1 || true)"
+            elif [ -f "$SRC_DIR/jni/Android.mk" ] || [ -f "$SRC_DIR/Android.mk" ]; then
+              APP_MK_FLAG=""
+              [ -f "$SRC_DIR/jni/Application.mk" ] && APP_MK_FLAG="NDK_APPLICATION_MK=$SRC_DIR/jni/Application.mk"
+              "$ANDROID_NDK_HOME/ndk-build" \
+                -C "$SRC_DIR" \
+                APP_ABI="$ABI" \
+                APP_PLATFORM=android-24 \
+                NDK_OUT="$BUILD_DIR/obj" \
+                NDK_LIBS_OUT="$BUILD_DIR/libs" \
+                $APP_MK_FLAG \
+                -j"$(nproc)"
+              SO_FILE="$(find "$BUILD_DIR/libs/$ABI" -type f -name '*.so' | head -n 1 || true)"
+            elif [ -f "$SRC_DIR/gradlew" ]; then
+              chmod +x "$SRC_DIR/gradlew"
+              (cd "$SRC_DIR" && ./gradlew assembleRelease -PabiFilters="$ABI")
+              SO_FILE="$(find "$SRC_DIR" -path "*/$ABI/*.so" -type f | head -n 1 || true)"
+            else
+              echo "Unrecognized project layout in softether-module; update build commands." >&2
+              exit 1
+            fi
+
+            if [ -z "${SO_FILE:-}" ] || [ ! -f "$SO_FILE" ]; then
+              echo "No .so output produced for ABI $ABI" >&2
+              exit 1
+            fi
+
+            cp "$SO_FILE" "$DIST_DIR/$ABI/libsoftether_client.so"
+            ls -lh "$DIST_DIR/$ABI/libsoftether_client.so"
+          done
+
+      - name: Upload libsoftether_client.so artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: softether-native-libs
+          path: dist/jniLibs
+          if-no-files-found: error

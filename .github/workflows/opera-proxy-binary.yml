@@ -1,0 +1,46 @@
+name: Fetch Opera Proxy Binary
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fetch-opera-proxy:
+    runs-on: ubuntu-latest
+    env:
+      OPERA_PROXY_VERSION: v1.32.0
+      ARM_SHA256: e5a0ad175273b58197f394c04938d3ba6ba0cb3cfcecf8d81553ba336efc5c4c
+      ARM64_SHA256: 0b6683f0351936262f2310f3524eec7f6b9c1ee8b8f6720e452c2eef35f8b734
+    steps:
+      - name: Download opera-proxy Android binaries
+        run: |
+          mkdir -p download
+          base="https://github.com/Alexey71/opera-proxy/releases/download/${OPERA_PROXY_VERSION}"
+          curl -fsSL --retry 3 -o download/opera-proxy.android-arm "${base}/opera-proxy.android-arm"
+          curl -fsSL --retry 3 -o download/opera-proxy.android-arm64 "${base}/opera-proxy.android-arm64"
+
+      - name: Verify SHA-256 checksums
+        run: |
+          cd download
+          printf '%s  %s\n' "${ARM_SHA256}" "opera-proxy.android-arm" > SHA256SUMS
+          printf '%s  %s\n' "${ARM64_SHA256}" "opera-proxy.android-arm64" >> SHA256SUMS
+          sha256sum -c SHA256SUMS
+
+      - name: Prepare jniLibs layout
+        run: |
+          mkdir -p dist/armeabi-v7a dist/arm64-v8a
+          cp download/opera-proxy.android-arm dist/armeabi-v7a/libopera_proxy.so
+          cp download/opera-proxy.android-arm64 dist/arm64-v8a/libopera_proxy.so
+          chmod 0755 dist/armeabi-v7a/libopera_proxy.so dist/arm64-v8a/libopera_proxy.so
+          ls -lh dist/armeabi-v7a/libopera_proxy.so dist/arm64-v8a/libopera_proxy.so
+
+      - name: Upload jniLibs artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: opera-proxy-jniLibs
+          path: |
+            dist/armeabi-v7a/libopera_proxy.so
+            dist/arm64-v8a/libopera_proxy.so
+          if-no-files-found: error
