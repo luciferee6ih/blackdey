@@ -49,6 +49,7 @@ internal class WireGuardConnectionCoordinator(private val service: VpnService) {
         val proxyMode: Boolean,
         val paused: Boolean = false,
         val shadowsocks: WgXrayConfig.SsBridge? = null,
+        val endpointOverride: String? = null,
     )
 
     /**
@@ -91,6 +92,7 @@ internal class WireGuardConnectionCoordinator(private val service: VpnService) {
             val proxyMode = settings.connectionMode == CONNECTION_MODE_PROXY
             val port = if (proxyMode) settings.socksPort else WgProbe.freePort()
             val flux = FluxStore.get(app).prefs()
+            val wsSettings = runCatching { WindscribeSettingsStore.get(app) }.getOrDefault(WindscribeSettings())
 
             val order: List<WgTunnel> = library.selected?.let { listOf(it) } ?: run {
                 publish(WgPhase.TESTING, "انتخاب بهترین سرور WireGuard برای این شبکه")
@@ -106,31 +108,52 @@ internal class WireGuardConnectionCoordinator(private val service: VpnService) {
                 val route = FluxPicker.wgRoute(tunnel)
                 publish(WgPhase.TESTING, "اتصال به ${tunnel.name}", tunnel)
                 val live = runCatching { WgEndpoints.resolved(tunnel) }.getOrDefault(tunnel)
-                val result = runCatching { startCore(Session(live, port, proxyMode)) }
-                    .mapCatching {
-                        // A lost first handshake initiation is retried by WireGuard after 5 s:
-                        // three rounds cover one or two lost packets on a lossy mobile line.
-                        LivePing.measure("127.0.0.1", port, HANDSHAKE_PROBE_MS)
-                            ?: LivePing.measure("127.0.0.1", port, HANDSHAKE_PROBE_MS)
-                            ?: LivePing.measure("127.0.0.1", port, HANDSHAKE_PROBE_MS)
-                            ?: throw IllegalStateException("WireGuard handshake did not complete (no answer through the tunnel)")
+                val endpointOverrides: List<String?> = if (tunnel.source == WgSource.WINDSCRIBE) {
+                    val wsAttempts = WindscribeProtocolPlanner.executableAttempts(wsSettings)
+                    wsAttempts.mapNotNull { it.port }.map { p ->
+                        if (p == live.primary.endpointPort) null else formatEndpoint(live.primary.endpointHost, p)
+                    }.distinct().ifEmpty { listOf(null) }
+                } else {
+                    listOf(null)
+                }
+
+                var connectedLatency: Long? = null
+                var connectedSession: Session? = null
+                for (endpointOverride in endpointOverrides) {
+                    coroutineContext.ensureActive()
+                    val candidate = Session(live, port, proxyMode, endpointOverride = endpointOverride)
+                    val result = runCatching { startCore(candidate) }
+                        .mapCatching {
+                            // A lost first handshake initiation is retried by WireGuard after 5 s:
+                            // three rounds cover one or two lost packets on a lossy mobile line.
+                            LivePing.measure("127.0.0.1", port, HANDSHAKE_PROBE_MS)
+                                ?: LivePing.measure("127.0.0.1", port, HANDSHAKE_PROBE_MS)
+                                ?: LivePing.measure("127.0.0.1", port, HANDSHAKE_PROBE_MS)
+                                ?: throw IllegalStateException("WireGuard handshake did not complete (no answer through the tunnel)")
+                        }
+                    val latency = result.getOrNull()
+                    if (latency != null) {
+                        connectedLatency = latency
+                        connectedSession = candidate
+                        break
                     }
-                val latency = result.getOrNull()
-                if (latency != null) {
-                    FluxPicker.recordSuccess(app, route, latency)
-                    runCatching { store.recordResult(tunnel.id, WgResult(true, latency, System.currentTimeMillis())) }
+                    lastError = result.exceptionOrNull()
+                    runCatching { core.stop() }
+                }
+
+                if (connectedLatency != null && connectedSession != null) {
+                    FluxPicker.recordSuccess(app, route, connectedLatency)
+                    runCatching { store.recordResult(tunnel.id, WgResult(true, connectedLatency, System.currentTimeMillis())) }
                     if (!proxyMode) startTun(settings, backend, port, WgEndpoints.tunMtu(tunnel), establishTun)
-                    session = Session(live, port, proxyMode)
+                    session = connectedSession
                     WgStatusStore.socksPort = port
-                    publish(WgPhase.CONNECTED, "وصل شد · ${tunnel.source.label} · ${tunnel.name}", tunnel, latency)
-                    AppLogRepository.success(LogSource.SERVICE, "[WG] connected ${tunnel.source.id} ${tunnel.primary.endpointHost} ${latency}ms")
+                    publish(WgPhase.CONNECTED, "وصل شد · ${tunnel.source.label} · ${tunnel.name}", tunnel, connectedLatency)
+                    AppLogRepository.success(LogSource.SERVICE, "[WG] connected ${tunnel.source.id} ${tunnel.primary.endpointHost} ${connectedLatency}ms")
                     return@withLock
                 }
-                lastError = result.exceptionOrNull()
                 AppLogRepository.warning(LogSource.SERVICE, "[WG] ${tunnel.name} failed: ${lastError?.message.orEmpty().take(160)}")
                 FluxPicker.recordFailure(app, route, FailReason.HANDSHAKE)
                 runCatching { store.recordResult(tunnel.id, WgResult(false, null, System.currentTimeMillis(), lastError?.message.orEmpty().take(120))) }
-                runCatching { core.stop() }
             }
             publish(WgPhase.FAILED, "هیچ سرور WireGuard جواب نداد")
             throw lastError ?: IllegalStateException("No WireGuard tunnel answered")
@@ -197,6 +220,7 @@ internal class WireGuardConnectionCoordinator(private val service: VpnService) {
                 iranDirect = guard,
                 directDomains = runCatching { DirectDomainWhitelist.snapshotOrEmpty() }.getOrDefault(emptyList()),
                 paused = s.paused,
+                endpointOverride = s.endpointOverride,
                 shadowsocks = s.shadowsocks,
                 // Opt-in only (off by default since 1.0.1).
                 junk = if (s.tunnel.source == WgSource.WINDSCRIBE) runCatching { WsSettingsStore.get(app).junk }.getOrNull() else null,
@@ -204,6 +228,9 @@ internal class WireGuardConnectionCoordinator(private val service: VpnService) {
         )
         core.start(config, s.port)
     }
+
+    private fun formatEndpoint(host: String, port: Int): String =
+        if (':' in host && !host.startsWith("[")) "[$host]:$port" else "$host:$port"
 
     private fun startTun(
         settings: AdvancedSettingsData,

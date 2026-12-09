@@ -37,6 +37,9 @@ object Windscribe {
         fileName?.substringAfterLast('/')?.removeSuffix(".conf")?.removePrefix("Windscribe-")?.replace('-', ' ')
             ?.trim()?.takeIf { it.isNotBlank() }?.take(60)
 
+    /** Exposes [WsApi.normalizeCaptchaAnswer] for callers validating or forwarding captcha answers. */
+    fun normalizeCaptchaAnswer(raw: String): String = WsApi.normalizeCaptchaAnswer(raw)
+
     // ── account (encrypted on the device) ───────────────────────────────────────────────────
 
     data class Account(
@@ -76,7 +79,10 @@ object Windscribe {
 
     sealed class LoginResult {
         data class Ok(val account: Account) : LoginResult()
-        /** Windscribe wants a text captcha: show [art], send the answer with [token]. */
+        /**
+         * Windscribe wants a text captcha: show [art] with a monospace font and preserved whitespace,
+         * then send the answer with [token].
+         */
         data class Captcha(val art: String, val token: String, val error: String? = null) : LoginResult()
         data class Need2fa(val message: String) : LoginResult()
         data class Failed(val message: String) : LoginResult()
@@ -84,51 +90,145 @@ object Windscribe {
 
     /** Step 1: ask for a login token (and maybe a captcha). Step 2 is [login] with that token. */
     suspend fun begin(context: Context, username: String, password: String, code2fa: String): LoginResult = io(context) { c ->
-        if (username.isBlank() || password.isEmpty()) return@io LoginResult.Failed("نام کاربری و رمز را وارد کنید.")
-        log("sign-in step 1: AuthToken/login")
-        val token = when (val a = c.call(WsApi.authToken(username))) {
-            is WsApi.Answer.Data -> (a.data as? JSONObject)?.let(WsApi::parseAuthToken)
-            is WsApi.Answer.Error -> {
-                log("auth token refused (${a.code})")
-                if (a.code == WsApi.ERR_RATE_LIMITED || a.code == WsApi.ERR_TOO_MANY_FAILURES) return@io LoginResult.Failed(WsApi.errorFa(a.code, a.message))
-                null // older accounts/servers: sign in without a token
-            }
-        }
-        log("sign-in step 1 result: token=${token != null} captcha=${when { token?.asciiCaptcha != null -> "text"; token?.puzzleCaptcha == true -> "puzzle"; else -> "none" }}")
-        when {
-            token?.asciiCaptcha != null -> LoginResult.Captcha(token.asciiCaptcha, token.token)
-            token?.puzzleCaptcha == true -> LoginResult.Failed("Windscribe کپچای تصویری خواست که این برنامه پشتیبانی نمی‌کند؛ چند دقیقه بعد دوباره امتحان کنید.")
-            else -> loginWith(context, c, username, password, code2fa, token?.token.orEmpty(), "")
-        }
+        executeBegin(c, username, password, code2fa) { s -> persistSession(context, username, s) }
     }
 
     suspend fun login(context: Context, username: String, password: String, code2fa: String, captchaToken: String, captchaAnswer: String): LoginResult =
-        io(context) { c -> loginWith(context, c, username, password, code2fa, captchaToken, captchaAnswer) }
+        io(context) { c ->
+            executeLogin(c, username, password, code2fa, captchaToken, captchaAnswer) { s -> persistSession(context, username, s) }
+        }
 
-    private fun loginWith(
-        context: Context, c: WsClient, username: String, password: String, code2fa: String, token: String, answer: String,
-    ): LoginResult = when (val a = c.call(WsApi.login(username, password, code2fa, token, answer).also {
-        log("sign-in step 2: Session (captcha=${answer.isNotEmpty()}, 2fa=${code2fa.isNotBlank()})")
-    })) {
-        is WsApi.Answer.Error -> {
-            log("sign-in refused (${a.code})")
-            when (a.code) {
-                WsApi.ERR_2FA_REQUIRED, WsApi.ERR_2FA_INVALID -> LoginResult.Need2fa(WsApi.errorFa(a.code, a.message))
-                WsApi.ERR_BAD_CAPTCHA -> LoginResult.Failed(WsApi.errorFa(a.code, a.message))
-                else -> LoginResult.Failed(WsApi.errorFa(a.code, a.message))
+    private fun persistSession(context: Context, username: String, s: WsApi.Session): Account {
+        val acc = Account(
+            token = s.authHash,
+            username = s.username.ifBlank { username.trim() },
+            deviceId = deviceId(context),
+            trafficUsed = s.trafficUsed,
+            trafficMax = s.trafficMax,
+            premium = s.premium,
+        )
+        save(context, acc)
+        return acc
+    }
+
+    internal fun executeBegin(
+        c: WsClient,
+        username: String,
+        password: String,
+        code2fa: String,
+        onLog: (String) -> Unit = ::log,
+        onSignedIn: (WsApi.Session) -> Account,
+    ): LoginResult {
+        if (username.isBlank() || password.isEmpty()) return LoginResult.Failed("نام کاربری و رمز را وارد کنید.")
+        onLog("sign-in step 1: AuthToken/login")
+        val token = when (val a = c.call(WsApi.authToken(username))) {
+            is WsApi.Answer.Data -> (a.data as? JSONObject)?.let(WsApi::parseAuthToken)
+            is WsApi.Answer.Error -> {
+                onLog("auth token refused (${a.code})")
+                if (a.code == WsApi.ERR_RATE_LIMITED || a.code == WsApi.ERR_TOO_MANY_FAILURES) return LoginResult.Failed(WsApi.errorFa(a.code, a.message))
+                null // older accounts/servers: sign in without a token
             }
         }
-        is WsApi.Answer.Data -> {
-            val s = WsApi.parseSession(a.data as? JSONObject ?: throw IOException("Session: no data"))
-            if (s.authHash.isEmpty()) LoginResult.Failed("Windscribe پاسخ ناقص داد؛ دوباره امتحان کنید.")
-            else {
-                val acc = Account(
-                    token = s.authHash, username = s.username.ifBlank { username.trim() }, deviceId = deviceId(context),
-                    trafficUsed = s.trafficUsed, trafficMax = s.trafficMax, premium = s.premium,
-                )
-                save(context, acc)
-                log("signed in")
-                LoginResult.Ok(acc)
+        onLog("sign-in step 1 result: token=${token != null} captcha=${when { token?.asciiCaptcha != null -> "text"; token?.puzzleCaptcha == true -> "puzzle"; else -> "none" }}")
+        return when {
+            token?.asciiCaptcha != null -> LoginResult.Captcha(token.asciiCaptcha, token.token)
+            token?.puzzleCaptcha == true -> LoginResult.Failed("Windscribe کپچای تصویری خواست که این برنامه پشتیبانی نمی‌کند؛ چند دقیقه بعد دوباره امتحان کنید.")
+            else -> executeLogin(c, username, password, code2fa, token?.token.orEmpty(), "", onLog = onLog, onSignedIn = onSignedIn)
+        }
+    }
+
+    internal fun executeLogin(
+        c: WsClient,
+        username: String,
+        password: String,
+        code2fa: String,
+        token: String,
+        answer: String,
+        retryOnBadCaptcha: Boolean = true,
+        onLog: (String) -> Unit = ::log,
+        onSignedIn: (WsApi.Session) -> Account,
+    ): LoginResult {
+        val normalizedAnswer = WsApi.normalizeCaptchaAnswer(answer)
+        val normalized2fa = WsApi.normalizeCaptchaAnswer(code2fa)
+        val req = WsApi.login(username, password, normalized2fa, token, normalizedAnswer).also {
+            onLog("sign-in step 2: Session (captcha=${normalizedAnswer.isNotEmpty()}, 2fa=${normalized2fa.isNotEmpty()})")
+        }
+        return when (val a = c.call(req)) {
+            is WsApi.Answer.Error -> {
+                onLog("sign-in refused (${a.code})")
+                when (a.code) {
+                    WsApi.ERR_2FA_REQUIRED, WsApi.ERR_2FA_INVALID -> LoginResult.Need2fa(WsApi.errorFa(a.code, a.message))
+                    WsApi.ERR_BAD_CAPTCHA -> retryFreshCaptcha(
+                        c = c,
+                        username = username,
+                        password = password,
+                        code2fa = normalized2fa,
+                        badCaptchaError = a,
+                        retryOnBadCaptcha = retryOnBadCaptcha,
+                        onLog = onLog,
+                        onSignedIn = onSignedIn,
+                    )
+                    else -> LoginResult.Failed(WsApi.errorFa(a.code, a.message))
+                }
+            }
+            is WsApi.Answer.Data -> {
+                val s = WsApi.parseSession(a.data as? JSONObject ?: throw IOException("Session: no data"))
+                if (s.authHash.isEmpty()) LoginResult.Failed("Windscribe پاسخ ناقص داد؛ دوباره امتحان کنید.")
+                else {
+                    val acc = onSignedIn(s)
+                    onLog("signed in")
+                    LoginResult.Ok(acc)
+                }
+            }
+        }
+    }
+
+    private fun retryFreshCaptcha(
+        c: WsClient,
+        username: String,
+        password: String,
+        code2fa: String,
+        badCaptchaError: WsApi.Answer.Error,
+        retryOnBadCaptcha: Boolean,
+        onLog: (String) -> Unit,
+        onSignedIn: (WsApi.Session) -> Account,
+    ): LoginResult {
+        val errText = WsApi.errorFa(badCaptchaError.code, badCaptchaError.message)
+        if (!retryOnBadCaptcha) return LoginResult.Failed(errText)
+        onLog("retrying AuthToken/login after ERR_BAD_CAPTCHA")
+        return when (val refresh = c.call(WsApi.authToken(username))) {
+            is WsApi.Answer.Error -> {
+                onLog("auth token retry refused (${refresh.code})")
+                if (refresh.code == WsApi.ERR_RATE_LIMITED || refresh.code == WsApi.ERR_TOO_MANY_FAILURES) {
+                    LoginResult.Failed(WsApi.errorFa(refresh.code, refresh.message))
+                } else {
+                    LoginResult.Failed(errText)
+                }
+            }
+            is WsApi.Answer.Data -> {
+                val fresh = (refresh.data as? JSONObject)?.let(WsApi::parseAuthToken)
+                when {
+                    fresh?.asciiCaptcha != null -> LoginResult.Captcha(
+                        art = fresh.asciiCaptcha,
+                        token = fresh.token,
+                        error = errText,
+                    )
+                    fresh?.puzzleCaptcha == true -> LoginResult.Failed(
+                        "Windscribe کپچای تصویری خواست که این برنامه پشتیبانی نمی‌کند؛ چند دقیقه بعد دوباره امتحان کنید.",
+                    )
+                    fresh != null -> executeLogin(
+                        c = c,
+                        username = username,
+                        password = password,
+                        code2fa = code2fa,
+                        token = fresh.token,
+                        answer = "",
+                        retryOnBadCaptcha = false,
+                        onLog = onLog,
+                        onSignedIn = onSignedIn,
+                    )
+                    else -> LoginResult.Failed(errText)
+                }
             }
         }
     }
@@ -349,5 +449,30 @@ object WsSettingsStore {
             .putString("preset", s.preset.id)
             .remove("signed_in").remove("usage").remove("tweaks")
             .apply()
+    }
+}
+
+object WindscribeSettingsStore {
+    private const val PREFS = "windscribe_engine_v1"
+    private const val KEY_PROTOCOL = "ws_protocol"
+    private const val KEY_PORT = "ws_port"
+    private const val KEY_FALLBACK_ORDER = "ws_fallback_order"
+
+    fun get(context: Context): WindscribeSettings = runCatching {
+        val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val protocol = WindscribeProtocol.fromId(p.getString(KEY_PROTOCOL, null)) ?: WindscribeProtocol.WIREGUARD_UDP
+        val rawPort = if (p.contains(KEY_PORT)) p.getInt(KEY_PORT, 0) else 0
+        val port = rawPort.takeIf { it in 1..65535 }
+        val order = WindscribeSettings.decodeFallbackOrder(p.getString(KEY_FALLBACK_ORDER, null))
+        WindscribeSettings(protocol = protocol, port = port, autoFallbackOrder = order)
+    }.getOrDefault(WindscribeSettings())
+
+    fun save(context: Context, s: WindscribeSettings) {
+        val e = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY_PROTOCOL, s.protocol.id)
+            .putString(KEY_FALLBACK_ORDER, WindscribeSettings.encodeFallbackOrder(s.autoFallbackOrder))
+        val port = s.port?.takeIf { it in 1..65535 }
+        if (port != null) e.putInt(KEY_PORT, port) else e.remove(KEY_PORT)
+        e.apply()
     }
 }

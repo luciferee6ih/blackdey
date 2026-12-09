@@ -112,9 +112,31 @@ object WsApi {
         )
     }
 
-    fun clientAuthHash(time: String): String = hex(MessageDigest.getInstance("MD5").digest((CLIENT_AUTH_SECRET + time).toByteArray()))
+    fun clientAuthHash(time: String): String =
+        hex(MessageDigest.getInstance("MD5").digest((CLIENT_AUTH_SECRET + time).toByteArray(Charsets.UTF_8)))
 
-    fun secureTokenSig(token: String): String = hex(MessageDigest.getInstance("SHA-256").digest((token + SIGNATURE_TOKEN).toByteArray()))
+    fun secureTokenSig(token: String): String =
+        hex(MessageDigest.getInstance("SHA-256").digest((token + SIGNATURE_TOKEN).toByteArray(Charsets.UTF_8)))
+
+    /**
+     * Normalizes a user-typed captcha answer (or numeric 2FA code):
+     * trims and removes whitespace and invisible Unicode formatting/directional marks,
+     * and converts Persian (`۰-۹`), Arabic-Indic (`٠-٩`), and fullwidth (`０-９`) digits to ASCII `0-9`.
+     */
+    fun normalizeCaptchaAnswer(raw: String): String {
+        val out = StringBuilder(raw.length)
+        for (ch in raw) {
+            if (ch.isWhitespace() || Character.getType(ch) == Character.FORMAT.toInt()) continue
+            val mapped = when (ch) {
+                in '\u06F0'..'\u06F9' -> ('0'.code + (ch.code - 0x06F0)).toChar()
+                in '\u0660'..'\u0669' -> ('0'.code + (ch.code - 0x0660)).toChar()
+                in '\uFF10'..'\uFF19' -> ('0'.code + (ch.code - 0xFF10)).toChar()
+                else -> ch
+            }
+            out.append(mapped)
+        }
+        return out.toString()
+    }
 
     fun encode(params: List<Pair<String, String>>): String =
         params.joinToString("&") { (k, v) -> "${URLEncoder.encode(k, "UTF-8")}=${URLEncoder.encode(v, "UTF-8")}" }
@@ -140,13 +162,13 @@ object WsApi {
         val p = mutableListOf(
             "username" to username.trim(),
             "password" to password,
-            "2fa_code" to code2fa.trim(),
+            "2fa_code" to normalizeCaptchaAnswer(code2fa),
             "session_type_id" to SESSION_TYPE_ID,
         )
         if (secureToken.isNotEmpty()) {
             p += "secure_token" to secureToken
             p += "secure_token_sig" to secureTokenSig(secureToken)
-            p += "captcha_solution" to captchaSolution.trim()
+            p += "captcha_solution" to normalizeCaptchaAnswer(captchaSolution)
         }
         return Request("POST", "Session", p)
     }
@@ -183,8 +205,10 @@ object WsApi {
     fun parseAnswer(httpCode: Int, body: String): Answer? {
         if (httpCode in 500..599) return null
         val o = runCatching { JSONObject(body.trim()) }.getOrNull() ?: return null
-        if (o.has("errorCode")) {
-            return Answer.Error(o.optInt("errorCode"), o.optString("errorMessage").ifBlank { o.optString("errorDescription") })
+        if (o.has("errorCode") && !o.isNull("errorCode")) {
+            val msg = if (o.isNull("errorMessage")) "" else o.optString("errorMessage")
+            val desc = if (o.isNull("errorDescription")) "" else o.optString("errorDescription")
+            return Answer.Error(o.optInt("errorCode"), msg.ifBlank { desc })
         }
         if (!o.has("data") || o.isNull("data")) return null
         return Answer.Data(o.get("data"), o)
@@ -198,13 +222,23 @@ object WsApi {
      * The API sends the text captcha base64-encoded (Android-App AccessibleCaptchaDialog decodes it
      * with Base64.DEFAULT before showing it). Decoded when it is valid base64 of readable text;
      * an already-plain drawing is kept as is.
+     *
+     * Leading/internal whitespace and line breaks are preserved verbatim so callers can render the
+     * ASCII art with a monospace font without losing alignment.
      */
     fun decodeCaptchaArt(raw: String): String {
-        val t = raw.trim()
-        if (t.isEmpty() || !BASE64.matches(t.filterNot(Char::isWhitespace))) return raw
-        val text = runCatching { String(Base64Codec.decode(t), Charsets.UTF_8) }.getOrNull() ?: return raw
-        val readable = text.isNotBlank() && text.count { it == '\n' || it == '\r' || it == '\t' || (it.code in 32..0x7E) || it.code > 0x9F } == text.length
-        return if (readable && text.contains('\n')) text else raw
+        val compact = raw.filterNot(Char::isWhitespace)
+        if (compact.isEmpty() || !BASE64.matches(compact)) return raw
+        val padded = when (compact.length % 4) {
+            2 -> "$compact=="
+            3 -> "$compact="
+            else -> compact
+        }
+        val text = runCatching { String(Base64Codec.decode(padded), Charsets.UTF_8) }.getOrNull() ?: return raw
+        val normalized = text.replace("\r\n", "\n").replace('\r', '\n')
+        val readable = normalized.isNotBlank() &&
+            normalized.count { it == '\n' || it == '\t' || (it.code in 32..0x7E) || it.code > 0x9F } == normalized.length
+        return if (readable && normalized.contains('\n')) normalized else raw
     }
 
     private val BASE64 = Regex("^[A-Za-z0-9+/]+={0,2}$")
@@ -214,9 +248,11 @@ object WsApi {
 
     fun parseAuthToken(data: JSONObject): AuthToken {
         val c = data.optJSONObject("captcha")
-        val ascii = c?.optString("ascii_art")?.takeIf { it.isNotBlank() }?.let(::decodeCaptchaArt)
-        val puzzle = ascii == null && c != null && c.has("background")
-        return AuthToken(data.optString("token"), ascii, puzzle)
+        val rawArt = if (c != null && !c.isNull("ascii_art")) c.optString("ascii_art") else ""
+        val ascii = rawArt.takeIf { it.isNotBlank() }?.let(::decodeCaptchaArt)
+        val puzzle = ascii == null && c != null && c.has("background") && !c.isNull("background")
+        val token = if (data.isNull("token")) "" else data.optString("token")
+        return AuthToken(token, ascii, puzzle)
     }
 
     data class Session(
