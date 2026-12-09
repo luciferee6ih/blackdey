@@ -10,6 +10,7 @@ import java.io.BufferedReader
 import java.io.File
 import java.io.InputStreamReader
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 import org.json.JSONObject
 
 class OutlineMissingException : IllegalStateException("liboutline.so is not bundled in this build")
@@ -23,7 +24,10 @@ class OutlineMissingException : IllegalStateException("liboutline.so is not bund
  * It serves the access key as a loopback SOCKS5; the app's TUN relay carries the device traffic
  * to it. Progress arrives as stdout lines (see core/outline/main.go).
  */
-internal class OutlineCore private constructor(private val process: Process) {
+internal class OutlineCore private constructor(
+    private val process: Process,
+    private val quiet: Boolean,
+) {
 
     /** Result of the core's TCP reach to the server: ms when it opened, or the reason it did not. */
     sealed class Reach {
@@ -44,30 +48,40 @@ internal class OutlineCore private constructor(private val process: Process) {
     fun stop() {
         if (!isAlive) return
         runCatching { process.destroy() }
-        if (!runCatching { process.waitFor(1_500, TimeUnit.MILLISECONDS) }.getOrDefault(false)) {
+        if (!runCatching { process.waitFor(1_200, TimeUnit.MILLISECONDS) }.getOrDefault(false)) {
             runCatching { process.destroyForcibly() }
         }
         runCatching { process.inputStream.close() }
         runCatching { process.outputStream.close() }
     }
 
-    /** Waits for the core's TCP reach to the server; null on timeout or when the core exits. */
+    /** Waits for the core's TCP reach to the server; null on timeout, cancel, or when the core exits. */
     fun awaitReach(budgetMs: Long, cancelled: () -> Boolean): Reach? {
         val deadline = SystemClock.elapsedRealtime() + budgetMs
         while (SystemClock.elapsedRealtime() < deadline && !cancelled()) {
             reach?.let { return it }
             if (!isAlive) return null
-            Thread.sleep(50)
+            try {
+                Thread.sleep(40)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return null
+            }
         }
         return reach
     }
 
-    fun awaitListening(budgetMs: Long): Boolean {
+    fun awaitListening(budgetMs: Long, cancelled: () -> Boolean = { false }): Boolean {
         val deadline = SystemClock.elapsedRealtime() + budgetMs
-        while (SystemClock.elapsedRealtime() < deadline) {
+        while (SystemClock.elapsedRealtime() < deadline && !cancelled()) {
             if (listening) return true
             if (!isAlive) return false
-            Thread.sleep(50)
+            try {
+                Thread.sleep(40)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return false
+            }
         }
         return listening
     }
@@ -78,31 +92,42 @@ internal class OutlineCore private constructor(private val process: Process) {
             line.startsWith("reach ok") -> {
                 val ms = line.substringAfter("reach ok").trim().toLongOrNull() ?: 0L
                 reach = Reach.Ok(ms)
-                AppLogRepository.info(LogSource.SERVICE, "[OUTLINE] server reached over TCP in ${ms}ms")
+                if (!quiet) {
+                    AppLogRepository.info(LogSource.SERVICE, "[OUTLINE] server reached over TCP in ${ms}ms")
+                }
                 return
             }
             line.startsWith("reach failed") -> {
                 val reason = line.substringAfter("reach failed").trim().take(200)
                 reach = Reach.Failed(reason)
-                AppLogRepository.warning(LogSource.SERVICE, "[OUTLINE] server did not accept TCP: $reason")
+                if (!quiet) {
+                    AppLogRepository.warning(LogSource.SERVICE, "[OUTLINE] server did not accept TCP: $reason")
+                }
                 return
             }
             line.startsWith("dial failed") -> {
-                AppLogRepository.warning(LogSource.SERVICE, "[OUTLINE] core: ${line.take(200)}")
+                if (!quiet) {
+                    AppLogRepository.warning(LogSource.SERVICE, "[OUTLINE] core: ${line.take(200)}")
+                }
                 return
             }
             line.startsWith("error ") -> {
                 lastError = line.removePrefix("error ").take(200)
-                AppLogRepository.warning(LogSource.SERVICE, "[OUTLINE] core: ${lastError.orEmpty()}")
+                if (!quiet) {
+                    AppLogRepository.warning(LogSource.SERVICE, "[OUTLINE] core: ${lastError.orEmpty()}")
+                }
                 return
             }
         }
-        AppLogRepository.debug(LogSource.SERVICE, "[OUTLINE] " + line.take(300))
+        if (!quiet) {
+            AppLogRepository.debug(LogSource.SERVICE, "[OUTLINE] " + line.take(300))
+        }
     }
 
     companion object {
         private const val TAG = "OUTLINE"
         const val BINARY = "liboutline.so"
+        private val configSeq = AtomicLong(0L)
 
         fun binary(context: Context): File? =
             File(context.applicationInfo.nativeLibraryDir.orEmpty(), BINARY).takeIf { it.isFile }
@@ -113,12 +138,19 @@ internal class OutlineCore private constructor(private val process: Process) {
 
         /**
          * Starts the core with [runtime] (see [OutlineKey.runtimeJson]). The config file holds the
-         * secret: it is written with owner-only access and the core deletes it once read.
+         * secret: it is written with owner-only access under a unique name so parallel probes never
+         * collide, and the core deletes it once read.
          */
-        fun start(context: Context, runtime: JSONObject, onExit: (Int) -> Unit): OutlineCore {
+        fun start(
+            context: Context,
+            runtime: JSONObject,
+            quiet: Boolean = false,
+            onExit: (Int) -> Unit,
+        ): OutlineCore {
             val bin = binary(context) ?: throw OutlineMissingException()
             val workDir = dir(context)
-            val cfg = File(workDir, "run-${SystemClock.elapsedRealtime()}.json")
+            val seq = configSeq.incrementAndGet()
+            val cfg = File(workDir, "run-${SystemClock.elapsedRealtime()}-$seq.json")
             cfg.writeText(runtime.toString())
             cfg.setReadable(false, false)
             cfg.setReadable(true, true)
@@ -150,7 +182,7 @@ internal class OutlineCore private constructor(private val process: Process) {
                 cfg.delete()
                 throw IllegalStateException("Could not start the Outline core", lastError)
             }
-            val core = OutlineCore(process)
+            val core = OutlineCore(process, quiet)
             Thread({
                 runCatching {
                     BufferedReader(InputStreamReader(process.inputStream, Charsets.UTF_8)).use { r ->
@@ -163,10 +195,11 @@ internal class OutlineCore private constructor(private val process: Process) {
                 val code = runCatching { process.waitFor() }.getOrDefault(-1)
                 // Never left behind, whatever happened to the core.
                 cfg.delete()
-                Log.i(TAG, "core exited with $code")
+                Log.i(TAG, "core-$seq exited with $code")
                 onExit(code)
-            }, "outline-core").apply { isDaemon = true }.start()
+            }, "outline-core-$seq").apply { isDaemon = true }.start()
             return core
         }
     }
 }
+

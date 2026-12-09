@@ -72,7 +72,13 @@ object OpenVpnProfileParser {
     }
 
     /** One profile. Throws [OpenVpnParseException] with the reason when the core cannot run it. */
-    fun parse(text: String, name: String?, now: Long = System.currentTimeMillis(), countryCode: String? = null): OpenVpnProfile {
+    fun parse(
+        text: String,
+        name: String?,
+        now: Long = System.currentTimeMillis(),
+        countryCode: String? = null,
+        allowPendingAuth: Boolean = false,
+    ): OpenVpnProfile {
         val blocks = HashMap<String, String>()
         val directives = ArrayList<List<String>>()
         var openTag: String? = null
@@ -138,10 +144,10 @@ object OpenVpnProfileParser {
         val password = creds.getOrNull(1).orEmpty()
         val hasCert = cert.isNotEmpty() && key.isNotEmpty()
         val wantsPassword = has("auth-user-pass")
-        if (wantsPassword && (username.isEmpty() || password.isEmpty())) {
+        if (wantsPassword && !allowPendingAuth && (username.isEmpty() || password.isEmpty())) {
             throw OpenVpnParseException("این پروفایل نام کاربری و رمز می‌خواهد؛ آن‌ها را در بلوک <auth-user-pass> (دو خط) داخل فایل بگذارید")
         }
-        if (!hasCert && username.isEmpty()) throw OpenVpnParseException("پروفایل نه <cert>/<key> دارد نه نام کاربری و رمز")
+        if (!hasCert && !allowPendingAuth && username.isEmpty()) throw OpenVpnParseException("پروفایل نه <cert>/<key> دارد نه نام کاربری و رمز")
 
         val label = name?.trim()?.takeIf { it.isNotEmpty() } ?: host
         val id = ID_PREFIX + digest("$host|$port|$proto|${cert.hashCode()}|$username")

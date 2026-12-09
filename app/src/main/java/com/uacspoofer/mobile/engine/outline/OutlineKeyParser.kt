@@ -54,7 +54,13 @@ object OutlineKeyParser {
      * Every key in [text]. Throws [OutlineParseException] with a reason when there is none (and
      * no dynamic key to fetch either).
      */
-    fun parseAll(text: String, nameHint: String? = null, now: Long = System.currentTimeMillis()): Parsed {
+    fun parseAll(
+        text: String,
+        nameHint: String? = null,
+        now: Long = System.currentTimeMillis(),
+        sourceLabel: String? = null,
+    ): Parsed {
+        val label = normalizeSourceLabel(sourceLabel)
         var clean = text.trim().trim('\uFEFF')
         // A subscription: the whole list as one base64 blob.
         if (!clean.contains("://") && !clean.startsWith("{") && !clean.startsWith("[") && clean.length > 16) {
@@ -66,7 +72,7 @@ object OutlineKeyParser {
         fun add(k: OutlineKey) { keys.putIfAbsent(k.id, k) }
 
         if (clean.startsWith("{") || clean.startsWith("[")) {
-            runCatching { parseJson(clean, nameHint, now) }
+            runCatching { parseJson(clean, nameHint, now, label) }
                 .onSuccess { it.forEach(::add) }
                 .onFailure { firstError = firstError ?: it.message }
         }
@@ -78,7 +84,7 @@ object OutlineKeyParser {
                     .onFailure { firstError = firstError ?: it.message }
             } else {
                 val hint = nameHint?.let { if (found.size > 1) "$it ${n + 1}" else it }
-                runCatching { parseLink(link, hint, now) }
+                runCatching { parseLink(link, hint, now, label) }
                     .onSuccess(::add)
                     .onFailure { firstError = firstError ?: it.message }
             }
@@ -90,7 +96,12 @@ object OutlineKeyParser {
     }
 
     /** One `ss://` key in any of its three shapes. */
-    fun parseLink(uri: String, nameHint: String? = null, now: Long = System.currentTimeMillis()): OutlineKey {
+    fun parseLink(
+        uri: String,
+        nameHint: String? = null,
+        now: Long = System.currentTimeMillis(),
+        sourceLabel: String? = null,
+    ): OutlineKey {
         val link = uri.trim()
         if (!link.startsWith("ss://", ignoreCase = true)) throw OutlineParseException("این لینک ss:// نیست")
         val afterScheme = link.substring(5)
@@ -126,7 +137,7 @@ object OutlineKeyParser {
         val prefix = params["prefix"]?.let(::decodePrefix)
         return build(
             credentials.substring(0, colon), credentials.substring(colon + 1), host, port, prefix,
-            name.ifBlank { nameHint.orEmpty() }, now,
+            name.ifBlank { nameHint.orEmpty() }, now, sourceLabel,
         )
     }
 
@@ -135,7 +146,14 @@ object OutlineKeyParser {
      * (`server`, `server_port`, `password`, `method`, optional `prefix`), or the YAML form of a
      * plain Shadowsocks transport. The key keeps [url] so it is fetched again before each connect.
      */
-    fun parseDynamicBody(body: String, url: String, name: String?, now: Long = System.currentTimeMillis()): OutlineKey {
+    fun parseDynamicBody(
+        body: String,
+        url: String,
+        name: String?,
+        now: Long = System.currentTimeMillis(),
+        sourceLabel: String? = null,
+    ): OutlineKey {
+        val label = normalizeSourceLabel(sourceLabel)
         val text = body.trim().trim('\uFEFF')
         if (text.isEmpty()) throw OutlineParseException("کلید پویا پاسخ خالی داد")
         val key = when {
@@ -144,13 +162,18 @@ object OutlineKeyParser {
                 o.optJSONObject("error")?.let { e ->
                     throw OutlineParseException("سرور کلید پویا خطا داد: " + e.optString("message").ifBlank { "نامعلوم" }.take(120))
                 }
-                fromJson(o, name, now) ?: throw OutlineParseException("پاسخ کلید پویا کلید Shadowsocks کاملی ندارد")
+                fromJson(o, name, now, label) ?: throw OutlineParseException("پاسخ کلید پویا کلید Shadowsocks کاملی ندارد")
             }
             text.lineSequence().any { it.trim().startsWith("ss://", ignoreCase = true) } ->
-                parseLink(text.lineSequence().map { it.trim() }.first { it.startsWith("ss://", ignoreCase = true) }, name, now)
-            else -> parseYaml(text, name, now)
+                parseLink(text.lineSequence().map { it.trim() }.first { it.startsWith("ss://", ignoreCase = true) }, name, now, label)
+            else -> parseYaml(text, name, now, label)
         }
-        return key.copy(id = dynamicId(url), dynamicUrl = url, name = name?.takeIf { it.isNotBlank() } ?: key.name)
+        return key.copy(
+            id = dynamicId(url),
+            dynamicUrl = url,
+            name = name?.takeIf { it.isNotBlank() } ?: key.name,
+            sourceLabel = label ?: key.sourceLabel,
+        )
     }
 
     /** `ssconf://host/path#name` -> the https address it stands for, and the name. */
@@ -166,7 +189,7 @@ object OutlineKeyParser {
     }
 
     /** JSON the user handed over: one Outline/SIP008 object, `{"servers": […]}`, or an array. */
-    private fun parseJson(text: String, nameHint: String?, now: Long): List<OutlineKey> {
+    private fun parseJson(text: String, nameHint: String?, now: Long, sourceLabel: String?): List<OutlineKey> {
         val items = ArrayList<JSONObject>()
         if (text.startsWith("[")) {
             val a = JSONArray(text)
@@ -179,13 +202,13 @@ object OutlineKeyParser {
         var firstError: String? = null
         val out = items.mapIndexedNotNull { n, o ->
             val hint = nameHint?.let { if (items.size > 1) "$it ${n + 1}" else it }
-            runCatching { fromJson(o, hint, now) }.onFailure { firstError = firstError ?: it.message }.getOrNull()
+            runCatching { fromJson(o, hint, now, sourceLabel) }.onFailure { firstError = firstError ?: it.message }.getOrNull()
         }
         if (out.isEmpty()) throw OutlineParseException(firstError ?: "در فایل JSON کلید Shadowsocks کاملی نبود")
         return out
     }
 
-    private fun fromJson(o: JSONObject, nameHint: String?, now: Long): OutlineKey? {
+    private fun fromJson(o: JSONObject, nameHint: String?, now: Long, sourceLabel: String?): OutlineKey? {
         val method = o.optString("method").ifBlank { o.optString("cipher") }
         val password = o.optString("password").ifBlank { o.optString("secret") }
         val host = o.optString("server").ifBlank { o.optString("address") }
@@ -196,7 +219,7 @@ object OutlineKeyParser {
         if (port !in 1..65535) throw OutlineParseException("پورت سرور نامعتبر است")
         val prefix = o.optString("prefix").takeIf { it.isNotEmpty() }?.let(::checkPrefixChars)
         val name = o.optString("remarks").ifBlank { o.optString("name") }.takeIf { it != "null" }.orEmpty()
-        return build(method, password, host.trim('[', ']'), port, prefix, name.ifBlank { nameHint.orEmpty() }, now)
+        return build(method, password, host.trim('[', ']'), port, prefix, name.ifBlank { nameHint.orEmpty() }, now, sourceLabel)
     }
 
     /**
@@ -204,7 +227,7 @@ object OutlineKeyParser {
      * `endpoint: host:port`, `cipher: …`, `secret: …`, optional `prefix: "…"`, at any depth.
      * A key with another transport (WebSocket, TLS, a dialer chain) is refused with a reason.
      */
-    private fun parseYaml(text: String, name: String?, now: Long): OutlineKey {
+    private fun parseYaml(text: String, name: String?, now: Long, sourceLabel: String?): OutlineKey {
         val types = Regex("(?m)\\\$type\\s*:\\s*([A-Za-z0-9_-]+)").findAll(text).map { it.groupValues[1].lowercase() }.toSet()
         val other = types - setOf("tcpudp", "shadowsocks")
         if (other.isNotEmpty()) {
@@ -216,10 +239,19 @@ object OutlineKeyParser {
         val secret = value("secret") ?: throw OutlineParseException("secret در کلید پویا نیست")
         val (host, port) = splitHostPort(endpoint)
         val prefix = value("prefix")?.takeIf { it.isNotEmpty() }?.let(::checkPrefixChars)
-        return build(cipher, secret, host, port, prefix, name.orEmpty(), now)
+        return build(cipher, secret, host, port, prefix, name.orEmpty(), now, sourceLabel)
     }
 
-    private fun build(method: String, secret: String, host: String, port: Int, prefix: String?, name: String, now: Long): OutlineKey {
+    private fun build(
+        method: String,
+        secret: String,
+        host: String,
+        port: Int,
+        prefix: String?,
+        name: String,
+        now: Long,
+        sourceLabel: String? = null,
+    ): OutlineKey {
         val m = method.trim().lowercase().let { ALIASES[it] ?: it }
         val salt = CIPHERS[m] ?: throw OutlineParseException("روش رمز «${method.take(40)}» در هستهٔ Outline پشتیبانی نمی‌شود (فقط chacha20-ietf-poly1305 و aes-128/192/256-gcm)")
         if (secret.isEmpty()) throw OutlineParseException("رمز کلید خالی است")
@@ -231,8 +263,12 @@ object OutlineKeyParser {
         return OutlineKey(
             id = staticId(m, secret, h, port), name = shown, host = h, port = port, method = m, secret = secret,
             prefix = prefix?.takeIf { it.isNotEmpty() }, countryCode = CountryHint.of(shown), addedAt = now,
+            sourceLabel = normalizeSourceLabel(sourceLabel),
         )
     }
+
+    internal fun normalizeSourceLabel(raw: String?): String? =
+        raw?.trim()?.takeIf { it.isNotEmpty() }?.take(40)
 
     /** The same server in two imports is one row: identity is what the server checks, not the name. */
     fun staticId(method: String, secret: String, host: String, port: Int): String = "outline:" + digest("$method|$secret|${host.lowercase()}|$port")

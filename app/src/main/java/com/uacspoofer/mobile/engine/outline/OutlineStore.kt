@@ -23,6 +23,8 @@ data class OutlineResult(
     val error: String = "",
     val exitCountry: String = "",
     val badExit: Boolean = false,
+    /** Label of the auto-discovered prefix that worked on this key, empty when none/explicit. */
+    val appliedPrefix: String = "",
 )
 
 @Immutable
@@ -62,28 +64,38 @@ class OutlineStore private constructor(context: Context) {
      * fetched here, so call it off the main thread. A dynamic key that does not answer is not
      * added, and its reason is thrown when nothing else in the text was usable.
      */
-    fun importText(text: String, nameHint: String? = null): List<OutlineKey> {
-        val parsed = OutlineKeyParser.parseAll(text, nameHint)
+    fun importText(text: String, nameHint: String? = null, sourceLabel: String? = null): List<OutlineKey> {
+        val label = OutlineKeyParser.normalizeSourceLabel(sourceLabel)
+        val parsed = OutlineKeyParser.parseAll(text, nameHint, sourceLabel = label)
         val out = parsed.keys.toMutableList()
         var firstError: Throwable? = null
         parsed.dynamic.forEach { (url, name) ->
-            runCatching { OutlineDynamicKey.fetch(url, name) }
+            runCatching { OutlineDynamicKey.fetch(url, name, sourceLabel = label) }
                 .onSuccess { out += it }
                 .onFailure { firstError = firstError ?: it }
         }
         if (out.isEmpty()) throw firstError ?: OutlineParseException("هیچ کلید Outline پیدا نشد")
-        add(out)
+        add(out, sourceLabel = label)
         return out
     }
 
     @Synchronized
-    fun add(items: List<OutlineKey>) = change { lib ->
+    fun add(items: List<OutlineKey>, sourceLabel: String? = null) = change { lib ->
+        val label = OutlineKeyParser.normalizeSourceLabel(sourceLabel)
         // The same server + secret (or the same dynamic address) is one key: keep the old id and results.
         val byId = lib.keys.associateBy { it.id }
         val merged = lib.keys.toMutableList()
-        items.forEach { k ->
+        items.forEach { raw ->
+            val k = if (label != null) raw.copy(sourceLabel = label) else raw
             val old = byId[k.id]
-            if (old != null) merged[merged.indexOf(old)] = k.copy(addedAt = old.addedAt) else merged += k
+            if (old != null) {
+                merged[merged.indexOf(old)] = k.copy(
+                    addedAt = old.addedAt,
+                    sourceLabel = k.sourceLabel ?: old.sourceLabel,
+                )
+            } else {
+                merged += k
+            }
         }
         lib.copy(keys = merged.take(OutlineKeyParser.MAX_KEYS))
     }
@@ -94,7 +106,9 @@ class OutlineStore private constructor(context: Context) {
         val old = lib.keys.firstOrNull { it.id == key.id } ?: return@change lib
         val moved = old.endpoint != key.endpoint || old.secret != key.secret || old.method != key.method
         lib.copy(
-            keys = lib.keys.map { if (it.id == key.id) key.copy(addedAt = old.addedAt) else it },
+            keys = lib.keys.map {
+                if (it.id == key.id) key.copy(addedAt = old.addedAt, sourceLabel = key.sourceLabel ?: old.sourceLabel) else it
+            },
             results = if (moved) lib.results - key.id else lib.results,
         )
     }
@@ -177,7 +191,10 @@ class OutlineStore private constructor(context: Context) {
                         .put("method", k.method).put("secret", k.secret)
                         // The prefix is raw bytes: kept as base64 so no JSON escaping can change it.
                         .put("prefix", k.prefixBytes()?.let { com.uacspoofer.mobile.profiles.Base64Codec.encode(it) } ?: "")
-                        .put("dyn", k.dynamicUrl ?: "").put("cc", k.countryCode ?: "").put("at", k.addedAt),
+                        .put("dyn", k.dynamicUrl ?: "").put("cc", k.countryCode ?: "").put("at", k.addedAt)
+                        .apply {
+                            k.sourceLabel?.takeIf { it.isNotBlank() }?.let { put("src", it) }
+                        },
                 )
             }
             val res = JSONObject()
@@ -185,7 +202,7 @@ class OutlineStore private constructor(context: Context) {
                 res.put(
                     k,
                     JSONObject().put("ok", r.ok).put("ms", r.latencyMs ?: -1).put("at", r.atMs).put("err", r.error)
-                        .put("exit", r.exitCountry).put("bad", r.badExit),
+                        .put("exit", r.exitCountry).put("bad", r.badExit).put("pfx", r.appliedPrefix),
                 )
             }
             return JSONObject().put("v", 1).put("keys", arr).put("selected", lib.selectedId ?: "").put("results", res).toString()
@@ -205,6 +222,7 @@ class OutlineStore private constructor(context: Context) {
                             method = o.getString("method"), secret = o.getString("secret"), prefix = prefix,
                             dynamicUrl = o.optString("dyn").takeIf { it.isNotBlank() },
                             countryCode = o.optString("cc").takeIf { it.length == 2 }, addedAt = o.optLong("at"),
+                            sourceLabel = o.optString("src").takeIf { it.isNotBlank() },
                         )
                     }.getOrNull()
                 }
@@ -216,8 +234,13 @@ class OutlineStore private constructor(context: Context) {
                     put(
                         k,
                         OutlineResult(
-                            o.optBoolean("ok"), o.optLong("ms", -1).takeIf { it >= 0 }, o.optLong("at"), o.optString("err"),
-                            o.optString("exit"), o.optBoolean("bad"),
+                            ok = o.optBoolean("ok"),
+                            latencyMs = o.optLong("ms", -1).takeIf { it >= 0 },
+                            atMs = o.optLong("at"),
+                            error = o.optString("err"),
+                            exitCountry = o.optString("exit"),
+                            badExit = o.optBoolean("bad"),
+                            appliedPrefix = o.optString("pfx"),
                         ),
                     )
                 }

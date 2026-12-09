@@ -2,8 +2,7 @@ package com.uacspoofer.mobile.engine.outline
 
 import android.net.VpnService
 import android.os.ParcelFileDescriptor
-import android.os.SystemClock
-import com.uacspoofer.mobile.engine.foxy.FoxyPing
+import com.uacspoofer.mobile.engine.pow.PowNetworkScoreboard
 import com.uacspoofer.mobile.engine.tor.TorTunRelayConfig
 import com.uacspoofer.mobile.engine.wireguard.WgProbe
 import com.uacspoofer.mobile.logging.AppLogRepository
@@ -18,9 +17,9 @@ import com.uacspoofer.mobile.vpn.LivePing
 import com.uacspoofer.mobile.vpn.SocksTunRelay
 import com.uacspoofer.mobile.vpn.TunStats
 import kotlin.coroutines.coroutineContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -28,24 +27,17 @@ import kotlinx.coroutines.withContext
 class OutlineNoKeyException : IllegalStateException("هنوز هیچ کلید Outline اضافه نشده است")
 
 /**
- * Outline engine: Outline (Shadowsocks) keys, the user's own (with the salt prefix Outline keys
- * can carry) and the built-in pool of Shadowmere's public keys ([OutlinePool]), on the Outline
- * core (the Outline SDK client, served as a loopback SOCKS5), TUN -> hev/zeptun -> SOCKS, the relay the Amnezia and Geph engines use. Iranian sites (.ir and
- * the app's Iran list) leave directly through the app's Iran split in front of the core when
- * «Iranian sites direct» is on.
+ * Outline engine: Outline (Shadowsocks) keys, the user's own (with explicit or auto-discovered
+ * salt prefixes) and the built-in pool of Shadowmere's public keys ([OutlinePool]), on the Outline
+ * SDK core (`liboutline.so`, served as a loopback SOCKS5), TUN -> hev/zeptun -> SOCKS.
  *
- * Each attempt, logged under [OUTLINE]:
- *  1. connect: a dynamic key is fetched again (its last copy is used when that fails), the server
- *     name resolved by the app, the core started;
- *  2. handshake: the core's TCP reach to the server, then the first real request through it
- *     (Shadowsocks has no handshake of its own: only an answer proves the key and the path);
- *  3. exit check: the exit country through the tunnel. An exit in Iran unblocks nothing, so that
- *     key is marked bad and the next one is tried.
- * The failure reason of every attempt is logged and kept with the key's result.
- *
- * Which keys: the one the user picked; on «automatic» the user's keys first, then the built-in
- * pool, each best measured first, keys with a bad exit last. With nothing imported the engine
- * still connects on first use from the pool alone.
+ * Connecting in «automatic» mode races candidates in parallel (bounded concurrency, short timeouts)
+ * so dead servers are eliminated in seconds instead of stalling for minutes:
+ *  - User's own keys are always raced before the built-in pool;
+ *  - Keys without an explicit `prefix=` automatically probe common Outline salt prefixes when DPI
+ *    drops the unprefixed stream, and remember the winning prefix per network;
+ *  - An exit in Iran is marked bad and rejected immediately;
+ *  - The first verified server keeps its already-running core and attaches directly to the TUN.
  */
 internal class OutlineConnectionCoordinator(private val service: VpnService) {
     private val app = service.applicationContext
@@ -88,134 +80,161 @@ internal class OutlineConnectionCoordinator(private val service: VpnService) {
             stopLocked()
             if (!OutlineCore.available(app)) throw OutlineMissingException()
             val store = OutlineStore.get(app)
+            val prefixStore = OutlinePrefixStore.get(app)
             val library = store.snapshot()
             if (library.isEmpty) throw OutlineNoKeyException()
             val proxyMode = settings.connectionMode == CONNECTION_MODE_PROXY
-            val attempts = plan(library)
-            AppLogRepository.info(
-                LogSource.SERVICE,
-                "[OUTLINE] connect: ${attempts.size} key(s) of ${library.keys.size} own + ${library.pool.size} built-in, " +
-                    "${if (library.selected != null) "picked" else "automatic"}, split=${iranSplitOn()}",
-            )
-            var lastError: Throwable? = null
-            val job = coroutineContext
-            for ((n, planned) in attempts.withIndex()) {
-                coroutineContext.ensureActive()
-                var key = planned
-                val tag = "${n + 1}/${attempts.size} ${key.name}${if (OutlinePool.isPool(key.id)) " (built-in)" else ""}"
-                publish(OutlinePhase.CONNECTING, "اتصال به ${key.name}", key)
-                val enginePort = WgProbe.freePort()
-                val started = SystemClock.elapsedRealtime()
-                var exitCountry = ""
-                val result = runCatching {
-                    // 1. connect
-                    key = refreshDynamic(store, key, tag)
-                    val ip = resolveServer(key)
-                    AppLogRepository.info(
-                        LogSource.SERVICE,
-                        "[OUTLINE] $tag connect ${maskHost(ip)}:${key.port} ${key.method} prefix=${key.prefix != null} dynamic=${key.dynamic}",
-                    )
-                    val c = OutlineCore.start(app, key.runtimeJson(enginePort, ip)) { code ->
-                        if (session != null) AppLogRepository.warning(LogSource.SERVICE, "[OUTLINE] core exited ($code)")
-                    }
-                    core = c
-                    if (!c.awaitListening(LISTEN_BUDGET_MS)) {
-                        throw IllegalStateException("core did not start: ${c.lastError ?: "no answer"}")
-                    }
-                    // 2. handshake: TCP reach, then the first request through the server
-                    publish(OutlinePhase.HANDSHAKE, "دست‌دادن Shadowsocks · ${key.name}", key)
-                    when (val reach = c.awaitReach(REACH_BUDGET_MS) { !job.isActive }) {
-                        is OutlineCore.Reach.Failed -> throw IllegalStateException("server did not accept TCP (${reach.reason})")
-                        null -> throw IllegalStateException(c.lastError?.let { "core: $it" } ?: "no TCP answer from the server in ${REACH_BUDGET_MS / 1000}s")
-                        is OutlineCore.Reach.Ok -> Unit
-                    }
-                    val latency = LivePing.measure("127.0.0.1", enginePort, PROBE_MS)
-                        ?: LivePing.measure("127.0.0.1", enginePort, PROBE_MS)
-                        ?: throw IllegalStateException("server reached but no answer through it (wrong secret, blocked or server down)")
-                    AppLogRepository.info(LogSource.SERVICE, "[OUTLINE] $tag handshake ok: first request through the server ${latency}ms")
-                    // 3. exit check
-                    publish(OutlinePhase.EXIT_CHECK, "بررسی کشور خروجی · ${key.name}", key)
-                    val exit = OutlineExitCheck.lookup(enginePort)
-                    exitCountry = exit?.countryCode.orEmpty()
-                    AppLogRepository.info(
-                        LogSource.SERVICE,
-                        "[OUTLINE] $tag exit check: ${exit?.let { "${it.countryCode} via ${it.via}" } ?: "unknown (lookup failed)"}",
-                    )
-                    if (OutlineExitCheck.isBad(exit)) throw BadExitException()
-                    latency
-                }
-                val latency = result.getOrNull()
-                if (latency != null) {
-                    val split = iranSplitOn()
-                    val front = when {
-                        proxyMode -> settings.socksPort
-                        split -> WgProbe.freePort()
-                        else -> enginePort
-                    }
-                    if (split || proxyMode) {
-                        DomesticDirect.ensure(app)
-                        DomesticDirect.applyEnabled(split)
-                        check(DomesticSocksSplit.start(front, enginePort)) { "Iran split failed on $front -> $enginePort" }
-                    }
-                    val s = Session(key, enginePort, front, proxyMode, split || proxyMode, exitCountry)
-                    if (!proxyMode) startTun(settings, backend, s, establishTun)
-                    session = s
-                    OutlineStatusStore.socksPort = front
-                    runCatching {
-                        store.recordResult(key.id, OutlineResult(true, latency, System.currentTimeMillis(), exitCountry = exitCountry))
-                    }
-                    publish(OutlinePhase.CONNECTED, "وصل شد · Outline · ${key.name}", key, exitCountry, latency)
-                    AppLogRepository.success(
-                        LogSource.SERVICE,
-                        "[OUTLINE] connected ${key.name} exit=${exitCountry.ifBlank { "?" }} ${latency}ms " +
-                            "in ${SystemClock.elapsedRealtime() - started}ms split=${s.split}",
-                    )
-                    return@withLock
-                }
-                val error = result.exceptionOrNull()
-                lastError = error
-                val bad = error is BadExitException
-                val reason = error?.message.orEmpty().take(160)
-                AppLogRepository.warning(
+            val networkKey = runCatching { PowNetworkScoreboard.networkKey(app) }.getOrNull()
+            val rememberedPrefix = prefixStore.winnerPreset(networkKey)
+
+            val winner: LiveOutlineWinner = if (library.selected != null) {
+                val picked = library.selected!!
+                AppLogRepository.info(
                     LogSource.SERVICE,
-                    if (bad) "[OUTLINE] $tag failed: exit is in Iran; marked bad, trying the next key"
-                    else "[OUTLINE] $tag failed: $reason",
+                    "[OUTLINE] connect picked: ${picked.name}, split=${iranSplitOn()}, rememberedPrefix=${rememberedPrefix?.id ?: "none"}",
                 )
+                publish(OutlinePhase.CONNECTING, "اتصال به ${picked.name}", picked)
+                try {
+                    val win = OutlineProbe.probeLive(
+                        context = app,
+                        store = store,
+                        prefixStore = prefixStore,
+                        initialKey = picked,
+                        networkKey = networkKey,
+                        tag = "1/1 ${picked.name}",
+                        maxAutoPrefixes = OutlinePrefixPreset.ALL.size,
+                        quietCore = false,
+                        onCoreExit = { code ->
+                            if (session != null) AppLogRepository.warning(LogSource.SERVICE, "[OUTLINE] core exited ($code)")
+                        },
+                    )
+                    if (win.appliedPrefixId.isNotEmpty() && win.appliedPrefixId != OutlinePrefixPolicy.EXPLICIT_ID) {
+                        prefixStore.recordWinner(networkKey, win.appliedPrefixId)
+                    }
+                    win
+                } catch (c: CancellationException) {
+                    throw c
+                } catch (error: Throwable) {
+                    val bad = error is OutlineBadExitException
+                    val reason = error.message.orEmpty().take(160)
+                    runCatching {
+                        store.recordResult(
+                            picked.id,
+                            OutlineResult(
+                                ok = false,
+                                latencyMs = null,
+                                atMs = System.currentTimeMillis(),
+                                error = reason,
+                                exitCountry = if (bad) "IR" else "",
+                                badExit = bad,
+                            ),
+                        )
+                    }
+                    publish(OutlinePhase.FAILED, if (bad) "خروجی این کلید در ایران است" else "کلید Outline وصل نشد")
+                    throw error
+                }
+            } else {
+                val ordered = order(library)
+                val ownCandidates = ordered.filterNot { OutlinePool.isPool(it.id) }.take(MAX_OWN_CANDIDATES)
+                val poolCandidates = ordered.filter { OutlinePool.isPool(it.id) }.take(MAX_RACE_CANDIDATES)
+                AppLogRepository.info(
+                    LogSource.SERVICE,
+                    "[OUTLINE] connect automatic: racing ${ownCandidates.size} own + ${poolCandidates.size} built-in " +
+                        "(concurrency=${OutlineProbe.CONNECT_CONCURRENCY}), split=${iranSplitOn()}, rememberedPrefix=${rememberedPrefix?.id ?: "none"}",
+                )
+                var chosen: LiveOutlineWinner? = null
+                if (ownCandidates.isNotEmpty()) {
+                    publish(OutlinePhase.HANDSHAKE, "آزمایش موازی ${ownCandidates.size} کلید شما…")
+                    chosen = OutlineProbe.raceConnect(
+                        context = app,
+                        candidates = ownCandidates,
+                        store = store,
+                        networkKey = networkKey,
+                        concurrency = OutlineProbe.CONNECT_CONCURRENCY,
+                        maxAutoPrefixes = 4,
+                        onTrying = { k -> publish(OutlinePhase.CONNECTING, "تست موازی · ${k.name}", k) },
+                        onCoreExit = { code ->
+                            if (session != null) AppLogRepository.warning(LogSource.SERVICE, "[OUTLINE] core exited ($code)")
+                        },
+                    )
+                }
+                if (chosen == null && poolCandidates.isNotEmpty()) {
+                    coroutineContext.ensureActive()
+                    publish(OutlinePhase.HANDSHAKE, "آزمایش موازی ${poolCandidates.size} سرور داخلی…")
+                    chosen = OutlineProbe.raceConnect(
+                        context = app,
+                        candidates = poolCandidates,
+                        store = store,
+                        networkKey = networkKey,
+                        concurrency = OutlineProbe.CONNECT_CONCURRENCY,
+                        maxAutoPrefixes = 4,
+                        onTrying = { k -> publish(OutlinePhase.CONNECTING, "تست موازی · ${k.name}", k) },
+                        onCoreExit = { code ->
+                            if (session != null) AppLogRepository.warning(LogSource.SERVICE, "[OUTLINE] core exited ($code)")
+                        },
+                    )
+                }
+                chosen ?: run {
+                    publish(OutlinePhase.FAILED, "هیچ کلید Outline وصل نشد")
+                    AppLogRepository.warning(
+                        LogSource.SERVICE,
+                        "[OUTLINE] no key connected (${ownCandidates.size + poolCandidates.size} raced)",
+                    )
+                    throw IllegalStateException("هیچ سرور Outline پاسخ نداد")
+                }
+            }
+
+            coroutineContext.ensureActive()
+            core = winner.core
+            try {
+                val split = iranSplitOn()
+                val front = when {
+                    proxyMode -> settings.socksPort
+                    split -> WgProbe.freePort()
+                    else -> winner.enginePort
+                }
+                if (split || proxyMode) {
+                    DomesticDirect.ensure(app)
+                    DomesticDirect.applyEnabled(split)
+                    check(DomesticSocksSplit.start(front, winner.enginePort)) { "Iran split failed on $front -> ${winner.enginePort}" }
+                }
+                val s = Session(winner.key, winner.enginePort, front, proxyMode, split || proxyMode, winner.exitCountry)
+                if (!proxyMode) startTun(settings, backend, s, establishTun)
+                session = s
+                OutlineStatusStore.socksPort = front
+                val appliedPrefix = if (winner.appliedPrefixId != OutlinePrefixPolicy.EXPLICIT_ID &&
+                    winner.appliedPrefixId != OutlinePrefixPreset.NONE.id
+                ) winner.appliedPrefixLabel else ""
                 runCatching {
                     store.recordResult(
-                        key.id,
-                        OutlineResult(false, null, System.currentTimeMillis(), reason, exitCountry = exitCountry, badExit = bad),
+                        winner.key.id,
+                        OutlineResult(
+                            ok = true,
+                            latencyMs = winner.latencyMs,
+                            atMs = System.currentTimeMillis(),
+                            exitCountry = winner.exitCountry,
+                            appliedPrefix = appliedPrefix,
+                        ),
                     )
                 }
-                stopCore()
-                if (error is kotlinx.coroutines.CancellationException) throw error
+                val prefixNote = if (appliedPrefix.isNotEmpty()) " · $appliedPrefix" else ""
+                publish(
+                    OutlinePhase.CONNECTED,
+                    "وصل شد · Outline · ${winner.key.name}$prefixNote",
+                    winner.key,
+                    winner.exitCountry,
+                    winner.latencyMs,
+                )
+                AppLogRepository.success(
+                    LogSource.SERVICE,
+                    "[OUTLINE] connected ${winner.key.name} exit=${winner.exitCountry.ifBlank { "?" }} " +
+                        "${winner.latencyMs}ms prefix=${winner.appliedPrefixId} in ${winner.elapsedMs}ms split=${s.split}",
+                )
+            } catch (error: Throwable) {
+                stopLocked()
+                throw error
             }
-            publish(OutlinePhase.FAILED, "هیچ کلید Outline وصل نشد")
-            AppLogRepository.warning(LogSource.SERVICE, "[OUTLINE] no key connected (${attempts.size} tried)")
-            throw lastError ?: IllegalStateException("No Outline key connected")
         }
-    }
-
-    /** The keys this connect tries: [order], at most [MAX_ATTEMPTS]. */
-    private fun plan(library: OutlineLibrary): List<OutlineKey> = order(library).take(MAX_ATTEMPTS)
-
-    /** A dynamic key is fetched again before each connect, as the Outline apps do; its last copy is the fallback. */
-    private fun refreshDynamic(store: OutlineStore, key: OutlineKey, tag: String): OutlineKey {
-        val url = key.dynamicUrl ?: return key
-        return runCatching { OutlineDynamicKey.fetch(url, key.name) }
-            .onSuccess { fresh ->
-                val moved = fresh.endpoint != key.endpoint || fresh.secret != key.secret || fresh.method != key.method
-                AppLogRepository.info(LogSource.SERVICE, "[OUTLINE] $tag dynamic key fetched${if (moved) " (server changed)" else ""}")
-                runCatching { store.replace(fresh) }
-            }
-            .onFailure { AppLogRepository.warning(LogSource.SERVICE, "[OUTLINE] $tag dynamic key not fetched (${it.message.orEmpty().take(120)}); using its last copy") }
-            .getOrDefault(key)
-    }
-
-    private suspend fun resolveServer(key: OutlineKey): String {
-        val host = key.host.removeSurrounding("[", "]")
-        if (isIpLiteral(host)) return host
-        return FoxyPing.resolve(host)?.hostAddress ?: throw IllegalStateException("could not resolve the server name")
     }
 
     private fun iranSplitOn(): Boolean = runCatching { NetworkGuardStore.get(app).snapshot().iranDirect }.getOrDefault(false)
@@ -255,7 +274,7 @@ internal class OutlineConnectionCoordinator(private val service: VpnService) {
     /** One real request through the tunnel's entry port. */
     suspend fun healthy(): Boolean = withContext(Dispatchers.IO) {
         val port = socksPort().takeIf { it > 0 } ?: return@withContext false
-        core?.isAlive == true && LivePing.measure("127.0.0.1", port, 8_000) != null
+        core?.isAlive == true && LivePing.measure("127.0.0.1", port, 6_000) != null
     }
 
     fun stop() {
@@ -288,15 +307,13 @@ internal class OutlineConnectionCoordinator(private val service: VpnService) {
         }
     }
 
-    private class BadExitException : IllegalStateException("exit country is IR")
-
     companion object {
-        const val LISTEN_BUDGET_MS = 5_000L
-        /** The core's own TCP reach gives up after 10 s; a little slack on top. */
-        const val REACH_BUDGET_MS = 12_000L
-        private const val PROBE_MS = 8_000
-        /** «Automatic» stops after this many keys so a long list never keeps the user waiting. */
+        const val LISTEN_BUDGET_MS = OutlineProbe.FAST_LISTEN_BUDGET_MS
+        const val REACH_BUDGET_MS = OutlineProbe.FAST_REACH_BUDGET_MS
+        /** Kept for compatibility with tests; automatic mode races up to [MAX_RACE_CANDIDATES] in parallel. */
         const val MAX_ATTEMPTS = 6
+        const val MAX_OWN_CANDIDATES = 12
+        const val MAX_RACE_CANDIDATES = 12
         private const val RELAY_MTU = 1500
 
         /**
@@ -338,3 +355,4 @@ internal class OutlineConnectionCoordinator(private val service: VpnService) {
             else ip.split('.').take(2).joinToString(".") + ".x.x"
     }
 }
+

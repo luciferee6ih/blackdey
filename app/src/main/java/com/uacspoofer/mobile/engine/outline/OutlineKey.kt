@@ -27,6 +27,8 @@ data class OutlineKey(
     val dynamicUrl: String? = null,
     val countryCode: String? = null,
     val addedAt: Long = 0L,
+    /** Optional user-chosen origin label (for example [SOURCE_BEEPASS]). */
+    val sourceLabel: String? = null,
 ) {
     val dynamic: Boolean get() = dynamicUrl != null
 
@@ -50,5 +52,9 @@ data class OutlineKey(
             .put("cipher", method)
             .put("secret", secret)
             .put("prefix", prefixBytes()?.let { Base64Codec.encode(it) } ?: "")
+    }
+
+    companion object {
+        const val SOURCE_BEEPASS = "BeePass"
     }
 }

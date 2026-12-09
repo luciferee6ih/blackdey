@@ -3,6 +3,7 @@ package com.uacspoofer.mobile.profiles
 import android.content.Context
 import com.uacspoofer.mobile.core.ConnectionState
 import com.uacspoofer.mobile.core.ConnectionStateStore
+import com.uacspoofer.mobile.engine.npv.NpvImport
 import com.uacspoofer.mobile.logging.AppLogRepository
 import com.uacspoofer.mobile.logging.LogSource
 import com.uacspoofer.mobile.vpn.LivePing
@@ -38,7 +39,7 @@ internal data class SubscriptionRefreshResult(
  */
 internal object SubscriptionManager {
     private val urlPattern = Regex("^https?://\\S+$", RegexOption.IGNORE_CASE)
-    private val unsupportedPattern = Regex("(?i)(?<![a-z0-9])(?:ss|shadowsocks|hysteria2|hy2|hysteria|tuic)://[^\\s<>\"']+")
+    private val unsupportedPattern = Regex("(?i)(?<![a-z0-9])(?:socks|socks5|http|wireguard|wg)://[^\\s<>\"']+")
 
     fun isSubscriptionUrl(text: String): Boolean {
         val clean = text.trim()
@@ -59,14 +60,19 @@ internal object SubscriptionManager {
             previous?.let { subscriptions.markError(it.id, error.message) }
             throw error
         }
-        val parsed = SubscriptionConfigParser.parse(fetched.body)
-        val unsupported = countUnsupported(fetched.body)
-        if (parsed.profiles.isEmpty()) {
+        val sanitizedBody = SubscriptionConfigParser.sanitizeInput(fetched.body)
+        val parsed = SubscriptionConfigParser.parse(sanitizedBody)
+        val splitOther = NpvImport.split(sanitizedBody)
+        val routedToOtherEngines = if (splitOther.shadowsocks.isEmpty() && splitOther.quic.isEmpty()) 0 else {
+            NpvImport.importText(context, (splitOther.shadowsocks + splitOther.quic).joinToString("\n")).added
+        }
+        val unsupported = countUnsupported(sanitizedBody)
+        if (parsed.profiles.isEmpty() && routedToOtherEngines == 0) {
             throw IOException(
                 if (unsupported > 0) {
-                    "این اشتراک فقط لینک‌های ss یا hysteria2 دارد که هنوز پشتیبانی نمی‌شوند"
+                    "این اشتراک فقط لینک‌های پشتیبانی‌نشده دارد"
                 } else {
-                    "هیچ کانفیگ vless، vmess یا trojan در پاسخ سرور پیدا نشد"
+                    "هیچ کانفیگ معتبری در پاسخ سرور پیدا نشد"
                 },
             )
         }
@@ -107,9 +113,15 @@ internal object SubscriptionManager {
         subscriptions.upsert(subscription)
         AppLogRepository.info(
             LogSource.APP,
-            "Subscription updated name=$name configs=${newIds.size} unsupported=$unsupported tunnel=${fetched.viaTunnel}",
+            "Subscription updated name=$name configs=${newIds.size} otherEngines=$routedToOtherEngines unsupported=$unsupported tunnel=${fetched.viaTunnel}",
         )
-        return SubscriptionRefreshResult(subscription, finalLibrary, newIds.size, unsupported, parsed.invalidCount)
+        return SubscriptionRefreshResult(
+            subscription = subscription,
+            library = finalLibrary,
+            addedCount = newIds.size + routedToOtherEngines,
+            unsupportedCount = unsupported,
+            invalidCount = parsed.invalidCount,
+        )
     }
 
     /**
@@ -239,3 +251,4 @@ internal object SubscriptionManager {
     // Panels such as Marzban and 3x-ui return the plain base64 link list for v2rayNG clients.
     private const val USER_AGENT = "v2rayNG/1.9.0"
 }
+

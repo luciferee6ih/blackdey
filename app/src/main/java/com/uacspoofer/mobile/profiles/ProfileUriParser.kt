@@ -299,9 +299,10 @@ object ProfileUriParser {
     }
 
     fun extractUris(text: String): List<String> {
-        val matcher = Regex("(?i)(?:vless|trojan|vmess)://[^\\s<>\\\"']+")
+        val matcher = Regex("(?i)(?:vless|trojan|vmess)://[^\\s<>\\\"'`]+")
         return matcher.findAll(text)
-            .map { it.value.trim().trimEnd(',', ';', ')', ']', '}') }
+            .map { it.value.trim().trim('`', '"', '\'').trimEnd(',', ';', ')', ']', '}', '`', '*', '~', '"', '\'') }
+            .filter { it.isNotEmpty() }
             .distinct()
             .toList()
     }

@@ -21,8 +21,13 @@ internal object OutlineDynamicKey {
     }
 
     /** The key behind [url] (an `https://` address from [OutlineKeyParser.ssconfUrl]). */
-    fun fetch(url: String, name: String?, now: Long = System.currentTimeMillis()): OutlineKey =
-        OutlineKeyParser.parseDynamicBody(get(url), url, name, now)
+    fun fetch(
+        url: String,
+        name: String?,
+        now: Long = System.currentTimeMillis(),
+        sourceLabel: String? = null,
+    ): OutlineKey =
+        OutlineKeyParser.parseDynamicBody(get(url), url, name, now, sourceLabel = sourceLabel)
 
     private fun get(url: String): String {
         if (!url.startsWith("https://", ignoreCase = true)) throw OutlineParseException("کلید پویا فقط از https خوانده می‌شود")
