@@ -1,0 +1,8 @@
+Arman VPN Core (cmd/arman-vpn-core / libarman.so)
+Source: https://github.com/armanlife/arman-vpn-client
+License: GNU General Public License v3.0 (GPL-3.0)
+
+Blackdey ships the unmodified cmd/arman-vpn-core binary from armanlife/arman-vpn-client
+as an executed sidecar executable under GPL-3.0 (compatible with Blackdey's AGPL-3.0).
+
+full text: https://www.gnu.org/licenses/gpl-3.0.txt

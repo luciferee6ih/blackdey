@@ -1,0 +1,55 @@
+name: Build arman-vpn-core (Android sidecar)
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Pinned git ref (tag or commit SHA) of armanlife/arman-vpn-client"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build-android-sidecar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout armanlife/arman-vpn-client
+        uses: actions/checkout@v4
+        with:
+          repository: armanlife/arman-vpn-client
+          ref: ${{ inputs.ref }}
+          path: arman-vpn-client
+
+      - name: Setup Go from go.mod
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: arman-vpn-client/core/go.mod
+
+      - name: Build cmd/arman-vpn-core for Android arm64 and arm
+        working-directory: arman-vpn-client/core
+        run: |
+          mkdir -p ../../dist/jniLibs/arm64-v8a ../../dist/jniLibs/armeabi-v7a
+          GOOS=android GOARCH=arm64 CGO_ENABLED=0 \
+            go build -trimpath -ldflags="-s -w" \
+            -o ../../dist/jniLibs/arm64-v8a/libarman.so ./cmd/arman-vpn-core
+          GOOS=android GOARCH=arm GOARM=7 CGO_ENABLED=0 \
+            go build -trimpath -ldflags="-s -w" \
+            -o ../../dist/jniLibs/armeabi-v7a/libarman.so ./cmd/arman-vpn-core
+
+      - name: Generate SHA-256 checksums
+        working-directory: dist
+        run: |
+          sha256sum jniLibs/arm64-v8a/libarman.so jniLibs/armeabi-v7a/libarman.so > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Upload libarman.so artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: arman-core-android-${{ github.run_id }}
+          path: |
+            dist/jniLibs/arm64-v8a/libarman.so
+            dist/jniLibs/armeabi-v7a/libarman.so
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
