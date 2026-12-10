@@ -21,6 +21,8 @@ data class GephExit(
 
 object GephExits {
 
+    const val DEFAULT_EXIT_TTL_MS: Long = 12L * 3600L * 1000L
+
     data class Country(val code: String, val exits: List<GephExit>) {
         val cities: List<String> get() = exits.map { it.city }.filter { it.isNotBlank() }.distinct()
         val lightestLoad: Double get() = exits.minOfOrNull { it.load } ?: 1.0
@@ -62,13 +64,14 @@ object GephExits {
 
     /**
      * The exit to ask for on «automatic»: the country with the lowest measured latency that this
-     * account may use, measured within [maxAgeMs]. Null hands the choice to Geph's own `auto`.
+     * account may use, measured within [maxAgeMs] (default 12h TTL). Null hands the choice to
+     * Geph's own `auto`.
      */
     fun fastestMeasured(
         pings: Map<String, GephPing>,
         allowed: Set<String>?,
         nowMs: Long = System.currentTimeMillis(),
-        maxAgeMs: Long = 3L * 24 * 3600 * 1000,
+        maxAgeMs: Long = DEFAULT_EXIT_TTL_MS,
     ): String? = pings.entries
         .filter { (code, p) -> p.ok && p.ms != null && nowMs - p.atMs <= maxAgeMs && (allowed == null || code in allowed) }
         .minByOrNull { it.value.ms!! }?.key

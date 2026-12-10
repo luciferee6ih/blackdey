@@ -20,7 +20,9 @@ data class CarrierVectorStat(
     val successes: Int = 0,
     val failures: Int = 0,
     val avgLatencyMs: Int = 0,
-    val lastSuccessMs: Long = 0L
+    val lastSuccessMs: Long = 0L,
+    val consecutiveFailures: Int = 0,
+    val badUntilMs: Long = 0L
 ) {
     val totalAttempts: Int get() = (successes + failures).coerceAtLeast(1)
     val successRatePct: Int get() = ((successes * 100) / totalAttempts).coerceIn(0, 100)
@@ -42,6 +44,9 @@ data class CarrierLearningSummary(
 )
 
 object CarrierMemory {
+    private const val BAD_VECTOR_COOLDOWN_MS = 6L * 3600_000L
+    private const val BAD_FAILURE_THRESHOLD = 2
+
     private val lock = Any()
     private val statsMap = ConcurrentHashMap<String, CarrierVectorStat>()
     @Volatile private var dbFile: File? = null
@@ -209,7 +214,9 @@ object CarrierMemory {
                 successes = newSucc,
                 failures = prev?.failures ?: 0,
                 avgLatencyMs = newAvg,
-                lastSuccessMs = now
+                lastSuccessMs = now,
+                consecutiveFailures = 0,
+                badUntilMs = 0L
             )
             saveToDiskLocked()
         }
@@ -220,8 +227,15 @@ object CarrierMemory {
         init(context)
         val carrier = detectCurrentCarrier(context)
         val key = "$carrier|$vectorId"
+        val now = System.currentTimeMillis()
         synchronized(lock) {
             val prev = statsMap[key]
+            val nextConsecutive = (prev?.consecutiveFailures ?: 0) + 1
+            val nextBadUntil = if (nextConsecutive >= BAD_FAILURE_THRESHOLD) {
+                now + BAD_VECTOR_COOLDOWN_MS
+            } else {
+                prev?.badUntilMs ?: 0L
+            }
             statsMap[key] = CarrierVectorStat(
                 carrierKey = carrier,
                 vectorId = vectorId,
@@ -229,23 +243,59 @@ object CarrierMemory {
                 successes = prev?.successes ?: 0,
                 failures = (prev?.failures ?: 0) + 1,
                 avgLatencyMs = prev?.avgLatencyMs ?: 0,
-                lastSuccessMs = prev?.lastSuccessMs ?: 0L
+                lastSuccessMs = prev?.lastSuccessMs ?: 0L,
+                consecutiveFailures = nextConsecutive,
+                badUntilMs = nextBadUntil
             )
             saveToDiskLocked()
         }
     }
 
+    fun markVectorBad(context: Context, vectorId: String) {
+        if (vectorId.isBlank() || vectorId.equals("AUTO", true)) return
+        init(context)
+        val carrier = detectCurrentCarrier(context)
+        val key = "$carrier|$vectorId"
+        val now = System.currentTimeMillis()
+        synchronized(lock) {
+            val prev = statsMap[key]
+            statsMap[key] = CarrierVectorStat(
+                carrierKey = carrier,
+                vectorId = vectorId,
+                cleanIp = prev?.cleanIp.orEmpty(),
+                successes = prev?.successes ?: 0,
+                failures = (prev?.failures ?: 0).coerceAtLeast(BAD_FAILURE_THRESHOLD),
+                avgLatencyMs = prev?.avgLatencyMs ?: 0,
+                lastSuccessMs = prev?.lastSuccessMs ?: 0L,
+                consecutiveFailures = (prev?.consecutiveFailures ?: 0).coerceAtLeast(BAD_FAILURE_THRESHOLD),
+                badUntilMs = now + BAD_VECTOR_COOLDOWN_MS
+            )
+            saveToDiskLocked()
+        }
+    }
+
+    fun isVectorBadForCarrier(
+        carrier: String,
+        vectorId: String,
+        nowMs: Long = System.currentTimeMillis()
+    ): Boolean {
+        val stat = statsMap["$carrier|$vectorId"] ?: return false
+        return stat.badUntilMs > nowMs
+    }
+
     fun getTopVectorIdsForCarrier(carrier: String, limit: Int = 5): List<String> {
+        val now = System.currentTimeMillis()
         return statsMap.values
-            .filter { it.carrierKey == carrier && it.successes > 0 }
+            .filter { it.carrierKey == carrier && it.successes > 0 && it.badUntilMs <= now }
             .sortedByDescending { it.learningScore }
             .take(limit)
             .map { it.vectorId }
     }
 
     fun getBestCleanIpForCarrier(carrier: String): String {
+        val now = System.currentTimeMillis()
         return statsMap.values
-            .filter { it.carrierKey == carrier && it.successes > 0 && it.cleanIp.isNotBlank() }
+            .filter { it.carrierKey == carrier && it.successes > 0 && it.badUntilMs <= now && it.cleanIp.isNotBlank() }
             .sortedByDescending { it.learningScore }
             .firstOrNull()
             ?.cleanIp
@@ -255,8 +305,9 @@ object CarrierMemory {
     fun getSummary(context: Context): CarrierLearningSummary {
         init(context)
         val (carrier, dbg) = detectCarrierWithDebug(context)
+        val now = System.currentTimeMillis()
         val ranked = statsMap.values
-            .filter { it.carrierKey == carrier && it.successes > 0 }
+            .filter { it.carrierKey == carrier && it.successes > 0 && it.badUntilMs <= now }
             .sortedByDescending { it.learningScore }
         val topLabels = ranked.take(3).map {
             "${it.vectorId} (${it.successRatePct}% • ${it.avgLatencyMs}ms)"
@@ -284,6 +335,8 @@ object CarrierMemory {
                         put("f", st.failures)
                         put("ms", st.avgLatencyMs)
                         put("t", st.lastSuccessMs)
+                        put("cf", st.consecutiveFailures)
+                        put("bu", st.badUntilMs)
                     }
                 )
             }
@@ -307,7 +360,9 @@ object CarrierMemory {
                     successes = o.optInt("s", 0),
                     failures = o.optInt("f", 0),
                     avgLatencyMs = o.optInt("ms", 0),
-                    lastSuccessMs = o.optLong("t", 0L)
+                    lastSuccessMs = o.optLong("t", 0L),
+                    consecutiveFailures = o.optInt("cf", 0),
+                    badUntilMs = o.optLong("bu", 0L)
                 )
                 imported++
             }
@@ -332,7 +387,9 @@ object CarrierMemory {
                     successes = o.optInt("s", 0),
                     failures = o.optInt("f", 0),
                     avgLatencyMs = o.optInt("ms", 0),
-                    lastSuccessMs = o.optLong("t", 0L)
+                    lastSuccessMs = o.optLong("t", 0L),
+                    consecutiveFailures = o.optInt("cf", 0),
+                    badUntilMs = o.optLong("bu", 0L)
                 )
             }
         } catch (_: Throwable) {
@@ -356,6 +413,8 @@ object CarrierMemory {
                             put("f", st.failures)
                             put("ms", st.avgLatencyMs)
                             put("t", st.lastSuccessMs)
+                            put("cf", st.consecutiveFailures)
+                            put("bu", st.badUntilMs)
                         }
                     )
                 }

@@ -1,6 +1,7 @@
 package com.uacspoofer.mobile.engine.pow.sni
 
 import android.content.Context
+import com.uacspoofer.mobile.engine.pow.PowNetworkScoreboard
 import com.uacspoofer.mobile.engine.scanner.CleanIpRanges
 import com.uacspoofer.mobile.engine.scanner.CleanIpStore
 import kotlinx.coroutines.Job
@@ -16,6 +17,7 @@ import java.net.Inet6Address
 import java.net.NetworkInterface
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.random.Random
 
 data class SniScanTarget(
     val sni: String,
@@ -32,6 +34,7 @@ data class SniScanResult(
 class SniScanner(
     private val prober: SniProber = SniProbe,
     private val hasIpv6Provider: () -> Boolean = ::deviceHasGlobalIpv6,
+    private val random: Random = Random.Default,
 ) {
     suspend fun scan(
         snis: List<String>,
@@ -41,6 +44,26 @@ class SniScanner(
         probeTimeoutMs: Int = DEFAULT_PROBE_TIMEOUT_MS,
         maxConcurrency: Int = MAX_CONCURRENCY,
         earlyStopCount: Int = EARLY_STOP_GOOD_COUNT,
+    ): SniScanResult = scanInternal(
+        snis = snis,
+        ipv4Edges = ipv4Edges,
+        ipv6Edges = ipv6Edges,
+        budgetMs = budgetMs,
+        probeTimeoutMs = probeTimeoutMs,
+        maxConcurrency = maxConcurrency,
+        earlyStopCount = earlyStopCount,
+        onResult = null,
+    )
+
+    private suspend fun scanInternal(
+        snis: List<String>,
+        ipv4Edges: List<String>,
+        ipv6Edges: List<String>,
+        budgetMs: Long,
+        probeTimeoutMs: Int,
+        maxConcurrency: Int,
+        earlyStopCount: Int,
+        onResult: ((SniProbeResult) -> Unit)?,
     ): SniScanResult {
         val targets = buildTargets(snis, ipv4Edges, ipv6Edges)
         if (targets.isEmpty()) {
@@ -66,6 +89,7 @@ class SniScanner(
                                 timeoutMs = probeTimeoutMs,
                             )
                             collected.add(res)
+                            onResult?.invoke(res)
                             if (res.ok && goodCount.incrementAndGet() >= earlyStopCount) {
                                 scanJob.cancelChildren()
                             }
@@ -91,14 +115,41 @@ class SniScanner(
         customSnis: String = "",
         budgetMs: Long = DEFAULT_BUDGET_MS,
     ): SniScanResult {
-        val snis = SmartSniCandidates.candidates(customSnis)
+        val startedMs = System.currentTimeMillis()
+        val netKey = PowNetworkScoreboard.networkKey(context)
+        val learning = SniLearning.get(context)
+        val poolBudgetMs = minOf(SniPoolGenerator.DNS_TIMEOUT_MS, (budgetMs / 3L).coerceAtLeast(500L))
+        val pool = SniPoolGenerator.forContext(context).discoverPool(timeoutMs = poolBudgetMs)
+        val nowMs = System.currentTimeMillis()
+        val custom = SmartSniCandidates.parseCustomSnis(customSnis)
+        val plan = SniRanker.planCandidates(
+            customSnis = custom,
+            localStats = learning.statsForNetwork(netKey, nowMs = nowMs),
+            globalStats = learning.globalStats(excludeNetKey = netKey, nowMs = nowMs),
+            discoveryPool = pool,
+            nowMs = nowMs,
+            epsilon = SniRanker.DEFAULT_EPSILON,
+            random = random,
+        )
+        val snis = if (plan.ordered.isNotEmpty()) {
+            plan.ordered
+        } else {
+            SmartSniCandidates.candidates(customSnis)
+        }
         val (v4, v6) = collectEdgeIps(context, hasIpv6 = hasIpv6Provider())
-        return scan(
+        val elapsedMs = (System.currentTimeMillis() - startedMs).coerceAtLeast(0L)
+        val remainingBudgetMs = (budgetMs - elapsedMs).coerceAtLeast(minOf(budgetMs, MIN_SCAN_BUDGET_MS))
+        return scanInternal(
             snis = snis,
             ipv4Edges = v4,
             ipv6Edges = v6,
-            budgetMs = budgetMs,
-        )
+            budgetMs = remainingBudgetMs,
+            probeTimeoutMs = DEFAULT_PROBE_TIMEOUT_MS,
+            maxConcurrency = MAX_CONCURRENCY,
+            earlyStopCount = EARLY_STOP_GOOD_COUNT,
+        ) { res ->
+            learning.recordProbeResult(netKey, res)
+        }
     }
 
     companion object {
@@ -106,6 +157,7 @@ class SniScanner(
         const val DEFAULT_BUDGET_MS = 6_000L
         const val DEFAULT_PROBE_TIMEOUT_MS = 2_500
         const val EARLY_STOP_GOOD_COUNT = 2
+        private const val MIN_SCAN_BUDGET_MS = 2_000L
         private const val MAX_V4_EDGES = 6
         private const val MAX_V6_EDGES = 4
 

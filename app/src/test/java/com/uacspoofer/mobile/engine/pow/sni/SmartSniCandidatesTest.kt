@@ -30,7 +30,7 @@ class SmartSniCandidatesTest {
         assertEquals(listOf("api.example.org", "chatgpt.com", "sub.valid-host.io"), parsed)
 
         val merged = SmartSniCandidates.candidates(raw)
-        assertEquals("chatgpt.com", merged.first())
+        assertEquals("api.example.org", merged.first())
         assertEquals(1, merged.count { it == "chatgpt.com" })
         assertEquals(1, merged.count { it == "api.example.org" })
         assertTrue("sub.valid-host.io" in merged)

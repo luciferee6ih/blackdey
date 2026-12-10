@@ -84,6 +84,11 @@ data class GephRun(
  * client_config.rs at geph5-client-v0.5.5), so a stray key is a fatal startup error: every key
  * written here is one of that struct's, and GephConfigTest pins the set. It is written as JSON,
  * which is valid YAML, to avoid any quoting trap.
+ *
+ * TODO(direct-upstream): `geph5-client-v0.5.5`'s `Config` struct (`KEYS` below) does not expose
+ *  an upstream SOCKS/HTTP proxy field, and `#[serde(deny_unknown_fields)]` rejects any unknown
+ *  key. Running Geph's own broker/bridge connections through the Direct engine's local SOCKS
+ *  requires either upstream `geph5-client` support or an external transparent/redirect layer.
  */
 object GephConfig {
 

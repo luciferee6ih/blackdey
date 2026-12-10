@@ -27,7 +27,8 @@ internal object IranDirectRules {
     )
 
     private fun q(v: String) = v.replace("\\", "\\\\").replace("\"", "\\\"")
-    fun domainsJson(): String = DOMAINS.joinToString(",") { "\"${q(it)}\"" }
+    fun domainsJson(includeGeosite: Boolean = true): String =
+        DOMAINS.filter { includeGeosite || !it.startsWith("geosite:") }.joinToString(",") { "\"${q(it)}\"" }
     fun ipsJson(): String = PRIVATE_IPS.joinToString(",") { "\"$it\"" }
     fun irIpsJson(): String = IR_IPS.joinToString(",") { "\"$it\"" }
     fun allDirectIpsJson(): String =

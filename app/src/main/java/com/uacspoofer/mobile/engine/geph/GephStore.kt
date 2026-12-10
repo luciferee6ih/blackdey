@@ -10,14 +10,21 @@ import java.io.File
 
 @Immutable
 data class GephSettings(
-    /** "" = automatic: the fastest measured country, else Geph's own choice. */
+    /** "" = automatic: fastest per-network/measured country, else Geph's own choice. */
     val countryCode: String = "",
     val city: String = "",
     /** Race a direct connection to the exit against the bridges (Geph's fastest path). */
     val allowDirect: Boolean = true,
+    /** Geph + Direct split: bypass `.ir` and Iranian destinations directly via DomesticDirect. */
+    val directSplit: Boolean = true,
+    /**
+     * Option to route Geph's own traffic through Direct engine's local SOCKS as upstream.
+     * TODO(direct-upstream): inactive until `geph5-client` supports an upstream proxy field.
+     */
+    val directUpstream: Boolean = false,
 )
 
-/** Geph's settings, measured pings per exit country and the last exit list, on this device. */
+/** Geph's settings, measured pings per exit country, per-network exit memory, and last exit list. */
 class GephStore private constructor(context: Context) {
     private val app = context.applicationContext
     private val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -25,6 +32,8 @@ class GephStore private constructor(context: Context) {
     val settings: StateFlow<GephSettings> = mutable.asStateFlow()
     private val mutablePings = MutableStateFlow(readPings())
     val pings: StateFlow<Map<String, GephPing>> = mutablePings.asStateFlow()
+    private val mutableNetworkExits = MutableStateFlow(readNetworkExits())
+    val networkExits: StateFlow<Map<String, Map<String, GephNetworkExitEntry>>> = mutableNetworkExits.asStateFlow()
     private val mutableExits = MutableStateFlow(readExits())
     val exits: StateFlow<List<GephExit>> = mutableExits.asStateFlow()
 
@@ -33,14 +42,18 @@ class GephStore private constructor(context: Context) {
     @Synchronized
     fun update(transform: (GephSettings) -> GephSettings) {
         val next = transform(mutable.value).let {
-            it.copy(countryCode = it.countryCode.trim().uppercase().takeIf { c -> c.length == 2 }.orEmpty(),
-                city = if (it.countryCode.isBlank()) "" else it.city.trim())
+            it.copy(
+                countryCode = it.countryCode.trim().uppercase().takeIf { c -> c.length == 2 }.orEmpty(),
+                city = if (it.countryCode.isBlank()) "" else it.city.trim(),
+            )
         }
         mutable.value = next
         prefs.edit()
             .putString(KEY_COUNTRY, next.countryCode)
             .putString(KEY_CITY, next.city)
             .putBoolean(KEY_DIRECT, next.allowDirect)
+            .putBoolean(KEY_DIRECT_SPLIT, next.directSplit)
+            .putBoolean(KEY_DIRECT_UPSTREAM, next.directUpstream)
             .apply()
     }
 
@@ -52,6 +65,43 @@ class GephStore private constructor(context: Context) {
         val json = JSONObject()
         next.forEach { (k, p) -> json.put(k, JSONObject().put("ok", p.ok).put("ms", p.ms ?: -1L).put("at", p.atMs)) }
         prefs.edit().putString(KEY_PINGS, json.toString()).apply()
+    }
+
+    @Synchronized
+    fun recordNetworkExit(
+        networkKey: String,
+        country: String,
+        city: String = "",
+        ok: Boolean,
+        ms: Long?,
+        nowMs: Long = System.currentTimeMillis(),
+    ) {
+        val next = GephExitMemory.record(
+            memory = mutableNetworkExits.value,
+            networkKey = networkKey,
+            country = country,
+            city = city,
+            ok = ok,
+            ms = ms,
+            nowMs = nowMs,
+        )
+        mutableNetworkExits.value = next
+        val root = JSONObject()
+        next.forEach { (net, entries) ->
+            val netObj = JSONObject()
+            entries.forEach { (code, e) ->
+                netObj.put(
+                    code,
+                    JSONObject()
+                        .put("city", e.city)
+                        .put("ok", e.ok)
+                        .put("ms", e.ms ?: -1L)
+                        .put("at", e.atMs),
+                )
+            }
+            root.put(net, netObj)
+        }
+        prefs.edit().putString(KEY_NET_EXITS, root.toString()).apply()
     }
 
     /** Keeps the network's exit list so the picker has something to show at once. */
@@ -69,6 +119,8 @@ class GephStore private constructor(context: Context) {
         countryCode = prefs.getString(KEY_COUNTRY, "").orEmpty(),
         city = prefs.getString(KEY_CITY, "").orEmpty(),
         allowDirect = prefs.getBoolean(KEY_DIRECT, true),
+        directSplit = prefs.getBoolean(KEY_DIRECT_SPLIT, true),
+        directUpstream = prefs.getBoolean(KEY_DIRECT_UPSTREAM, false),
     )
 
     private fun readPings(): Map<String, GephPing> = runCatching {
@@ -81,6 +133,36 @@ class GephStore private constructor(context: Context) {
         }
     }.getOrDefault(emptyMap())
 
+    private fun readNetworkExits(): Map<String, Map<String, GephNetworkExitEntry>> = runCatching {
+        val nowMs = System.currentTimeMillis()
+        val root = JSONObject(prefs.getString(KEY_NET_EXITS, "{}") ?: "{}")
+        buildMap {
+            root.keys().forEach { net ->
+                val netObj = root.optJSONObject(net) ?: return@forEach
+                val entries = buildMap {
+                    netObj.keys().forEach { code ->
+                        val item = netObj.optJSONObject(code) ?: return@forEach
+                        val atMs = item.optLong("at", 0L)
+                        if (nowMs - atMs !in 0L..GephExitPlanner.EXIT_MEMORY_TTL_MS) return@forEach
+                        val ok = item.optBoolean("ok", false)
+                        val ms = item.optLong("ms", -1L).takeIf { it >= 0L }
+                        put(
+                            code,
+                            GephNetworkExitEntry(
+                                country = code,
+                                city = item.optString("city", ""),
+                                ok = ok && ms != null,
+                                ms = if (ok) ms else null,
+                                atMs = atMs,
+                            ),
+                        )
+                    }
+                }
+                if (entries.isNotEmpty()) put(net, entries)
+            }
+        }
+    }.getOrDefault(emptyMap())
+
     private fun readExits(): List<GephExit> =
         runCatching { GephExits.parse(JSONObject(exitsFile().readText())) }.getOrDefault(emptyList())
 
@@ -89,7 +171,10 @@ class GephStore private constructor(context: Context) {
         private const val KEY_COUNTRY = "country"
         private const val KEY_CITY = "city"
         private const val KEY_DIRECT = "allow_direct"
+        private const val KEY_DIRECT_SPLIT = "direct_split"
+        private const val KEY_DIRECT_UPSTREAM = "direct_upstream"
         private const val KEY_PINGS = "pings"
+        private const val KEY_NET_EXITS = "network_exits"
 
         @Volatile private var instance: GephStore? = null
 

@@ -1,6 +1,10 @@
 package com.uacspoofer.mobile.engine.geph
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.VpnService
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import com.uacspoofer.mobile.engine.tor.TorTunRelayConfig
@@ -28,14 +32,15 @@ import kotlinx.coroutines.withContext
  * Geph engine: geph5-client as a loopback SOCKS5, TUN -> hev/zeptun -> SOCKS (the relay Firefox
  * VPN and Windscribe use). One tunnel only: Geph is never chained behind WARP or another engine.
  *
- * Speed:
- *  - «automatic» asks for the country with the lowest MEASURED latency for this account (every
- *    connect and the «measure» button record it), falling back to Geph's own `auto`;
+ * Speed & Geph + Direct split:
+ *  - «automatic» uses per-network fastest exit memory (12h TTL) with a fast-fail connect budget
+ *    ([GephExitPlanner.FAST_EXIT_BUDGET_MS]) before falling back to Geph's own `auto`;
  *  - `allow_direct`: a direct connection to the exit races the bridges (Geph keeps several
  *    sessions and bridges in parallel itself);
  *  - relay MTU 1500, big TCP buffers;
- *  - Iranian sites (.ir and the app's Iran list) leave directly through the app's Iran split when
- *    «Iranian sites direct» is on, so they never cross the tunnel.
+ *  - Geph + Direct split (`directSplit` / NetworkGuard `iranDirect`): Iranian sites (`.ir` and
+ *    [DomesticDirect]) leave directly through [DomesticSocksSplit] so neither their traffic nor
+ *    their DNS crosses the Geph tunnel.
  */
 internal class GephConnectionCoordinator(private val service: VpnService) {
     private val app = service.applicationContext
@@ -80,17 +85,42 @@ internal class GephConnectionCoordinator(private val service: VpnService) {
             val store = GephStore.get(app)
             val prefs = store.snapshot()
             val proxyMode = settings.connectionMode == CONNECTION_MODE_PROXY
-            val attempts = plan(prefs, store)
+            val networkKey = currentNetworkKey()
+            val guardIranDirect = runCatching { NetworkGuardStore.get(app).snapshot().iranDirect }.getOrDefault(false)
+            val splitPlan = GephExitPlanner.planSplit(
+                directSplitPref = prefs.directSplit,
+                guardIranDirect = guardIranDirect,
+                directUpstreamPref = prefs.directUpstream,
+                proxyMode = proxyMode,
+            )
+            if (splitPlan.directUpstreamRequested && !splitPlan.directUpstreamActive) {
+                // TODO(direct-upstream): geph5-client Config (GephConfig.KEYS) does not expose an
+                //  upstream proxy field; Geph connects directly/via its own bridges for now.
+                AppLogRepository.warning(
+                    LogSource.SERVICE,
+                    "[GEPH] directUpstream requested but unsupported by geph5-client config; using direct Geph transport",
+                )
+            }
+
+            val attempts = GephExitPlanner.plan(
+                prefs = prefs,
+                networkKey = networkKey,
+                networkMemory = store.networkExits.value,
+                globalPings = store.pings.value,
+                exits = store.exits.value,
+                level = GephAccount.level(app),
+            )
             var lastError: Throwable? = null
-            for (exit in attempts) {
+            for (attempt in attempts) {
                 coroutineContext.ensureActive()
+                val exit = attempt.exit
                 val label = exit.country ?: "auto"
                 publish(GephPhase.CONNECTING, "اتصال به Geph · ${if (exit.isAuto) "خودکار" else label}")
                 val enginePort = WgProbe.freePort()
                 val started = SystemClock.elapsedRealtime()
                 val result = runCatching {
                     startEngine(cred, exit, enginePort, prefs.allowDirect)
-                    val info = awaitSession(CONNECT_BUDGET_MS) ?: throw IllegalStateException(
+                    val info = awaitSession(attempt.budgetMs) ?: throw IllegalStateException(
                         if (process?.isAlive == true) "Geph did not open a session in time" else "Geph exited",
                     )
                     val latency = LivePing.measure("127.0.0.1", enginePort, PROBE_MS)
@@ -102,8 +132,11 @@ internal class GephConnectionCoordinator(private val service: VpnService) {
                 if (ok != null) {
                     val (info, latency) = ok
                     val country = info.sessions.firstOrNull()?.country.orEmpty()
-                    if (country.isNotEmpty()) store.recordPing(country, true, latency)
-                    val split = runCatching { NetworkGuardStore.get(app).snapshot().iranDirect }.getOrDefault(false)
+                    if (country.isNotEmpty()) {
+                        store.recordPing(country, true, latency)
+                        store.recordNetworkExit(networkKey, country, exit.city.orEmpty(), true, latency)
+                    }
+                    val split = splitPlan.domesticDirectEnabled
                     val front = when {
                         proxyMode -> settings.socksPort
                         split -> WgProbe.freePort()
@@ -122,13 +155,19 @@ internal class GephConnectionCoordinator(private val service: VpnService) {
                     publish(GephPhase.CONNECTED, "وصل شد · Geph · ${country.ifBlank { "auto" }}", country, latency)
                     AppLogRepository.success(
                         LogSource.SERVICE,
-                        "[GEPH] connected exit=$country ${latency}ms in ${SystemClock.elapsedRealtime() - started}ms split=${s.split}",
+                        "[GEPH] connected exit=$country ${latency}ms in ${SystemClock.elapsedRealtime() - started}ms split=${s.split} net=$networkKey src=${attempt.source}",
                     )
                     return@withLock
                 }
                 lastError = result.exceptionOrNull()
-                AppLogRepository.warning(LogSource.SERVICE, "[GEPH] $label failed: ${lastError?.message.orEmpty().take(160)}")
-                exit.country?.let { store.recordPing(it, false, null) }
+                AppLogRepository.warning(
+                    LogSource.SERVICE,
+                    "[GEPH] $label (${attempt.source}) failed: ${lastError?.message.orEmpty().take(160)}",
+                )
+                exit.country?.takeIf { it.isNotBlank() }?.let { failedCountry ->
+                    store.recordPing(failedCountry, false, null)
+                    store.recordNetworkExit(networkKey, failedCountry, exit.city.orEmpty(), false, null)
+                }
                 stopEngine()
             }
             publish(GephPhase.FAILED, "Geph وصل نشد")
@@ -136,15 +175,23 @@ internal class GephConnectionCoordinator(private val service: VpnService) {
         }
     }
 
-    /** The exits to try, in order. A country the user picked is tried alone. */
-    private fun plan(prefs: GephSettings, store: GephStore): List<GephExitChoice> {
-        if (prefs.countryCode.isNotEmpty()) return listOf(GephExitChoice(prefs.countryCode, prefs.city.ifBlank { null }))
-        val level = GephAccount.level(app)
-        val exits = store.exits.value
-        val allowed = if (exits.isEmpty()) null else GephExits.countries(exits, level).map { it.code }.toSet()
-        val fastest = GephExits.fastestMeasured(store.pings.value, allowed)
-        return listOfNotNull(fastest?.let { GephExitChoice(it) }, GephExitChoice.AUTO)
-    }
+    private fun currentNetworkKey(): String = runCatching {
+        val cm = app.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return@runCatching "default"
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return@runCatching "legacy"
+        val network = cm.activeNetwork ?: return@runCatching "offline"
+        val caps = cm.getNetworkCapabilities(network)
+        val transport = when {
+            caps == null -> "unknown"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "cell"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "eth"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> "vpn"
+            else -> "other"
+        }
+        val lp = cm.getLinkProperties(network)
+        val dns = lp?.dnsServers?.mapNotNull { it.hostAddress }.orEmpty()
+        GephExitMemory.buildNetworkKey(transport, lp?.interfaceName, dns)
+    }.getOrDefault("default")
 
     private fun startEngine(cred: GephCredential, exit: GephExitChoice, port: Int, allowDirect: Boolean) {
         val socket = GephEngine.socketPath(app, "ctl")
@@ -169,13 +216,17 @@ internal class GephConnectionCoordinator(private val service: VpnService) {
     /** Waits until the engine has a session to its exit; null on timeout or exit. */
     private suspend fun awaitSession(budgetMs: Long): GephConnInfo? {
         val c = control ?: return null
-        val deadline = SystemClock.elapsedRealtime() + budgetMs
+        val started = SystemClock.elapsedRealtime()
+        val deadline = started + budgetMs
         while (SystemClock.elapsedRealtime() < deadline) {
             coroutineContext.ensureActive()
             if (process?.isAlive != true) return null
-            val info = runCatching { c.connInfo(3_000) }.getOrNull()
+            val remaining = (deadline - SystemClock.elapsedRealtime()).coerceAtLeast(250L)
+            val rpcTimeout = remaining.coerceAtMost(CONN_INFO_RPC_TIMEOUT_MS).toInt()
+            val info = runCatching { c.connInfo(rpcTimeout) }.getOrNull()
             if (info?.connected == true) return info
-            kotlinx.coroutines.delay(400)
+            val pollDelay = if (SystemClock.elapsedRealtime() - started < 3_000L) 150L else 300L
+            kotlinx.coroutines.delay(pollDelay)
         }
         return null
     }
@@ -215,7 +266,7 @@ internal class GephConnectionCoordinator(private val service: VpnService) {
     /** One real request through the tunnel's entry port. */
     suspend fun healthy(): Boolean = withContext(Dispatchers.IO) {
         val port = socksPort().takeIf { it > 0 } ?: return@withContext false
-        process?.isAlive == true && LivePing.measure("127.0.0.1", port, 8_000) != null
+        process?.isAlive == true && LivePing.measure("127.0.0.1", port, 6_000) != null
     }
 
     fun stop() {
@@ -249,8 +300,9 @@ internal class GephConnectionCoordinator(private val service: VpnService) {
 
     companion object {
         /** A cold start (route, auth, token) on a filtered line can take a minute. */
-        const val CONNECT_BUDGET_MS = 75_000L
-        private const val PROBE_MS = 10_000
+        const val CONNECT_BUDGET_MS = GephExitPlanner.DEFAULT_CONNECT_BUDGET_MS
+        private const val CONN_INFO_RPC_TIMEOUT_MS = 1_500L
+        private const val PROBE_MS = GephExitPlanner.PROBE_TIMEOUT_MS
         const val RELAY_MTU = 1500
     }
 }

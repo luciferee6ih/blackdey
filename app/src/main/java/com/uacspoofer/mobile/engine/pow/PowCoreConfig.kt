@@ -4,6 +4,7 @@ import android.content.Context
 import com.uacspoofer.mobile.engine.pow.sni.AetherCapabilities
 import com.uacspoofer.mobile.engine.pow.sni.SmartSniCandidates
 import com.uacspoofer.mobile.engine.pow.sni.SmartSniStore
+import com.uacspoofer.mobile.engine.pow.sni.SniLearning
 import com.uacspoofer.mobile.engine.pow.sni.SniScanner
 import org.json.JSONObject
 import java.io.File
@@ -202,7 +203,86 @@ object PowCoreConfig {
     }
 
     fun invalidateSmartSni(context: Context) {
-        SmartSniStore.get(context).invalidateCurrent(context)
+        invalidateSmartSni(context, sni = null)
+    }
+
+    fun invalidateSmartSni(context: Context, sni: String?) {
+        val store = SmartSniStore.get(context)
+        val failedSni = sni?.trim()?.lowercase(Locale.US)
+            ?.takeIf { SmartSniCandidates.isValidHostname(it) }
+            ?: store.freshSni(context)
+        store.invalidateCurrent(context)
+        if (!failedSni.isNullOrBlank()) {
+            SniLearning.get(context).recordFailureForCurrentNetwork(context, failedSni)
+        }
+    }
+
+    fun recordSmartSniSuccess(
+        context: Context,
+        settings: PowEngineSettings,
+        protocol: String,
+        sni: String? = null,
+        mci: Boolean = usesMciFirewall(context, settings),
+    ) {
+        val valid = settings.validated()
+        if (!valid.smartSni) return
+        val plan = outerPlan(valid, mci)
+        if (!isMasqueH2(protocol, valid, plan)) return
+        val store = SmartSniStore.get(context)
+        val netKey = PowNetworkScoreboard.networkKey(context)
+        val existing = store.load(netKey)
+        val activeSni = sni?.trim()?.lowercase(Locale.US)
+            ?.takeIf { SmartSniCandidates.isValidHostname(it) }
+            ?: existing?.sni
+            ?: return
+        SniLearning.get(context).recordSuccess(netKey, activeSni)
+        if (existing != null && existing.sni == activeSni) {
+            store.save(
+                netKey = netKey,
+                sni = existing.sni,
+                ipFamily = existing.ipFamily,
+                ip = existing.ip,
+                latencyMs = existing.latencyMs,
+            )
+        }
+    }
+
+    fun recordSmartSniFailure(
+        context: Context,
+        settings: PowEngineSettings,
+        protocol: String,
+        sni: String? = null,
+        mci: Boolean = usesMciFirewall(context, settings),
+    ) {
+        val valid = settings.validated()
+        if (!valid.smartSni) return
+        val plan = outerPlan(valid, mci)
+        if (!isMasqueH2(protocol, valid, plan)) return
+        invalidateSmartSni(context, sni)
+    }
+
+    suspend fun refreshSmartSniInBackground(
+        context: Context,
+        settings: PowEngineSettings,
+        protocol: String,
+        mci: Boolean = usesMciFirewall(context, settings),
+        maxAgeMs: Long = SmartSniStore.TTL_MS / 2L,
+    ): String? {
+        val valid = settings.validated()
+        if (!valid.smartSni) return null
+        val plan = outerPlan(valid, mci)
+        if (!isMasqueH2(protocol, valid, plan)) return null
+        if (!AetherCapabilities.supportsConnectSni(context)) return null
+        val netKey = PowNetworkScoreboard.networkKey(context)
+        val store = SmartSniStore.get(context)
+        val existing = store.load(netKey)
+        if (existing != null && (System.currentTimeMillis() - existing.savedAtMs) < maxAgeMs) {
+            return existing.sni
+        }
+        val result = SniScanner().scanForContext(context, customSnis = valid.customSnis)
+        val best = result.best ?: return existing?.sni
+        store.saveForCurrentNetwork(context, best)
+        return best.sni
     }
 
     private fun escapeJsonString(value: String): String = buildString(value.length) {

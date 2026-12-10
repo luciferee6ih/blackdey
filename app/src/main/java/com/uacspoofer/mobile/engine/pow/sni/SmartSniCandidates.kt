@@ -27,9 +27,11 @@ object SmartSniCandidates {
     private val SPLIT_REGEX = Regex("[,;\\r\\n]+")
 
     fun candidates(customSnis: String = ""): List<String> {
-        val merged = LinkedHashSet<String>(DEFAULTS.size + 8)
+        val custom = parseCustomSnis(customSnis)
+        val merged = LinkedHashSet<String>(custom.size + DEFAULTS.size)
+        // Hybrid mode: user's manual entries are always tried first, then smart defaults.
+        merged.addAll(custom)
         merged.addAll(DEFAULTS)
-        merged.addAll(parseCustomSnis(customSnis))
         return merged.toList()
     }
 
