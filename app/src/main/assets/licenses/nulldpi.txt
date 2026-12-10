@@ -1,0 +1,5 @@
+NullDPI
+Repository: https://github.com/FossilizedProgrammer/nulldpi
+Pinned commit: 019f403bdec0f42bac71d27be68cec2d17d43361
+License: Used with author's permission (no LICENSE file in upstream repository).
+

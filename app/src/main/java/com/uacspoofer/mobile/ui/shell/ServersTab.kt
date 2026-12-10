@@ -187,6 +187,9 @@ internal fun ServersTab(
     var phoneImport by remember { mutableStateOf(false) }
     var refreshingAll by remember { mutableStateOf(false) }
     var sortByPing by rememberSaveable { mutableStateOf(true) }
+    var harvesting by remember { mutableStateOf(false) }
+    var harvestProgress by remember { mutableStateOf<String?>(null) }
+    var harvestJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val wide = com.uacspoofer.mobile.ui.LocalWideShell.current
     androidx.activity.compose.BackHandler(enabled = selecting) { selecting = false; marked = emptySet(); markedSubs = emptySet() }
 
@@ -238,8 +241,14 @@ internal fun ServersTab(
         reloadSubs()
         if (runCatching { account.hasStoredSession() }.getOrDefault(false)) runCatching { account.refreshStatus() }
     }
-    // Pings run only while this screen is visible.
-    DisposableEffect(Unit) { onDispose { FastestRepository.cancel() } }
+    // Pings and on-demand proxy harvest run only while this screen is visible.
+    DisposableEffect(Unit) {
+        onDispose {
+            FastestRepository.cancel()
+            harvestJob?.cancel()
+            harvestJob = null
+        }
+    }
     LaunchedEffect(accountStatus.state) {
         if (accountStatus.state == FoxyAccountState.SIGNED_IN) FastestRepository.loadCached(context)
     }
@@ -519,6 +528,66 @@ internal fun ServersTab(
                             rows = loose, location = location,
                             actions = rowActions, onRow = { applyRow(it) },
                         )
+                    }
+                    item(key = "proxyharvest") {
+                        SGroup(
+                            title = "پراکسی‌های رایگان SOCKS5",
+                            footer = "فقط با لمس شما اجرا می‌شود (حداکثر ۳ دقیقه) و با خروج از صفحه متوقف می‌گردد.",
+                        ) {
+                            Column(Modifier.padding(14.dp)) {
+                                SButton(
+                                    text = if (harvesting) "توقف جمع‌آوری" else "جمع‌آوری پراکسی رایگان",
+                                    onClick = {
+                                        if (harvesting) {
+                                            harvestJob?.cancel()
+                                            harvestJob = null
+                                            harvesting = false
+                                            harvestProgress = null
+                                            toast = "جمع‌آوری متوقف شد"
+                                            return@SButton
+                                        }
+                                        if (!com.uacspoofer.mobile.tools.ProxyHarvestRunner.isBundled(context)) {
+                                            toast = "باینری proxyharvest در این نسخه موجود نیست"
+                                            return@SButton
+                                        }
+                                        harvesting = true
+                                        harvestProgress = "در حال دریافت فهرست پراکسی‌ها…"
+                                        harvestJob = scope.launch {
+                                            try {
+                                                val count = com.uacspoofer.mobile.tools.ProxyHarvestRunner.harvestAndImport(context) { line ->
+                                                    scope.launch { harvestProgress = line }
+                                                }
+                                                changed()
+                                                toast = if (count > 0) "$count پراکسی SOCKS5 اضافه شد" else "پراکسی سالمی پیدا نشد"
+                                            } catch (_: CancellationException) {
+                                                // Cancelled on stop or screen leave
+                                            } catch (t: Throwable) {
+                                                toast = "خطا در جمع‌آوری: ${t.message.orEmpty().take(100)}"
+                                            } finally {
+                                                harvesting = false
+                                                harvestProgress = null
+                                                harvestJob = null
+                                            }
+                                        }
+                                    },
+                                    primary = !harvesting,
+                                    icon = if (harvesting) Icons.Outlined.Close else Icons.Outlined.Bolt,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                if (harvesting) {
+                                    Spacer(Modifier.height(8.dp))
+                                    LinearProgressIndicator(
+                                        Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)),
+                                        color = sx.accent,
+                                        trackColor = sx.surfaceHigh,
+                                    )
+                                    harvestProgress?.let { p ->
+                                        Spacer(Modifier.height(6.dp))
+                                        SText(p, size = 11.5.sp, color = sx.textDim, maxLines = 2, ltr = true)
+                                    }
+                                }
+                            }
+                        }
                     }
                     item(key = "free-feeds") {
                         FreeFeedsGroup(

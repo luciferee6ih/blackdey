@@ -1,0 +1,68 @@
+name: Build NullDPI Binary
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-nulldpi:
+    runs-on: ubuntu-latest
+    env:
+      REPO_URL: https://github.com/FossilizedProgrammer/nulldpi.git
+      PINNED_SHA: 019f403bdec0f42bac71d27be68cec2d17d43361
+      MIN_SDK: 24
+    steps:
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+
+      - name: Install Android NDK
+        run: |
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          sdkmanager="$(ls -1 "$sdk"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -n 1)"
+          yes | "$sdkmanager" --licenses >/dev/null 2>&1 || true
+          "$sdkmanager" "ndk;27.2.12479018" >/dev/null
+          echo "ANDROID_NDK_HOME=$sdk/ndk/27.2.12479018" >> "$GITHUB_ENV"
+
+      - name: Clone nulldpi at pinned SHA
+        run: |
+          git init src
+          cd src
+          git remote add origin "${REPO_URL}"
+          git fetch --depth 1 origin "${PINNED_SHA}"
+          git checkout FETCH_HEAD
+
+      - name: Cross-compile cli/ for Android ABIs
+        working-directory: src/cli
+        run: |
+          TOOLCHAIN="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          mkdir -p ../../dist/arm64-v8a ../../dist/armeabi-v7a
+          CGO_ENABLED=1 GOOS=android GOARCH=arm64 \
+            CC="${TOOLCHAIN}/aarch64-linux-android${MIN_SDK}-clang" \
+            go build -trimpath -buildvcs=false -buildmode=pie \
+            -ldflags '-s -w -extldflags=-Wl,-z,max-page-size=16384' \
+            -o ../../dist/arm64-v8a/libnulldpi.so .
+          CGO_ENABLED=1 GOOS=android GOARCH=arm GOARM=7 \
+            CC="${TOOLCHAIN}/armv7a-linux-androideabi${MIN_SDK}-clang" \
+            go build -trimpath -buildvcs=false -buildmode=pie \
+            -ldflags '-s -w -extldflags=-Wl,-z,max-page-size=16384' \
+            -o ../../dist/armeabi-v7a/libnulldpi.so .
+          chmod 0755 ../../dist/arm64-v8a/libnulldpi.so ../../dist/armeabi-v7a/libnulldpi.so
+
+      - name: Print SHA-256 checksums
+        run: |
+          sha256sum dist/arm64-v8a/libnulldpi.so dist/armeabi-v7a/libnulldpi.so
+          ls -lh dist/arm64-v8a/libnulldpi.so dist/armeabi-v7a/libnulldpi.so
+
+      - name: Upload jniLibs artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nulldpi-jniLibs
+          path: |
+            dist/arm64-v8a/libnulldpi.so
+            dist/armeabi-v7a/libnulldpi.so
+          if-no-files-found: error
+

@@ -74,6 +74,8 @@ class DirectConnectionCoordinator(private val context: VpnService) {
     private val wireGuard = DirectWireGuard(context)
     private val countryExit = DirectCountryExit(context)
     private var exitSocksPort: Int? = null
+    /** Optional NullDPI sidecar (DIRECT switch): when on, Xray's direct traffic leaves through its local SOCKS5. */
+    @Volatile private var nullDpi: NullDpiSidecar? = null
     private var exitCountryCode = ""
 
     suspend fun connect(
@@ -115,9 +117,17 @@ class DirectConnectionCoordinator(private val context: VpnService) {
             DirectStatusStore.update(DirectPhase.BUILDING, 10, detail)
             wireGuard.start(settings, excludedCarrierIp)
         } else null
+        val nullDpiPort = if (chainedPort == null && NullDpiSettings.load(context).enabled && NullDpiSidecar.isBundled(context)) {
+            DirectStatusStore.update(DirectPhase.BUILDING, 12, "Starting NullDPI")
+            runCatching { NullDpiSidecar.start(context) }
+                .onFailure { AppLogRepository.warning(LogSource.DIRECT, "NullDPI failed to start; continuing with plain Direct", it) }
+                .getOrNull()
+                ?.also { nullDpi = it }
+                ?.port
+        } else null
         val region = if (chainedPort != null) PowRegions.egressRegion(settings.exitCountryCode) else null
-        val selectedExitPort = if (region != null) countryExit.allocatePort() else chainedPort
-        val shapeSelection = if (chainedPort == null) {
+        val selectedExitPort = if (region != null) countryExit.allocatePort() else (chainedPort ?: nullDpiPort)
+        val shapeSelection = if (chainedPort == null && nullDpiPort == null) {
             DirectStatusStore.update(DirectPhase.BUILDING, 15, "Selecting TLS traffic shaping recipe")
             DirectShapeSelector.selectRecipe(
                 networkKey = shapeNetworkKey,
@@ -528,10 +538,11 @@ class DirectConnectionCoordinator(private val context: VpnService) {
         DirectPhase.CONNECTED, 100,
         when {
             exitCountryCode.isNotEmpty() -> "WireGuard over Direct · verified exit $exitCountryCode"
+            nullDpi != null -> "Direct + NullDPI · data verified"
             exitSocksPort != null -> "WireGuard over Direct · data verified"
             else -> "Direct (${activeRecipe?.id ?: activeStrategy?.id ?: "auto"}) · HTTPS reachability verified"
         },
-        usingWireGuard = exitSocksPort != null,
+        usingWireGuard = exitSocksPort != null && nullDpi == null,
         exitCountryCode = exitCountryCode,
     )
 
@@ -552,6 +563,7 @@ class DirectConnectionCoordinator(private val context: VpnService) {
             activeRecipe = null
             sessionStartedElapsedMs = 0L
         }
+        nullDpi?.let { sidecar -> nullDpi = null; runCatching { sidecar.stop() } }
         try {
             countryExit.stop()
         } finally {
@@ -590,7 +602,7 @@ class DirectConnectionCoordinator(private val context: VpnService) {
     }
 
     @Synchronized
-    fun isRunning(): Boolean = (exitSocksPort == null || wireGuard.isRunning()) &&
+    fun isRunning(): Boolean = (exitSocksPort == null || (nullDpi?.isAlive ?: wireGuard.isRunning())) &&
         (exitCountryCode.isEmpty() || countryExit.isRunning()) &&
         (controller?.isRunning == true || process?.let { isAliveCompat(it) } == true)
 

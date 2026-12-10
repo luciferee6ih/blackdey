@@ -77,6 +77,7 @@ object SmartLocation {
             EngineMode.OPERA -> SmartPick("", "خودکار (سریع‌ترین)", engineDisplayName(engine), Target(EngineMode.OPERA, ""), measured = false)
             EngineMode.FLUXCORE -> SmartPick("", "خودکار (سریع‌ترین)", engineDisplayName(engine), Target(EngineMode.FLUXCORE, ""), measured = false)
             EngineMode.OPENRUNG -> SmartPick("", "خودکار (سریع‌ترین)", engineDisplayName(engine), Target(EngineMode.OPENRUNG, ""), measured = false)
+            EngineMode.SSTP -> SmartPick("", "خودکار (سریع‌ترین)", engineDisplayName(engine), Target(EngineMode.SSTP, ""), measured = false)
             EngineMode.UAC_DIRECT -> SmartPick("", "مستقیم (بدون سرور)", engineDisplayName(engine), Target(EngineMode.UAC_DIRECT, ""))
             EngineMode.AMNEZIA -> SmartPick("", "خودکار (سریع‌ترین)", engineDisplayName(engine), Target(EngineMode.AMNEZIA, ""), measured = false)
             EngineMode.OUTLINE -> SmartPick("", "خودکار (سریع‌ترین)", engineDisplayName(engine), Target(EngineMode.OUTLINE, ""), measured = false)

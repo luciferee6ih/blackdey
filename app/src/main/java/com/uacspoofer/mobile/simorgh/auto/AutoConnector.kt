@@ -96,6 +96,7 @@ object AutoConnector {
         EngineMode.OPERA -> 90_000L
         EngineMode.FLUXCORE -> 90_000L
         EngineMode.OPENRUNG -> 90_000L
+        EngineMode.SSTP -> 90_000L
         EngineMode.UAC_DIRECT -> 60_000L
         // Up to six configs, each handshake + request + exit check.
         EngineMode.AMNEZIA -> 150_000L

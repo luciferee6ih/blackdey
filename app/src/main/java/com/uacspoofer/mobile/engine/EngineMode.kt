@@ -56,7 +56,9 @@ enum class EngineMode(
     /** Engine 20: Fluxcore (libfluxcore.so) local SOCKS5 proxy over WireGuard / AmneziaWG / WG-TLS. */
     FLUXCORE("fluxcore", 20, "Fluxcore", "FLUXCORE"),
     /** Engine 21: OpenRung Proxy (libopenrung_proxy.so) sidecar relay client (GPL-3.0). */
-    OPENRUNG("openrung", 21, "OpenRung", "OPENRUNG");
+    OPENRUNG("openrung", 21, "OpenRung", "OPENRUNG"),
+    /** Engine 22: SSTP Proxy (libsstp_proxy.so) userspace MS-SSTP / SoftEther client. */
+    SSTP("sstp", 22, "SSTP Proxy", "SSTP");
 
     /** "Engine 3 - WARP UAC": the exported log header and anywhere an engine is named with its number. */
     val numberedLabel: String get() = "Engine $number - $label"
@@ -74,6 +76,7 @@ enum class EngineMode(
     val isOpera: Boolean get() = this == OPERA
     val isFluxcore: Boolean get() = this == FLUXCORE
     val isOpenRung: Boolean get() = this == OPENRUNG
+    val isSstp: Boolean get() = this == SSTP
     /** A chain engine (engine/chain): an outer leg's local SOCKS5 carries an inner core. */
     val isChain: Boolean get() = this == WARP_PSIPHON || this == DIRECT_TOR || this == DIRECT_PSIPHON
     /** A single-core engine: one core serving a loopback SOCKS5, run on the chain plumbing without hop 1. */
@@ -102,7 +105,8 @@ enum class EngineMode(
         DNSTT -> OPERA
         OPERA -> FLUXCORE
         FLUXCORE -> OPENRUNG
-        OPENRUNG -> XRAY_CF
+        OPENRUNG -> SSTP
+        SSTP -> XRAY_CF
     }
 
     fun toggled(): EngineMode = next()
