@@ -50,7 +50,9 @@ enum class EngineMode(
     /** Engine 17: Hysteria2 / TUIC, donated UDP/QUIC servers (user links and owner-approved sources only) on the bundled sing-box. */
     DONATED_QUIC("donated_quic", 17, "Hysteria2 / TUIC", "HY2-TUIC"),
     /** Engine 18: DNS tunnel (dnstt), last resort; the user or owner supplies the server domain and public key. */
-    DNSTT("dnstt", 18, "DNS Tunnel", "DNSTT");
+    DNSTT("dnstt", 18, "DNS Tunnel", "DNSTT"),
+    /** Engine 19: Opera Proxy (libopera_proxy.so) standalone loopback SOCKS5 engine. */
+    OPERA("opera", 19, "Opera Proxy", "OPERA");
 
     /** "Engine 3 - WARP UAC": the exported log header and anywhere an engine is named with its number. */
     val numberedLabel: String get() = "Engine $number - $label"
@@ -65,6 +67,7 @@ enum class EngineMode(
     val isAmnezia: Boolean get() = this == AMNEZIA
     val isOutline: Boolean get() = this == OUTLINE
     val isOpenVpn: Boolean get() = this == OPENVPN
+    val isOpera: Boolean get() = this == OPERA
     /** A chain engine (engine/chain): an outer leg's local SOCKS5 carries an inner core. */
     val isChain: Boolean get() = this == WARP_PSIPHON || this == DIRECT_TOR || this == DIRECT_PSIPHON
     /** A single-core engine: one core serving a loopback SOCKS5, run on the chain plumbing without hop 1. */
@@ -90,7 +93,8 @@ enum class EngineMode(
         LANTERN -> UNBOUNDED
         UNBOUNDED -> DONATED_QUIC
         DONATED_QUIC -> DNSTT
-        DNSTT -> XRAY_CF
+        DNSTT -> OPERA
+        OPERA -> XRAY_CF
     }
 
     fun toggled(): EngineMode = next()

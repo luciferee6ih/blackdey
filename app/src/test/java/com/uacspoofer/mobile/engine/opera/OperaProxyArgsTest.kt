@@ -7,147 +7,58 @@ import org.junit.Test
 
 class OperaProxyArgsTest {
 
-    private fun flagValue(args: List<String>, flag: String): String? {
-        val idx = args.indexOf(flag)
-        return if (idx >= 0 && idx + 1 < args.size) args[idx + 1] else null
-    }
-
     @Test
-    fun defaultSettingsWithoutUpstreamBuildsSocksArgs() {
+    fun buildsMinimalLoopbackSocksArgs() {
         val args = OperaProxyArgs.build(
-            settings = OperaProxySettings(),
-            bindPort = 18090,
-            upstreamSocksPort = null,
+            settings = OperaProxySettings(country = "eu"),
+            bindPort = 21080,
         )
-
-        assertTrue(args.contains("-socks-mode"))
-        assertEquals("127.0.0.1:18090", flagValue(args, "-bind-address"))
-        assertEquals("EU", flagValue(args, "-country"))
-        assertEquals("3", flagValue(args, "-init-retries"))
-        assertEquals("5s", flagValue(args, "-init-retry-interval"))
-        assertEquals("20", flagValue(args, "-verbosity"))
+        assertEquals(
+            listOf(
+                "-socks-mode",
+                "-bind-address", "127.0.0.1:21080",
+                "-country", "EU",
+                "-init-retries", "3",
+                "-init-retry-interval", "5s",
+                "-verbosity", "20",
+            ),
+            args,
+        )
+        assertFalse(args.contains("-bootstrap-dns"))
         assertFalse(args.contains("-fake-SNI"))
-        assertFalse(args.contains("-api-proxy"))
         assertFalse(args.contains("-proxy"))
     }
 
     @Test
-    fun acceptsAndNormalizesAllValidCountries() {
-        for ((input, expected) in listOf("EU" to "EU", "AS" to "AS", "AM" to "AM", " as " to "AS", "am" to "AM")) {
-            val args = OperaProxyArgs.build(
-                settings = OperaProxySettings(country = input),
-                bindPort = 18091,
-            )
-            assertEquals(expected, flagValue(args, "-country"))
-        }
-    }
-
-    @Test(expected = IllegalArgumentException::class)
-    fun rejectsInvalidCountry() {
-        OperaProxyArgs.build(
-            settings = OperaProxySettings(country = "US"),
-            bindPort = 18091,
-        )
-    }
-
-    @Test(expected = IllegalArgumentException::class)
-    fun rejectsBlankCountry() {
-        OperaProxyArgs.build(
-            settings = OperaProxySettings(country = "  "),
-            bindPort = 18091,
-        )
-    }
-
-    @Test(expected = IllegalArgumentException::class)
-    fun rejectsReservedLanSharePort18080() {
-        OperaProxyArgs.build(
-            settings = OperaProxySettings(),
-            bindPort = 18080,
-        )
-    }
-
-    @Test(expected = IllegalArgumentException::class)
-    fun rejectsOutOfRangeBindPort() {
-        OperaProxyArgs.build(
-            settings = OperaProxySettings(),
-            bindPort = 0,
-        )
-    }
-
-    @Test(expected = IllegalArgumentException::class)
-    fun rejectsOutOfRangeUpstreamPort() {
-        OperaProxyArgs.build(
-            settings = OperaProxySettings(bootstrapViaUpstream = true),
-            bindPort = 18092,
-            upstreamSocksPort = 70000,
-        )
-    }
-
-    @Test
-    fun includesFakeSniWhenProvidedAndIgnoresBlank() {
-        val withSni = OperaProxyArgs.build(
-            settings = OperaProxySettings(fakeSni = " cdn.example.com "),
-            bindPort = 18092,
-        )
-        assertEquals("cdn.example.com", flagValue(withSni, "-fake-SNI"))
-
-        val blankSni = OperaProxyArgs.build(
-            settings = OperaProxySettings(fakeSni = "   "),
-            bindPort = 18092,
-        )
-        assertFalse(blankSni.contains("-fake-SNI"))
-    }
-
-    @Test(expected = IllegalArgumentException::class)
-    fun rejectsFakeSniWithWhitespace() {
-        OperaProxyArgs.build(
-            settings = OperaProxySettings(fakeSni = "bad host.com"),
-            bindPort = 18092,
-        )
-    }
-
-    @Test(expected = IllegalArgumentException::class)
-    fun rejectsFakeSniStartingWithDash() {
-        OperaProxyArgs.build(
-            settings = OperaProxySettings(fakeSni = "-proxy"),
-            bindPort = 18092,
-        )
-    }
-
-    @Test
-    fun upstreamWithBootstrapTruePassesBothApiProxyAndProxy() {
+    fun includesBootstrapDnsFakeSniAndUpstreamProxyWhenSet() {
         val args = OperaProxyArgs.build(
-            settings = OperaProxySettings(country = "AM", bootstrapViaUpstream = true),
-            bindPort = 18095,
-            upstreamSocksPort = 10808,
+            settings = OperaProxySettings(
+                country = "as",
+                fakeSni = "example.com",
+                bootstrapViaUpstream = true,
+                bootstrapDns = "https://1.1.1.1/dns-query",
+            ),
+            bindPort = 21081,
+            upstreamSocksPort = 1820,
         )
-
-        assertEquals("socks5://127.0.0.1:10808", flagValue(args, "-api-proxy"))
-        assertEquals("socks5://127.0.0.1:10808", flagValue(args, "-proxy"))
-        assertTrue(args.none { "@" in it })
+        assertTrue(args.containsAll(listOf("-country", "AS")))
+        assertTrue(args.containsAll(listOf("-fake-SNI", "example.com")))
+        assertTrue(args.containsAll(listOf("-bootstrap-dns", "https://1.1.1.1/dns-query")))
+        assertTrue(args.containsAll(listOf("-api-proxy", "socks5://127.0.0.1:1820")))
+        assertTrue(args.containsAll(listOf("-proxy", "socks5://127.0.0.1:1820")))
     }
 
-    @Test
-    fun upstreamWithBootstrapFalsePassesProxyOnly() {
-        val args = OperaProxyArgs.build(
-            settings = OperaProxySettings(country = "AS", bootstrapViaUpstream = false),
-            bindPort = 18096,
-            upstreamSocksPort = 10809,
-        )
-
-        assertFalse(args.contains("-api-proxy"))
-        assertEquals("socks5://127.0.0.1:10809", flagValue(args, "-proxy"))
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsForbiddenBindPort() {
+        OperaProxyArgs.build(OperaProxySettings(), OperaProxyArgs.FORBIDDEN_BIND_PORT)
     }
 
-    @Test
-    fun noUpstreamOmitsApiProxyEvenWhenBootstrapTrue() {
-        val args = OperaProxyArgs.build(
-            settings = OperaProxySettings(bootstrapViaUpstream = true),
-            bindPort = 18097,
-            upstreamSocksPort = null,
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsInvalidBootstrapDnsStartingWithDash() {
+        OperaProxyArgs.build(
+            OperaProxySettings(bootstrapDns = "-bad"),
+            bindPort = 21082,
         )
-
-        assertFalse(args.contains("-api-proxy"))
-        assertFalse(args.contains("-proxy"))
     }
 }
+

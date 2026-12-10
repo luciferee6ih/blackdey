@@ -12,11 +12,15 @@ data class OperaProxySettings(
     val country: String = DEFAULT_COUNTRY,
     val fakeSni: String? = null,
     val bootstrapViaUpstream: Boolean = false,
+    val autoRegion: Boolean = false,
+    val bootstrapDns: String? = null,
 ) {
     companion object {
         const val FIELD_COUNTRY = "country"
         const val FIELD_FAKE_SNI = "fake_sni"
         const val FIELD_BOOTSTRAP_VIA_UPSTREAM = "bootstrap_via_upstream"
+        const val FIELD_AUTO_REGION = "auto_region"
+        const val FIELD_BOOTSTRAP_DNS = "bootstrap_dns"
 
         const val COUNTRY_EU = "EU"
         const val COUNTRY_AS = "AS"
@@ -32,7 +36,7 @@ data class OperaProxySettings(
         fun isValidCountry(country: String): Boolean =
             normalizeCountry(country) in VALID_COUNTRIES
 
-        fun problem(country: String, fakeSni: String?): String? {
+        fun problem(country: String, fakeSni: String?, bootstrapDns: String? = null): String? {
             if (!isValidCountry(country)) {
                 return "country must be one of EU, AS, AM"
             }
@@ -41,6 +45,13 @@ data class OperaProxySettings(
                 if (sni.startsWith("-")) return "fakeSni must not start with '-'"
                 if (sni.any { it.isWhitespace() || it.isISOControl() }) {
                     return "fakeSni must not contain whitespace"
+                }
+            }
+            val dns = bootstrapDns?.trim().orEmpty()
+            if (dns.isNotEmpty()) {
+                if (dns.startsWith("-")) return "bootstrapDns must not start with '-'"
+                if (dns.any { it.isWhitespace() || it.isISOControl() }) {
+                    return "bootstrapDns must not contain whitespace"
                 }
             }
             return null
@@ -52,20 +63,26 @@ data class OperaProxySettings(
             val country = normalizeCountry(rawCountry).takeIf { it in VALID_COUNTRIES } ?: DEFAULT_COUNTRY
             val fakeSni = prefs.getString(FIELD_FAKE_SNI, null)?.trim()?.takeIf { it.isNotEmpty() }
             val bootstrapViaUpstream = prefs.getBoolean(FIELD_BOOTSTRAP_VIA_UPSTREAM, false)
+            val autoRegion = prefs.getBoolean(FIELD_AUTO_REGION, false)
+            val bootstrapDns = prefs.getString(FIELD_BOOTSTRAP_DNS, null)?.trim()?.takeIf { it.isNotEmpty() }
             return OperaProxySettings(
                 country = country,
                 fakeSni = fakeSni,
                 bootstrapViaUpstream = bootstrapViaUpstream,
+                autoRegion = autoRegion,
+                bootstrapDns = bootstrapDns,
             )
         }
 
         fun save(context: Context, settings: OperaProxySettings) {
-            problem(settings.country, settings.fakeSni)?.let { throw IllegalArgumentException(it) }
+            problem(settings.country, settings.fakeSni, settings.bootstrapDns)?.let { throw IllegalArgumentException(it) }
             val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             prefs.edit()
                 .putString(FIELD_COUNTRY, normalizeCountry(settings.country))
                 .putString(FIELD_FAKE_SNI, settings.fakeSni?.trim()?.takeIf { it.isNotEmpty() })
                 .putBoolean(FIELD_BOOTSTRAP_VIA_UPSTREAM, settings.bootstrapViaUpstream)
+                .putBoolean(FIELD_AUTO_REGION, settings.autoRegion)
+                .putString(FIELD_BOOTSTRAP_DNS, settings.bootstrapDns?.trim()?.takeIf { it.isNotEmpty() })
                 .apply()
         }
     }

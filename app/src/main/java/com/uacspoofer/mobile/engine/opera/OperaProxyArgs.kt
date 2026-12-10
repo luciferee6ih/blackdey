@@ -25,7 +25,7 @@ object OperaProxyArgs {
                 "upstreamSocksPort must be in 1..65535, got $upstreamSocksPort"
             }
         }
-        OperaProxySettings.problem(settings.country, settings.fakeSni)?.let {
+        OperaProxySettings.problem(settings.country, settings.fakeSni, settings.bootstrapDns)?.let {
             throw IllegalArgumentException(it)
         }
         val country = OperaProxySettings.normalizeCountry(settings.country)
@@ -40,6 +40,11 @@ object OperaProxyArgs {
         val sni = settings.fakeSni?.trim()?.takeIf { it.isNotEmpty() }
         if (sni != null) {
             args += listOf("-fake-SNI", sni)
+        }
+        val dns = settings.bootstrapDns?.trim()?.takeIf { it.isNotEmpty() }
+        if (dns != null) {
+            // TODO(verify): confirm -bootstrap-dns flag name on Alexey71/opera-proxy v1.32.0 binary
+            args += listOf("-bootstrap-dns", dns)
         }
         if (upstreamSocksPort != null) {
             val proxyUrl = "socks5://127.0.0.1:$upstreamSocksPort"

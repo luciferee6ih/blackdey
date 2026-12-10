@@ -12,6 +12,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.Text
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Groups
@@ -107,6 +108,7 @@ internal fun EngineMode.identityAccent(): Color = when (this) {
     EngineMode.FOXY_FIREFOX -> Color(0xFFFF9A5C)
     EngineMode.WIREGUARD -> Color(0xFFE85D63)
     EngineMode.GEPH -> Color(0xFF8FD16A)
+    EngineMode.OPERA -> Color(0xFFFF4B55)
     EngineMode.AMNEZIA -> Color(0xFFB98CFF)
     EngineMode.OUTLINE -> Color(0xFF4FC3B5)
     EngineMode.OPENVPN -> Color(0xFFF2A65A)
@@ -128,6 +130,7 @@ internal fun EngineMode.toHomeRemoteSlot(): HomeRemoteSlot = when (this) {
     EngineMode.FOXY_FIREFOX -> HomeRemoteSlot.Other
     EngineMode.WIREGUARD -> HomeRemoteSlot.Other
     EngineMode.GEPH -> HomeRemoteSlot.Other
+    EngineMode.OPERA -> HomeRemoteSlot.Other
     EngineMode.AMNEZIA -> HomeRemoteSlot.Other
     EngineMode.OUTLINE -> HomeRemoteSlot.Other
     EngineMode.OPENVPN -> HomeRemoteSlot.Other
@@ -145,6 +148,7 @@ private fun EngineMode.identityIcon(): ImageVector = when (this) {
     EngineMode.FOXY_FIREFOX -> Icons.Outlined.Pets
     EngineMode.WIREGUARD -> Icons.Outlined.VpnKey
     EngineMode.GEPH -> Icons.Outlined.Hub
+    EngineMode.OPERA -> Icons.Outlined.Public
     EngineMode.AMNEZIA -> Icons.Outlined.Security
     EngineMode.OUTLINE -> Icons.Outlined.Key
     EngineMode.OPENVPN -> Icons.Outlined.VpnLock
