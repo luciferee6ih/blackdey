@@ -1,5 +1,7 @@
 package com.uacspoofer.mobile.engine.outline
 
+import com.uacspoofer.mobile.engine.addon.NativeBins
+
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
@@ -13,7 +15,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import org.json.JSONObject
 
-class OutlineMissingException : IllegalStateException("liboutline.so is not bundled in this build")
+class OutlineMissingException : IllegalStateException(NativeBins.missingMessage("liboutline.so"))
 
 /**
  * One running Outline core (`liboutline.so`, built from `core/outline` on the upstream Outline
@@ -130,7 +132,7 @@ internal class OutlineCore private constructor(
         private val configSeq = AtomicLong(0L)
 
         fun binary(context: Context): File? =
-            File(context.applicationInfo.nativeLibraryDir.orEmpty(), BINARY).takeIf { it.isFile }
+            NativeBins.find(context, BINARY)
 
         fun available(context: Context): Boolean = binary(context.applicationContext) != null
 

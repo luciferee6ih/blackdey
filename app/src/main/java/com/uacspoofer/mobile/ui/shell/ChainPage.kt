@@ -53,7 +53,9 @@ internal fun ChainPage(mode: EngineMode, onBack: () -> Unit, onConnect: () -> Un
         title = mode.label, onBack = onBack,
         subtitle = if (single) mode.descFa else "لایهٔ اول ${spec.outer.label}، لایهٔ دوم ${spec.inner.label}",
     ) {
-        if (missing != null) item(key = "missing") {
+        if (missing != null && missingAddons(context, mode).isNotEmpty()) item(key = "missing") {
+            AddonMissingNote(mode)
+        } else if (missing != null) item(key = "missing") {
             SNote("هستهٔ لازم برای ${if (single) "این موتور" else "این زنجیره"} در این نسخه از برنامه نیست: $missing", tone = LocalSx.current.warn)
         }
         if (mode == EngineMode.DIRECT_TOR) item(key = "pt") {

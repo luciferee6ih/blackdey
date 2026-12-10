@@ -118,10 +118,7 @@ internal fun FluxcorePage(onBack: () -> Unit, onConnect: () -> Unit) {
     SubPage(title = "Fluxcore", onBack = onBack, subtitle = "پراکسی رایگان WireGuard / AmneziaWG / WG-TLS") {
         if (!bundled) {
             item(key = "missing") {
-                SNote(
-                    "فایل libfluxcore.so در این بیلد نیست. ابتدا workflow «Build Fluxcore Binary» را اجرا کنید.",
-                    tone = sx.warn,
-                )
+                AddonMissingNote(com.uacspoofer.mobile.engine.EngineMode.FLUXCORE)
             }
         }
 

@@ -191,7 +191,7 @@ object FoxyErrors {
         return when {
             error == null -> "خطای ناشناخته"
             error is FoxyNotSignedInException -> "اول با حساب فایرفاکس خودت وارد شو."
-            error is FoxyBinaryMissingException -> "هسته‌ی Firefox VPN داخل این نسخه نیست. نسخه‌ی کامل را نصب کن."
+            error is FoxyBinaryMissingException -> error.message ?: "افزونهٔ sing-box نصب نیست"
             error is SecureStorageException -> "حافظه‌ی امن گوشی در دسترس نیست. قفل گوشی را باز کن و دوباره امتحان کن."
             error is QuotaExceededError -> "سهمیه‌ی رایگان این ماه حساب فایرفاکس تمام شده."
             isCaptcha(error) -> "موزیلا برای ورود کپچا (تأیید ربات‌نبودن) خواست و برنامه نمی‌تواند خودکار حلش کند. از صفحه‌ی Firefox VPN خارج شو و دوباره وارد حساب شو؛ اگر باز تکرار شد شبکه را عوض کن (وای‌فای / دیتا)."

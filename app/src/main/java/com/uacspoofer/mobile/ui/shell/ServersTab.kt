@@ -547,7 +547,8 @@ internal fun ServersTab(
                                             return@SButton
                                         }
                                         if (!com.uacspoofer.mobile.tools.ProxyHarvestRunner.isBundled(context)) {
-                                            toast = "باینری proxyharvest در این نسخه موجود نیست"
+                                            toast = "افزونهٔ ProxyHarvest نصب نیست"
+                                            AddonNav.openManager()
                                             return@SButton
                                         }
                                         harvesting = true

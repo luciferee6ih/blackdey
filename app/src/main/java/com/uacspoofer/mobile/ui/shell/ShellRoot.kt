@@ -133,6 +133,7 @@ internal fun SimorghShell(
         { r -> val cur = decodeStack(stackRaw); if (cur.lastOrNull() != r) { forward = true; stackRaw = encodeStack(cur + r) } }
     }
     val back: () -> Unit = remember { { forward = false; stackRaw = encodeStack(decodeStack(stackRaw).dropLast(1)) } }
+    LaunchedEffect(Unit) { AddonNav.requests.collect { open(Route.ENGINE_ADDONS) } }
     val top = stack.lastOrNull()
     val rootContext = LocalContext.current
     var introDone by rememberSaveable { mutableStateOf(false) }

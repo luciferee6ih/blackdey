@@ -1,5 +1,7 @@
 package com.uacspoofer.mobile.engine.openrung
 
+import com.uacspoofer.mobile.engine.addon.NativeBins
+
 import android.content.Context
 import android.os.SystemClock
 import com.uacspoofer.mobile.logging.AppLogRepository
@@ -19,7 +21,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
-class OpenRungMissingException : IllegalStateException("openrung-proxy binary not bundled")
+class OpenRungMissingException : IllegalStateException(NativeBins.missingMessage("libopenrung_proxy.so"))
 
 internal class OpenRungProcess private constructor(
     private val process: Process,
@@ -51,8 +53,7 @@ internal class OpenRungProcess private constructor(
         const val START_TIMEOUT_MS = 15_000L
 
         fun binary(context: Context): File? {
-            val f = File(context.applicationContext.applicationInfo.nativeLibraryDir, LIB_NAME)
-            return f.takeIf { it.isFile && it.canExecute() }
+            return NativeBins.find(context, LIB_NAME)
         }
 
         fun isBundled(context: Context): Boolean = binary(context) != null

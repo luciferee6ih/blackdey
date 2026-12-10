@@ -48,6 +48,7 @@ internal fun FirefoxPage(onBack: () -> Unit, onOpenCountries: () -> Unit) {
     }
     Box(Modifier.fillMaxSize()) {
         SubPage(title = "Firefox VPN", onBack = onBack, subtitle = "حساب رایگان فایرفاکس خودتان") {
+            item(key = "addon") { AddonMissingNote(com.uacspoofer.mobile.engine.EngineMode.FOXY_FIREFOX) }
             item(key = "account") {
                 FoxyAccountCard(
                     status = accountStatus,

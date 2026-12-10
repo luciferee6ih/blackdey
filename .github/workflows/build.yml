@@ -26,7 +26,7 @@ jobs:
     needs: [fluxcore_binary, opera_proxy_binary, openrung_proxy_binary, sstp_proxy_binary, proxyharvest_binary, nulldpi_binary]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - name: Free disk space
         run: |
@@ -187,6 +187,10 @@ jobs:
           mkdir -p "$RUNNER_TEMP/signing"
           echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/signing/release.jks"
           printf 'storeFile=release.jks\nstorePassword=%s\nkeyAlias=simorgh\nkeyPassword=%s\n' "$KEY_PASSWORD" "$KEY_PASSWORD" > "$RUNNER_TEMP/signing/signing.properties"
+      # Engine add-ons: the exec'd engine binaries leave the base APK and ship as small signed
+      # add-on APKs (ci/build-addons.sh); JNI libraries and the core engines stay in the base APK.
+      - name: Move add-on engines out of the base APK
+        run: bash ci/build-addons.sh stash "$RUNNER_TEMP/addon-libs"
       - name: Assemble release
         env:
           SIGNING_PROPERTIES: ${{ runner.temp }}/signing/signing.properties
@@ -203,6 +207,17 @@ jobs:
           name: Blackdey-apk
           path: app/build/outputs/apk/release/*.apk
           retention-days: 14
+      - name: Build engine add-on APKs
+        env:
+          KEY_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+          KEYSTORE: ${{ runner.temp }}/signing/release.jks
+          KEY_ALIAS: simorgh
+        run: bash ci/build-addons.sh build "$RUNNER_TEMP/addon-libs" "$RUNNER_TEMP/addons-out"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Blackdey-addons
+          path: ${{ runner.temp }}/addons-out/*.apk
+          retention-days: 14
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
@@ -210,6 +225,8 @@ jobs:
         run: gh release create "$GITHUB_REF_NAME" app/build/outputs/apk/release/Blackdey-*-armeabi-v7a.apk app/build/outputs/apk/release/Blackdey-*-arm64-v8a.apk app/build/outputs/apk/release/Blackdey-*-universal.apk --title "Blackdey $GITHUB_REF_NAME" --generate-notes
       - name: Publish APK to apk-builds branch
         if: github.ref == 'refs/heads/main'
+        # Large APKs can exceed the git push limits; the artifacts above are the real output.
+        continue-on-error: true
         run: |
           mkdir /tmp/out && cp app/build/outputs/apk/release/*.apk /tmp/out/
           cd /tmp/out
@@ -250,7 +267,7 @@ jobs:
       - name: Render shell screenshots
         run: |
           chmod +x gradlew
-          ./gradlew :app:testDebugUnitTest --tests 'com.uacspoofer.mobile.shot.ShellShots' --no-daemon --stacktrace
+          ./gradlew :app:testDebugUnitTest --tests 'com.uacspoofer.mobile.shot.ShellShots' --tests 'com.uacspoofer.mobile.shot.AddonPageShots' --no-daemon --stacktrace
       - uses: actions/upload-artifact@v4
         if: always()
         with:

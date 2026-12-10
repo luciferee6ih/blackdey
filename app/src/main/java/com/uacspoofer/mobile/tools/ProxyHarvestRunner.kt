@@ -1,5 +1,7 @@
 package com.uacspoofer.mobile.tools
 
+import com.uacspoofer.mobile.engine.addon.NativeBins
+
 import android.content.Context
 import com.uacspoofer.mobile.core.ConnectionState
 import com.uacspoofer.mobile.core.ConnectionStateStore
@@ -20,8 +22,7 @@ internal object ProxyHarvestRunner {
     const val MAX_RUN_MS = 180_000L // 3 minutes hard cap
 
     fun binary(context: Context): File? {
-        val f = File(context.applicationContext.applicationInfo.nativeLibraryDir, LIB_NAME)
-        return f.takeIf { it.isFile && it.canExecute() }
+        return NativeBins.find(context, LIB_NAME)
     }
 
     fun isBundled(context: Context): Boolean = binary(context) != null

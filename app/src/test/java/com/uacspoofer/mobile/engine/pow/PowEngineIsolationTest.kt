@@ -84,7 +84,12 @@ class PowEngineIsolationTest {
         assertEquals(EngineMode.UNBOUNDED, EngineMode.LANTERN.next())
         assertEquals(EngineMode.DONATED_QUIC, EngineMode.UNBOUNDED.next())
         assertEquals(EngineMode.DNSTT, EngineMode.DONATED_QUIC.next())
-        assertEquals(EngineMode.XRAY_CF, EngineMode.DNSTT.next())
+        assertEquals(EngineMode.OPERA, EngineMode.DNSTT.next())
+        assertEquals(EngineMode.FLUXCORE, EngineMode.OPERA.next())
+        assertEquals(EngineMode.OPENRUNG, EngineMode.FLUXCORE.next())
+        assertEquals(EngineMode.SSTP, EngineMode.OPENRUNG.next())
+        assertEquals(EngineMode.CLOUDFLARE, EngineMode.SSTP.next())
+        assertEquals(EngineMode.XRAY_CF, EngineMode.CLOUDFLARE.next())
     }
 
     @Test

@@ -155,10 +155,7 @@ internal fun OperaPage(onBack: () -> Unit, onConnect: () -> Unit) {
     SubPage(title = "Opera Proxy", onBack = onBack, subtitle = "پراکسی رایگان Opera به‌صورت موتور مستقل") {
         if (!bundled) {
             item(key = "missing") {
-                SNote(
-                    "فایل libopera_proxy.so در این بیلد نیست. ابتدا workflow «Fetch Opera Proxy Binary» را اجرا کنید.",
-                    tone = sx.warn,
-                )
+                AddonMissingNote(com.uacspoofer.mobile.engine.EngineMode.OPERA)
             }
         }
 

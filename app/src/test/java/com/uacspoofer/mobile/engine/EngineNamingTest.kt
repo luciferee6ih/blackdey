@@ -28,7 +28,8 @@ class EngineNamingTest {
         assertEquals(EngineMode.UAC_DIRECT, EngineMode.fromStored("act_hitch"))
         assertEquals(EngineMode.UAC_DIRECT, EngineMode.fromStored(" direct_uac "))
         assertEquals(EngineMode.UAC_POW, EngineMode.byId("uac_pow"))
-        assertNull(EngineMode.byId("cloudflare"))
+        assertEquals(EngineMode.CLOUDFLARE, EngineMode.byId("cloudflare"))
+        assertNull(EngineMode.byId("no_such_engine"))
         assertNull(EngineMode.byId(""))
         assertNull(EngineMode.byId(null))
     }

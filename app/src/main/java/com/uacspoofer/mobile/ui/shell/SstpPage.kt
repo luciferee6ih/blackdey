@@ -92,10 +92,7 @@ internal fun SstpPage(onBack: () -> Unit, onConnect: () -> Unit) {
     SubPage(title = "SSTP Proxy", onBack = onBack, subtitle = "سرورهای MS-SSTP / SoftEther / VPN Gate") {
         if (!bundled) {
             item(key = "missing") {
-                SNote(
-                    "فایل libsstp_proxy.so در این بیلد نیست. ابتدا workflow «Build SSTP Proxy Binary» را اجرا کنید.",
-                    tone = sx.warn,
-                )
+                AddonMissingNote(com.uacspoofer.mobile.engine.EngineMode.SSTP)
             }
         }
 

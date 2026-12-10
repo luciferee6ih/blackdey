@@ -34,7 +34,7 @@ enum class Route {
     XRAY_SETTINGS, POW_SETTINGS, TOR_SETTINGS, DIRECT_SETTINGS, FIREFOX, WIREGUARD, PROTON_SIGN_IN,
     TOR_COUNTRIES, POW_COUNTRIES, FOXY_COUNTRIES, GEPH, GEPH_COUNTRIES, AMNEZIA, OUTLINE, OPENVPN, OPERA, FLUXCORE, OPENRUNG, SSTP, CLOUDFLARE, CHAIN_WARP_PSIPHON, CHAIN_DIRECT_TOR, CHAIN_DIRECT_PSIPHON, DNSTT, DONATED_QUIC, UNBOUNDED, LANTERN, SNOWFLAKE, FLUX, CLEAN_IP, GAME_DNS,
     // Configs and tools
-    CONFIGS, SHARE, APP_BYPASS, SNI_MAKER, ROUTE_TEST, LIVE_LOGS, BATTERY, DIAGNOSTICS,
+    CONFIGS, SHARE, APP_BYPASS, SNI_MAKER, ROUTE_TEST, LIVE_LOGS, BATTERY, DIAGNOSTICS, ENGINE_ADDONS,
     // About
     SUPPORT, REPORT,
 }
@@ -130,6 +130,7 @@ internal fun RouteHost(
             Route.FIREFOX -> FirefoxPage(onBack = onBack, onOpenCountries = { onOpen(Route.FOXY_COUNTRIES) })
             Route.APP_BYPASS -> SplitTunnelPage(onBack = onBack)
             Route.LIVE_LOGS -> LiveLogPage(onBack = onBack)
+            Route.ENGINE_ADDONS -> EngineAddonsPage(onBack = onBack)
             else -> LegacyBody { LegacyRoute(route, state, onBack, onOpen, onSwitchProfile) }
         }
     }

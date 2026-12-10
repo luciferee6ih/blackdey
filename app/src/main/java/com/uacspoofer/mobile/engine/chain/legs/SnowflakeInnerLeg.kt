@@ -1,5 +1,7 @@
 package com.uacspoofer.mobile.engine.chain.legs
 
+import com.uacspoofer.mobile.engine.addon.NativeBins
+
 import android.content.Context
 import android.os.SystemClock
 import com.uacspoofer.mobile.engine.EngineMode
@@ -38,7 +40,7 @@ internal class SnowflakeInnerLeg(
     override suspend fun start(attempt: InnerAttempt, upstreamPort: Int, port: Int): Int = withContext(Dispatchers.IO) {
         val plan = plans.firstOrNull { it.key == attempt.key } ?: error("unknown snowflake attempt")
         val tor = TorDaemon(context).locateTorBinary() ?: error("Tor core missing")
-        val plugin = CoreProcess.binary(context, PT) ?: error("Snowflake client missing ($PT)")
+        val plugin = CoreProcess.binary(context, PT) ?: error(NativeBins.missingMessage(PT))
         val dir = CoreProcess.workDir(context, "snowflake")
         val data = File(dir, "tor").apply { mkdirs() }
         val ptLog = File(dir, "snowflake.log").apply { delete() }

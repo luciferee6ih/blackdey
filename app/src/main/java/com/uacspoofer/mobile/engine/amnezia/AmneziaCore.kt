@@ -1,5 +1,7 @@
 package com.uacspoofer.mobile.engine.amnezia
 
+import com.uacspoofer.mobile.engine.addon.NativeBins
+
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
@@ -12,7 +14,7 @@ import java.io.InputStreamReader
 import java.util.concurrent.TimeUnit
 import org.json.JSONObject
 
-class AmneziaMissingException : IllegalStateException("libamnezia.so is not bundled in this build")
+class AmneziaMissingException : IllegalStateException(NativeBins.missingMessage("libamnezia.so"))
 
 /**
  * One running Amnezia core (`libamnezia.so`, built from `core/amnezia` on upstream amneziawg-go,
@@ -93,7 +95,7 @@ internal class AmneziaCore private constructor(private val process: Process) {
         const val BINARY = "libamnezia.so"
 
         fun binary(context: Context): File? =
-            File(context.applicationInfo.nativeLibraryDir.orEmpty(), BINARY).takeIf { it.isFile }
+            NativeBins.find(context, BINARY)
 
         fun available(context: Context): Boolean = binary(context.applicationContext) != null
 

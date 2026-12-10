@@ -21,7 +21,26 @@
         tools:ignore="MockLocation" />
 
     
+    <!-- Engine add-ons: code-free APKs that carry one engine binary each (see engine/addon). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
     <queries>
+        <package android:name="${applicationId}.addon.lantern" />
+        <package android:name="${applicationId}.addon.foxybox" />
+        <package android:name="${applicationId}.addon.openrung" />
+        <package android:name="${applicationId}.addon.geph" />
+        <package android:name="${applicationId}.addon.snowflake" />
+        <package android:name="${applicationId}.addon.unbounded" />
+        <package android:name="${applicationId}.addon.openvpn" />
+        <package android:name="${applicationId}.addon.sstp" />
+        <package android:name="${applicationId}.addon.fluxcore" />
+        <package android:name="${applicationId}.addon.dnstt" />
+        <package android:name="${applicationId}.addon.opera" />
+        <package android:name="${applicationId}.addon.nulldpi" />
+        <package android:name="${applicationId}.addon.outline" />
+        <package android:name="${applicationId}.addon.amnezia" />
+        <package android:name="${applicationId}.addon.proxyharvest" />
+        <package android:name="${applicationId}.addon.arman" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
@@ -174,5 +193,9 @@
             </intent-filter>
         </receiver>
         -->
+        <!-- Result of an engine add-on install session (explicit PendingIntent from this app only). -->
+        <receiver
+            android:name=".engine.addon.AddonInstallReceiver"
+            android:exported="false" />
     </application>
 </manifest>

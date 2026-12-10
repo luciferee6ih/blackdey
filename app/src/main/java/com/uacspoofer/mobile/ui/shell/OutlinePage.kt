@@ -184,7 +184,7 @@ internal fun OutlinePage(onBack: () -> Unit, onConnect: () -> Unit) {
 
     SubPage(title = "Outline", onBack = onBack, subtitle = "سرورهای داخلی یا کلید Outline خودتان") {
         if (!available) item(key = "missing") {
-            SNote("هستهٔ Outline در این نسخه از برنامه نیست (فقط در نسخه‌های arm64-v8a و armeabi-v7a ساخته‌شده در GitHub هست).", tone = LocalSx.current.warn)
+            AddonMissingNote(com.uacspoofer.mobile.engine.EngineMode.OUTLINE)
         }
         if (library.storageError) item(key = "storage") {
             SNote("فضای امن کلیدهای Outline خوانده نشد. با «پاک کردن همه» از نو شروع کنید.", tone = LocalSx.current.bad)

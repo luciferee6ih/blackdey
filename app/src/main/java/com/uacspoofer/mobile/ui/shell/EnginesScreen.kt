@@ -86,8 +86,22 @@ internal fun EnginesScreen(onBack: () -> Unit, onOpen: (Route) -> Unit, contentP
     var toast by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(toast) { if (toast != null) { kotlinx.coroutines.delay(2_400L); toast = null } }
 
+    var addonPrompt by remember { mutableStateOf<com.uacspoofer.mobile.engine.addon.EngineAddon?>(null) }
     fun pick(choice: EngineChoice) {
-        if (!EngineChoice.apply(context, choice)) toast = "برای تغییر موتور، اول اتصال را قطع کنید"
+        if (!EngineChoice.apply(context, choice)) {
+            toast = "برای تغییر موتور، اول اتصال را قطع کنید"
+            return
+        }
+        addonPrompt = missingAddons(context, choice.mode).firstOrNull()
+    }
+    addonPrompt?.let { addon ->
+        SConfirmDialog(
+            title = "افزونه لازم است",
+            text = com.uacspoofer.mobile.engine.addon.NativeBins.missingMessage(addon),
+            confirm = "نصب افزونه",
+            onConfirm = { addonPrompt = null; onOpen(Route.ENGINE_ADDONS) },
+            onDismiss = { addonPrompt = null },
+        )
     }
 
     Box(Modifier.fillMaxSize()) {

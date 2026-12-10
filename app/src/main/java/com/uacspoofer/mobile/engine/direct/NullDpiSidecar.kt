@@ -1,5 +1,7 @@
 package com.uacspoofer.mobile.engine.direct
 
+import com.uacspoofer.mobile.engine.addon.NativeBins
+
 import android.content.Context
 import android.os.Process as AndroidProcess
 import android.os.SystemClock
@@ -51,8 +53,7 @@ internal class NullDpiSidecar private constructor(
         const val START_TIMEOUT_MS = 15_000L
 
         fun binary(context: Context): File? {
-            val f = File(context.applicationContext.applicationInfo.nativeLibraryDir, LIB_NAME)
-            return f.takeIf { it.isFile && it.canExecute() }
+            return NativeBins.find(context, LIB_NAME)
         }
 
         fun isBundled(context: Context): Boolean = binary(context) != null
@@ -67,7 +68,7 @@ internal class NullDpiSidecar private constructor(
             settings: NullDpiSettings = NullDpiSettings.load(context),
             readyTimeoutMs: Long = START_TIMEOUT_MS,
         ): NullDpiSidecar {
-            val bin = binary(context) ?: error("libnulldpi.so not bundled")
+            val bin = binary(context) ?: error(NativeBins.missingMessage(LIB_NAME))
             val port = pickFreeLoopbackPort()
             val args = NullDpiArgs.buildServe(
                 socksPort = port,

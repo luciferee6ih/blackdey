@@ -1,5 +1,7 @@
 package com.uacspoofer.mobile.engine.foxy.arman
 
+import com.uacspoofer.mobile.engine.addon.NativeBins
+
 import android.content.Context
 import com.uacspoofer.mobile.engine.foxy.AppLogger
 import com.uacspoofer.mobile.engine.tor.TorExec
@@ -14,7 +16,7 @@ import java.util.concurrent.ConcurrentLinkedDeque
 import java.util.concurrent.TimeUnit
 import org.json.JSONObject
 
-class ArmanBinaryMissingException : IllegalStateException("libarman.so is not bundled")
+class ArmanBinaryMissingException : IllegalStateException(NativeBins.missingMessage("libarman.so"))
 
 class ArmanCoreStartException(
     val code: String,
@@ -54,8 +56,7 @@ internal class ArmanCore(context: Context) {
     @Volatile var socksPort: Int = 0
         private set
 
-    fun binary(): File? = File(appContext.applicationInfo.nativeLibraryDir.orEmpty(), BINARY)
-        .takeIf { it.isFile }
+    fun binary(): File? = NativeBins.find(appContext, BINARY)
 
     fun isRunning(): Boolean = runCatching { process?.isAlive == true }.getOrDefault(false)
 

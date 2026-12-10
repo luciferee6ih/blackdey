@@ -1,5 +1,7 @@
 package com.uacspoofer.mobile.engine.opera
 
+import com.uacspoofer.mobile.engine.addon.NativeBins
+
 import android.content.Context
 import com.uacspoofer.mobile.engine.chain.legs.CoreProcess
 import com.uacspoofer.mobile.logging.AppLogRepository
@@ -11,7 +13,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-class OperaProxyMissingException : IllegalStateException("opera-proxy binary not bundled")
+class OperaProxyMissingException : IllegalStateException(NativeBins.missingMessage("libopera_proxy.so"))
 
 /**
  * Manages the `libopera_proxy.so` child process using [CoreProcess] helpers, exposing a local

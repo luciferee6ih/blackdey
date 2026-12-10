@@ -159,6 +159,11 @@ object AutoConnector {
                         !runCatching { com.uacspoofer.mobile.engine.chain.ChainAvailability.hasInputs(app, spec) }.getOrDefault(false)
                     )
             }
+            // An engine whose binary ships as an add-on is only tried once that add-on is installed.
+            .filterNot { mode ->
+                com.uacspoofer.mobile.engine.addon.EngineAddons.forMode(mode)
+                    .any { !com.uacspoofer.mobile.engine.addon.NativeBins.isAvailable(app, it) }
+            }
             .ifEmpty { listOf(EngineModeStore.get(app).snapshot()) }
         job = scope.launch {
             val engines = EngineModeStore.get(app)

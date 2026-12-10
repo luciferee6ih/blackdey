@@ -105,10 +105,7 @@ internal fun OpenRungPage(onBack: () -> Unit, onConnect: () -> Unit) {
     SubPage(title = "OpenRung", onBack = onBack, subtitle = "شبکه رله‌های OpenRung (پروسه مستقل GPL-3.0)") {
         if (!bundled) {
             item(key = "missing") {
-                SNote(
-                    "فایل libopenrung_proxy.so در این بیلد نیست. ابتدا workflow «Build OpenRung Binary» را اجرا کنید.",
-                    tone = sx.warn,
-                )
+                AddonMissingNote(com.uacspoofer.mobile.engine.EngineMode.OPENRUNG)
             }
         }
 

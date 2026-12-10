@@ -1,5 +1,7 @@
 package com.uacspoofer.mobile.engine.foxy
 
+import com.uacspoofer.mobile.engine.addon.NativeBins
+
 import android.content.Context
 import com.uacspoofer.mobile.engine.tor.TorExec
 import java.io.File
@@ -11,7 +13,7 @@ import java.util.concurrent.TimeUnit
 import org.json.JSONArray
 import org.json.JSONObject
 
-class FoxyBinaryMissingException : IllegalStateException("libfoxybox.so is not bundled")
+class FoxyBinaryMissingException : IllegalStateException(NativeBins.missingMessage("libfoxybox.so"))
 class FoxyUnusableException(message: String) : IllegalStateException(message)
 
 /**
@@ -35,8 +37,7 @@ internal class FoxyBox(context: Context) {
     @Volatile var port: Int = 0
         private set
 
-    fun binary(): File? = File(appContext.applicationInfo.nativeLibraryDir.orEmpty(), BINARY)
-        .takeIf { it.isFile }
+    fun binary(): File? = NativeBins.find(appContext, BINARY)
 
     fun isRunning(): Boolean = runCatching { process?.isAlive == true }.getOrDefault(false)
 

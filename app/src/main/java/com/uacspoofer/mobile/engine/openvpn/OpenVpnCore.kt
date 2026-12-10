@@ -1,5 +1,7 @@
 package com.uacspoofer.mobile.engine.openvpn
 
+import com.uacspoofer.mobile.engine.addon.NativeBins
+
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
@@ -12,7 +14,7 @@ import java.io.InputStreamReader
 import java.util.concurrent.TimeUnit
 import org.json.JSONObject
 
-class OpenVpnMissingException : IllegalStateException("libopenvpn.so is not bundled in this build")
+class OpenVpnMissingException : IllegalStateException(NativeBins.missingMessage("libopenvpn.so"))
 
 /**
  * One running OpenVPN core (`libopenvpn.so`, built from `core/openvpn` on the minivpn client and
@@ -115,7 +117,7 @@ internal class OpenVpnCore private constructor(private val process: Process) {
         const val BINARY = "libopenvpn.so"
 
         fun binary(context: Context): File? =
-            File(context.applicationInfo.nativeLibraryDir.orEmpty(), BINARY).takeIf { it.isFile }
+            NativeBins.find(context, BINARY)
 
         fun available(context: Context): Boolean = binary(context.applicationContext) != null
 

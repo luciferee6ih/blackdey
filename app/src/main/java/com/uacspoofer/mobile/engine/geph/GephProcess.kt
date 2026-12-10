@@ -1,5 +1,7 @@
 package com.uacspoofer.mobile.engine.geph
 
+import com.uacspoofer.mobile.engine.addon.NativeBins
+
 import android.content.Context
 import android.util.Log
 import com.uacspoofer.mobile.engine.tor.TorExec
@@ -41,7 +43,7 @@ internal class GephProcess private constructor(val name: String, private val pro
         const val BINARY = "libgeph.so"
 
         fun binary(context: Context): File? =
-            File(context.applicationInfo.nativeLibraryDir.orEmpty(), BINARY).takeIf { it.isFile }
+            NativeBins.find(context, BINARY)
 
         /**
          * Starts the engine with [configFile]. [onLine] gets every line it prints (ANSI stripped);
@@ -107,4 +109,4 @@ internal class GephProcess private constructor(val name: String, private val pro
     }
 }
 
-class GephMissingException : IllegalStateException("libgeph.so is not bundled in this build")
+class GephMissingException : IllegalStateException(NativeBins.missingMessage("libgeph.so"))

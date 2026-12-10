@@ -1,5 +1,7 @@
 package com.uacspoofer.mobile.engine.sstp
 
+import com.uacspoofer.mobile.engine.addon.NativeBins
+
 import android.content.Context
 import android.os.SystemClock
 import com.uacspoofer.mobile.logging.AppLogRepository
@@ -17,7 +19,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
-class SstpMissingException : IllegalStateException("sstp-proxy binary not bundled")
+class SstpMissingException : IllegalStateException(NativeBins.missingMessage("libsstp_proxy.so"))
 
 internal class SstpProcess private constructor(
     private val process: Process,
@@ -48,8 +50,7 @@ internal class SstpProcess private constructor(
         const val START_TIMEOUT_MS = 15_000L
 
         fun binary(context: Context): File? {
-            val f = File(context.applicationContext.applicationInfo.nativeLibraryDir, LIB_NAME)
-            return f.takeIf { it.isFile && it.canExecute() }
+            return NativeBins.find(context, LIB_NAME)
         }
 
         fun isBundled(context: Context): Boolean = binary(context) != null

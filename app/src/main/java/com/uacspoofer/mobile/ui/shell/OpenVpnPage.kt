@@ -121,7 +121,7 @@ internal fun OpenVpnPage(onBack: () -> Unit, onConnect: () -> Unit) {
 
     SubPage(title = "OpenVPN", onBack = onBack, subtitle = "سرورهای داوطلب VPN Gate یا پروفایل .ovpn خودتان") {
         if (!available) item(key = "missing") {
-            SNote("هستهٔ OpenVPN در این نسخه از برنامه نیست (فقط در نسخه‌های arm64-v8a و armeabi-v7a ساخته‌شده در GitHub هست).", tone = LocalSx.current.warn)
+            AddonMissingNote(com.uacspoofer.mobile.engine.EngineMode.OPENVPN)
         }
         if (library.storageError) item(key = "storage") {
             SNote("فضای امن پروفایل‌های OpenVPN خوانده نشد. با «پاک کردن همه» از نو شروع کنید.", tone = LocalSx.current.bad)

@@ -74,6 +74,7 @@ import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.MyLocation
@@ -305,9 +306,17 @@ internal fun SettingsScreen(
                     routes.forEachIndexed { i, (t, summary) ->
                         SettingsNavRow(
                             icon = t.first, title = t.second, summary = summary, isPersian = isPersian,
-                            showDivider = i < routes.lastIndex, onClick = { onOpen(t.third) },
+                            showDivider = true, onClick = { onOpen(t.third) },
                         )
                     }
+                    SettingsNavRow(
+                        icon = Icons.Outlined.Extension,
+                        title = "افزونه موتورها",
+                        summary = "دانلود و نصب موتورهای جداگانه (Lantern، Geph، OpenVPN و…)",
+                        isPersian = isPersian,
+                        showDivider = false,
+                        onClick = { onOpen(com.uacspoofer.mobile.ui.shell.Route.ENGINE_ADDONS) },
+                    )
                 }
             }
             item(key = "version") {

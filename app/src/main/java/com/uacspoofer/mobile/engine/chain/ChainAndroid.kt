@@ -1,5 +1,7 @@
 package com.uacspoofer.mobile.engine.chain
 
+import com.uacspoofer.mobile.engine.addon.NativeBins
+
 import android.content.Context
 import com.uacspoofer.mobile.engine.openvpn.OpenVpnExitCheck
 import com.uacspoofer.mobile.engine.tor.TorDaemon
@@ -54,17 +56,20 @@ internal object ChainAvailability {
                 }
             }
             ChainInner.GEPH -> "Geph cannot dial through a local proxy"
-            ChainInner.LANTERN -> if (File(libs, "liblantern.so").isFile) null else "Lantern core (liblantern.so) missing"
-            ChainInner.UNBOUNDED -> if (File(libs, "libunbounded.so").isFile) null else "Unbounded consumer (libunbounded.so) missing"
-            ChainInner.DONATED_QUIC -> if (File(libs, "libfoxybox.so").isFile) null else "sing-box core (libfoxybox.so) missing"
-            ChainInner.DNSTT -> if (File(libs, "libdnstt.so").isFile) null else "dnstt client (libdnstt.so) missing"
+            ChainInner.LANTERN -> addonMissing(context, "liblantern.so")
+            ChainInner.UNBOUNDED -> addonMissing(context, "libunbounded.so")
+            ChainInner.DONATED_QUIC -> addonMissing(context, "libfoxybox.so")
+            ChainInner.DNSTT -> addonMissing(context, "libdnstt.so")
             ChainInner.SNOWFLAKE -> when {
                 TorDaemon(context).locateTorBinary() == null -> "Tor core missing"
-                !File(libs, "libsnowflake.so").isFile -> "Snowflake client (libsnowflake.so) missing"
+                NativeBins.find(context, "libsnowflake.so") == null -> NativeBins.missingMessage("libsnowflake.so")
                 else -> null
             }
         }
     }
+
+    private fun addonMissing(context: Context, lib: String): String? =
+        if (NativeBins.find(context, lib) != null) null else NativeBins.missingMessage(lib)
 
     fun available(context: Context, spec: ChainSpec): Boolean = missing(context, spec) == null
 

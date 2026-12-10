@@ -141,7 +141,7 @@ internal fun GephPage(onBack: () -> Unit, onConnect: () -> Unit, onOpenCountries
 
     SubPage(title = "Geph", onBack = onBack, subtitle = "رایگان · بدون ایمیل و فایل") {
         if (!available) item(key = "missing") {
-            SNote("موتور Geph در این نسخه از برنامه نیست (فقط در نسخه‌های arm64-v8a و armeabi-v7a ساخته‌شده در GitHub هست).", tone = sx.warn)
+            AddonMissingNote(com.uacspoofer.mobile.engine.EngineMode.GEPH)
         }
         item(key = "account") {
             SGroup(

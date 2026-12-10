@@ -1,5 +1,7 @@
 package com.uacspoofer.mobile.engine.chain.legs
 
+import com.uacspoofer.mobile.engine.addon.NativeBins
+
 import android.content.Context
 import android.os.SystemClock
 import com.uacspoofer.mobile.engine.chain.Socks5Greeting
@@ -56,7 +58,7 @@ internal class CoreProcess private constructor(private val process: Process, pri
 
     companion object {
         fun binary(context: Context, libName: String): File? =
-            File(context.applicationInfo.nativeLibraryDir.orEmpty(), libName).takeIf { it.isFile }
+            NativeBins.find(context, libName)
 
         fun workDir(context: Context, name: String): File =
             File(context.applicationContext.noBackupFilesDir, "core-$name").apply { mkdirs() }
@@ -70,7 +72,7 @@ internal class CoreProcess private constructor(private val process: Process, pri
             executable: File? = null,
             onLine: (String) -> Unit = {},
         ): CoreProcess {
-            val bin = executable ?: binary(context, libName) ?: error("$libName is not bundled in this build")
+            val bin = executable ?: binary(context, libName) ?: error(NativeBins.missingMessage(libName))
             val dir = workDir(context, name.lowercase().filter { it.isLetterOrDigit() })
             val attempts = listOfNotNull(
                 TorExec.argv(bin, args),
