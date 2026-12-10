@@ -1,5 +1,9 @@
 package com.uacspoofer.mobile.ui.shell
 
+import kotlinx.coroutines.launch
+import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -545,6 +549,49 @@ private fun MapTooltip(location: CurrentLocation, homeIp: String, homeCode: Stri
         Spacer(Modifier.height(2.dp))
         SText(if (connected) "IP شما" else "IP فعلی (محافظت نشده)", size = 11.sp, color = sx.textDim)
         SText(ip, size = 14.sp, weight = FontWeight.Bold, color = if (connected) sx.accent else sx.bad, ltr = true, latin = true)
+        Spacer(Modifier.height(4.dp))
+        MapPingRow(connected)
+    }
+}
+
+/**
+ * «پینگ» on the map card: the live tunnel ping while connected (the number the app already
+ * measures), and a button that measures once on demand — through the tunnel when connected,
+ * over the phone's own network when not. Nothing repeats from here.
+ */
+@Composable
+private fun MapPingRow(connected: Boolean) {
+    val sx = LocalSx.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val metrics by com.uacspoofer.mobile.vpn.ConnectionMetricsStore.metrics.collectAsStateWithLifecycle()
+    var manual by remember(connected) { mutableStateOf<Long?>(null) }
+    var failed by remember(connected) { mutableStateOf(false) }
+    var busy by remember(connected) { mutableStateOf(false) }
+    val shown = if (connected) (manual ?: metrics.latencyMs) else manual
+    val measuring = busy || (connected && shown == null && metrics.isMeasuringLatency)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        SText(if (connected) "پینگ" else "پینگ اینترنت", size = 11.sp, color = sx.textDim)
+        Spacer(Modifier.width(6.dp))
+        PingPill(shown, measuring = measuring, failed = failed && shown == null)
+        Spacer(Modifier.width(6.dp))
+        Box(
+            Modifier.size(26.dp).clip(CircleShape).background(sx.accent.copy(alpha = 0.14f))
+                .sxClick {
+                    if (busy) return@sxClick
+                    busy = true
+                    failed = false
+                    scope.launch {
+                        val ms = runCatching { com.uacspoofer.mobile.vpn.LivePing.measureOnDemand(context, connected) }.getOrNull()
+                        manual = ms
+                        failed = ms == null
+                        busy = false
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Outlined.Speed, "گرفتن پینگ", tint = sx.accent, modifier = Modifier.size(15.dp))
+        }
     }
 }
 

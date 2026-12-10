@@ -10,6 +10,8 @@ internal data class BatterySettings(
     val slowBackgroundStats: Boolean = false,
     val slowNotification: Boolean = false,
     val staticHomeEffects: Boolean = false,
+    /** App closed: only the tunnel runs (no live notification speed, slow stats). On by default. */
+    val tunnelOnlyWhenClosed: Boolean = true,
 ) {
     fun score(connectionCheck: Boolean?): Int {
         val applicable = listOfNotNull(connectionCheck, slowBackgroundStats, slowNotification, staticHomeEffects)
@@ -28,7 +30,8 @@ internal enum class BatteryPreset(val settings: BatterySettings) {
     ));
 
     fun forEngine(current: BatterySettings, direct: Boolean): BatterySettings =
-        if (direct) settings else settings.copy(lightDirectChecks = current.lightDirectChecks)
+        (if (direct) settings else settings.copy(lightDirectChecks = current.lightDirectChecks))
+            .copy(tunnelOnlyWhenClosed = current.tunnelOnlyWhenClosed)
 }
 
 internal class BatterySettingsStore private constructor(context: Context) {
@@ -39,6 +42,7 @@ internal class BatterySettingsStore private constructor(context: Context) {
             slowBackgroundStats = prefs.getBoolean("slow_background_stats", false),
             slowNotification = prefs.getBoolean("slow_notification", false),
             staticHomeEffects = prefs.getBoolean("static_home_effects", false),
+            tunnelOnlyWhenClosed = prefs.getBoolean("tunnel_only_closed", true),
         ),
     )
     val settings = mutableSettings.asStateFlow()
@@ -52,6 +56,7 @@ internal class BatterySettingsStore private constructor(context: Context) {
             .putBoolean("slow_background_stats", value.slowBackgroundStats)
             .putBoolean("slow_notification", value.slowNotification)
             .putBoolean("static_home_effects", value.staticHomeEffects)
+            .putBoolean("tunnel_only_closed", value.tunnelOnlyWhenClosed)
             .apply()
         mutableSettings.value = value
     }

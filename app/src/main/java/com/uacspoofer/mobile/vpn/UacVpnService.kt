@@ -2588,7 +2588,7 @@ class UacVpnService : VpnService() {
     // Screen off: the counters are cumulative, so a slower read loses no traffic, it only
     // updates the (unseen) numbers less often. Not used for tunnel recovery.
     private fun statsIntervalMs(): Long =
-        if (!isScreenInteractive()) {
+        if (!uiWorkWanted()) {
             STATS_INTERVAL_SCREEN_OFF_MS
         } else if (batterySettings.snapshot().slowNotification) {
             BATTERY_NOTIFICATION_INTERVAL_MS
@@ -2696,6 +2696,15 @@ class UacVpnService : VpnService() {
     private fun isScreenInteractive(): Boolean = runCatching {
         getSystemService(PowerManager::class.java)?.isInteractive ?: true
     }.getOrDefault(true)
+
+    /**
+     * Screen on AND someone can see the result: with «فقط تونل وقتی برنامه بسته است» on and the
+     * app closed, UI-only work (live notification speed, fast stats) sleeps like screen-off.
+     * Tunnel health and network watch do not use this.
+     */
+    private fun uiWorkWanted(): Boolean =
+        isScreenInteractive() &&
+            (com.uacspoofer.mobile.core.AppVisibility.visible || !batterySettings.snapshot().tunnelOnlyWhenClosed)
 
     private fun startHealthMonitor(token: Long) {
         healthJob?.cancel()
@@ -3320,9 +3329,10 @@ class UacVpnService : VpnService() {
             notificationTrafficJob?.cancel()
             notificationTrafficToken = token
             val job = serviceScope.launch {
+                var leanPosted = false
                 while (true) {
                     if (token != generation.get() || !resourcesActive || !notificationTrafficLive) return@launch
-                    val interactive = isScreenInteractive()
+                    val interactive = uiWorkWanted()
                     if (
                         ConnectionStateStore.state.value == ConnectionState.CONNECTED &&
                         !VpnPauseStore.isPaused() &&
@@ -3344,6 +3354,24 @@ class UacVpnService : VpnService() {
                             }
                         }
                     }
+                    if (!interactive && isScreenInteractive() && !leanPosted &&
+                        ConnectionStateStore.state.value == ConnectionState.CONNECTED
+                    ) {
+                        // App closed (tunnel only): swap the live speed for plain totals once, so the
+                        // shade never shows a frozen speed.
+                        leanPosted = true
+                        val traffic = TrafficStatsStore.stats.value
+                        val still = buildNotification(
+                            connectionNotificationText(true),
+                            NotificationTrafficMeter.downText(traffic, false) to NotificationTrafficMeter.upText(traffic, false),
+                        )
+                        synchronized(notificationTrafficLock) {
+                            if (notificationTrafficLive && notificationTrafficToken == token) {
+                                runCatching { getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, still) }
+                            }
+                        }
+                    }
+                    if (interactive) leanPosted = false
                     if (!interactive) {
                         // Nothing is posted while the screen is off: no reason to wake every second.
                         sleepUnlessScreenOn(STATS_INTERVAL_SCREEN_OFF_MS)

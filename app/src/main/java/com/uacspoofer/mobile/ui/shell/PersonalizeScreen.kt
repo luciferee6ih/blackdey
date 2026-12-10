@@ -1,5 +1,11 @@
 package com.uacspoofer.mobile.ui.shell
 
+import kotlinx.coroutines.launch
+
+import androidx.compose.material.icons.outlined.Delete
+
+import androidx.compose.material.icons.outlined.Image
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -54,6 +60,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable
 fun PersonalizeScreen(onBack: () -> Unit, contentPadding: PaddingValues) {
+    val heroContext = LocalContext.current
+    val heroScope = androidx.compose.runtime.rememberCoroutineScope()
+    val pickHero = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri != null) heroScope.launch {
+            if (HeroImageStore.setFromUri(heroContext, uri)) ShellPrefsStore.get(heroContext).update { it.copy(hero = HeroStyle.IMAGE) }
+        }
+    }
     val context = LocalContext.current
     val sx = LocalSx.current
     val store = remember(context) { ShellPrefsStore.get(context) }
@@ -175,7 +190,11 @@ fun PersonalizeScreen(onBack: () -> Unit, contentPadding: PaddingValues) {
                         Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
                             .background(if (on) sx.accent.copy(alpha = 0.12f) else sx.surfaceHigh.copy(alpha = 0.4f))
                             .then(if (on) Modifier.border(1.5.dp, sx.accent, RoundedCornerShape(16.dp)) else Modifier)
-                            .sxClick { store.update { it.copy(hero = h) } }.padding(vertical = 10.dp),
+                            .sxClick {
+                                if (h == HeroStyle.IMAGE && !HeroImageStore.hasImage(context)) {
+                                    pickHero.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                } else store.update { it.copy(hero = h) }
+                            }.padding(vertical = 10.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         CompositionLocalProvider(LocalSx provides sx.copy(hero = h)) {
@@ -184,6 +203,18 @@ fun PersonalizeScreen(onBack: () -> Unit, contentPadding: PaddingValues) {
                         Spacer(Modifier.height(6.dp))
                         SText(h.fa, size = 12.5.sp, color = if (on) sx.accent else sx.textDim)
                     }
+                }
+            }
+        }
+        if (p.hero == HeroStyle.IMAGE) item(key = "hero-img") {
+            SGroup(footer = "عکس کوچک و بهینه ذخیره می‌شود و روی باتری اثری ندارد.") {
+                SRow(Icons.Outlined.Image, "انتخاب عکس از گالری", "عکس بالای صفحه‌ی اصلی") {
+                    pickHero.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
+                }
+                RowDivider()
+                SRow(Icons.Outlined.Delete, "حذف عکس", "برگشت به سه کمان") {
+                    HeroImageStore.clear(context)
+                    store.update { it.copy(hero = HeroStyle.ARCS) }
                 }
             }
         }

@@ -104,6 +104,10 @@ internal fun BatteryPage(onBack: () -> Unit) {
         }
         item(key = "switches") {
             SGroup("صرفه‌جویی جزئی") {
+                SToggleRow(Icons.Outlined.BatteryChargingFull, "فقط تونل وقتی برنامه بسته است", "با بستن برنامه فقط اتصال کار می‌کند؛ سرعت زنده‌ی اعلان و آمار سریع خاموش می‌شوند", settings.tunnelOnlyWhenClosed) {
+                    store.save(settings.copy(tunnelOnlyWhenClosed = it))
+                }
+                RowDivider()
                 if (mode.isDirect) {
                     SToggleRow(Icons.Outlined.NetworkCheck, "بررسی سبک Direct", "وقتی صفحه خاموش است، اتصال Direct کمتر بررسی می‌شود", settings.lightDirectChecks) {
                         store.save(settings.copy(lightDirectChecks = it))

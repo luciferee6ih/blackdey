@@ -112,17 +112,17 @@ private fun darkColors(p: ShellPrefs, amoled: Boolean, anim: AnimLevel): SxColor
     val bg = if (amoled) Color(0xFF000000) else Color(0xFF14232B)
     return SxColors(
         light = false, bgTop = bg, bgBottom = bg,
-        surface = if (amoled) Color(0xFF111A1F) else Color(0xFF1C2F38),
-        surfaceHigh = if (amoled) Color(0xFF1B262C) else Color(0xFF24414C),
-        stroke = if (amoled) Color(0xFF22303A) else Color(0xFF28404B),
+        surface = if (amoled) Color(0xFF0F1013) else Color(0xFF1C2F38),
+        surfaceHigh = if (amoled) Color(0xFF1A1C21) else Color(0xFF24414C),
+        stroke = if (amoled) Color(0xFF25282E) else Color(0xFF28404B),
         text = Color(0xFFEEF3F4), textDim = Color(0xFF9AABB2), textFaint = Color(0xFF6E828B),
         accent = accent, onAccent = Color(0xFF0E2A20),
         good = accent, warn = Color(0xFFE0A100), bad = Color(0xFFE57373),
         radius = p.radius.dp, textScale = p.textScale, compact = p.compact, button = p.button, anim = anim,
-        nav = if (amoled) Color(0xFF0B1013) else Color(0xFF182A33),
-        mapSea = if (amoled) Color(0xFF0B1013) else Color(0xFF18303A),
-        mapLand = if (amoled) Color(0xFF2A3338) else Color(0xFF454B4E),
-        mapBorder = if (amoled) Color(0xFF0B1013) else Color(0xFF18303A),
+        nav = if (amoled) Color(0xFF07080A) else Color(0xFF182A33),
+        mapSea = if (amoled) Color(0xFF08090B) else Color(0xFF18303A),
+        mapLand = if (amoled) Color(0xFF26292E) else Color(0xFF454B4E),
+        mapBorder = if (amoled) Color(0xFF08090B) else Color(0xFF18303A),
     )
 }
 

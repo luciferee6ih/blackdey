@@ -46,6 +46,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.unit.dp
 import com.uacspoofer.mobile.core.ConnectionState
 
@@ -55,11 +56,11 @@ private data class HeroColors(val band: Color, val outer: Color, val middle: Col
 private fun heroColors(light: Boolean, state: ConnectionState): HeroColors = when {
     light && state == ConnectionState.CONNECTED -> HeroColors(Color(0xFFD9E85A), Color(0xFFC7DC3E), Color(0xFFB4D132), Color(0xFF9EC42A))
     light && state == ConnectionState.CONNECTING -> HeroColors(Color(0xFFEEF1DA), Color(0xFFE5EBC4), Color(0xFFDAE3AA), Color(0xFFCDDA8E))
-    light && state == ConnectionState.ERROR -> HeroColors(Color(0xFFF2E8E6), Color(0xFFEBDCDA), Color(0xFFE3CDCA), Color(0xFFD9BDB9))
+    light && state == ConnectionState.ERROR -> HeroColors(Color(0xFFFBE4E1), Color(0xFFF6CFCA), Color(0xFFF0B8B1), Color(0xFFE89E96))
     light -> HeroColors(Color(0xFFEBE9E2), Color(0xFFE2E0D8), Color(0xFFD6D4CB), Color(0xFFC9C7BE))
     state == ConnectionState.CONNECTED -> HeroColors(Color(0xFF1C3D33), Color(0xFF23503F), Color(0xFF2A6550), Color(0xFF327B60))
     state == ConnectionState.CONNECTING -> HeroColors(Color(0xFF1B3A3E), Color(0xFF214A49), Color(0xFF285854), Color(0xFF2F665F))
-    state == ConnectionState.ERROR -> HeroColors(Color(0xFF33262A), Color(0xFF3E2C30), Color(0xFF4A3237), Color(0xFF55383D))
+    state == ConnectionState.ERROR -> HeroColors(Color(0xFF3A171B), Color(0xFF4D1C22), Color(0xFF64222A), Color(0xFF7C2933))
     else -> HeroColors(Color(0xFF1B3540), Color(0xFF22404C), Color(0xFF2A4C59), Color(0xFF335866))
 }
 
@@ -85,10 +86,18 @@ fun HeroArcs(state: ConnectionState, modifier: Modifier = Modifier) {
         remember { mutableStateOf(-1f) }
     }
     val rippleColor = if (sx.light) Color.White else sx.accent
+    val pageBg = sx.bgTop
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val heroImageState = if (hero == HeroStyle.IMAGE) {
+        androidx.compose.runtime.LaunchedEffect(Unit) { HeroImageStore.ensureLoaded(context) }
+        HeroImageStore.image.collectAsState()
+    } else null
+    val heroImage = heroImageState?.value
     Box(
         // The arcs are circles centred below the hero; clip them to the hero only. The power
         // button is NOT a child of this layer, so it is never cut.
         modifier.clipToBounds().drawWithCache {
+            heroImage // re-cache when the picture changes
             val w = size.width
             val center = Offset(w / 2f, size.height * 1.109f)
             val r1 = w * 0.80f
@@ -104,6 +113,30 @@ fun HeroArcs(state: ConnectionState, modifier: Modifier = Modifier) {
                         drawCircle(inner, r3, center)
                     }
                     HeroStyle.SOLID -> drawRect(middle)
+                    HeroStyle.IMAGE -> {
+                        val img = heroImage
+                        if (img == null) {
+                            drawRect(band)
+                        } else {
+                            // Centre-crop to fill the hero.
+                            val scale = maxOf(size.width / img.width, size.height / img.height)
+                            val sw = (size.width / scale).toInt().coerceAtLeast(1)
+                            val sh = (size.height / scale).toInt().coerceAtLeast(1)
+                            drawImage(
+                                img,
+                                srcOffset = androidx.compose.ui.unit.IntOffset((img.width - sw) / 2, (img.height - sh) / 2),
+                                srcSize = androidx.compose.ui.unit.IntSize(sw, sh),
+                                dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()),
+                            )
+                            // State tint (red on failure) + fade into the page at the bottom.
+                            if (state == ConnectionState.ERROR) drawRect(Color(0xFFE53935).copy(alpha = 0.28f))
+                            drawRect(
+                                androidx.compose.ui.graphics.Brush.verticalGradient(
+                                    0.55f to Color.Transparent, 1f to pageBg,
+                                ),
+                            )
+                        }
+                    }
                     HeroStyle.MINIMAL -> {
                         drawRect(band)
                         drawCircle(inner, r1, center, style = Stroke(thin))

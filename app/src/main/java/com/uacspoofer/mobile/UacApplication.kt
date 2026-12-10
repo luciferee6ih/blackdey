@@ -21,6 +21,9 @@ class UacApplication : Application() {
         UacHomeWidgetProvider.bind(this)
         com.uacspoofer.mobile.extras.SimorghExtras.init(this)
         val mainProcess = android.os.Build.VERSION.SDK_INT < 28 || getProcessName() == packageName
-        if (mainProcess) com.uacspoofer.mobile.simorgh.SimorghRuntime.start(this)
+        if (mainProcess) {
+            com.uacspoofer.mobile.core.AppVisibility.install(this)
+            com.uacspoofer.mobile.simorgh.SimorghRuntime.start(this)
+        }
     }
 }

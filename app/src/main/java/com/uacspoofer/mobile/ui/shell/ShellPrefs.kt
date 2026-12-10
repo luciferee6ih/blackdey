@@ -11,7 +11,7 @@ enum class Skin(val fa: String) { SYSTEM("سیستم"), LIGHT("روشن"), DARK(
 enum class ButtonStyle(val fa: String) { SOFT("نرم"), RING("حلقه"), FILLED("توپر"), PLAIN("ساده") }
 enum class AnimLevel(val fa: String) { FULL("کامل"), REDUCED("کم"), OFF("خاموش") }
 /** Hero look behind the power button. */
-enum class HeroStyle(val fa: String) { ARCS("سه کمان"), SOLID("یک‌رنگ"), MINIMAL("ساده") }
+enum class HeroStyle(val fa: String) { ARCS("سه کمان"), SOLID("یک‌رنگ"), MINIMAL("ساده"), IMAGE("عکس") }
 enum class HomeCard(val fa: String) {
     LOCATION("مکان انتخابی"), SHORTCUTS("مکان هوشمند و اخیر"), MAP("نقشه"),
     TIME("زمان محافظت"), ENGINE("موتور اتصال"), USAGE("مصرف داده"), AUTOCONNECT("اتصال خودکار"),

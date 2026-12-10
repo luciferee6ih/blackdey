@@ -42,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 /** One guide topic: a question and its answer, optionally with a page to open. */
 internal data class GuideItem(val q: String, val a: String, val action: Pair<String, Route>? = null)
@@ -90,6 +91,19 @@ internal val GUIDE: List<GuideSection> = listOf(
         ),
     ),
     GuideSection(
+        "why", "چرا وصل نشد؟", "دلیل‌های رایج، به زبان ساده.",
+        listOf(
+            GuideItem("اینترنت خود گوشی قطع است", "اول بدون وی‌پی‌ان یک سایت ایرانی را باز کنید. اگر باز نشد، مشکل از اینترنت است نه برنامه. روی نقشه «پینگ اینترنت» را بزنید؛ اگر عددی نیامد، شبکه را عوض کنید."),
+            GuideItem("این موتور روی شبکه‌ی شما بسته است", "هر اپراتور چیزهای متفاوتی را می‌بندد. موتور را روی Auto بگذارید تا بعدی را خودش امتحان کند، یا یک موتور دیگر را دستی انتخاب کنید.", "تنظیمات Auto" to Route.AUTO_SETTINGS),
+            GuideItem("کانفیگ شما از کار افتاده", "کانفیگ‌ها تاریخ و حجم دارند. در «سرورها» پینگ بگیرید؛ اگر همه ناموفق بودند، اشتراک را به‌روز کنید یا کانفیگ تازه بگیرید.", "سرورها و کانفیگ‌ها" to Route.SERVERS),
+            GuideItem("وصل شد ولی سایت‌ها باز نمی‌شوند", "یعنی تونل ساخته شده ولی خروجی جواب نمی‌دهد. یک بار قطع و وصل کنید یا کشور دیگری انتخاب کنید. اگر پینگ روی نقشه «ناموفق» است، سرور خروجی مشکل دارد."),
+            GuideItem("ساعت گوشی درست نیست", "اگر ساعت و تاریخ گوشی غلط باشد، اتصال امن ساخته نمی‌شود. در تنظیمات گوشی «ساعت خودکار» را روشن کنید."),
+            GuideItem("یک وی‌پی‌ان دیگر روشن است", "دو وی‌پی‌ان با هم کار نمی‌کنند. برنامه‌ی دیگر را کامل ببندید و دوباره امتحان کنید."),
+            GuideItem("اندروید برنامه را بست", "اگر با خاموش شدن صفحه قطع می‌شود، بلک دی را از بهینه‌سازی باتری خارج کنید.", "باتری و مصرف" to Route.BATTERY),
+            GuideItem("هیچ‌کدام نبود", "از «گزارش مشکل» فایل لاگ را بفرستید تا دقیق بررسی شود.", "گزارش مشکل" to Route.REPORT),
+        ),
+    ),
+    GuideSection(
         "trouble", "حل مشکل", "رایج‌ترین مشکل‌ها و راه حل‌شان.",
         listOf(
             GuideItem("وصل نمی‌شود", "۱) Auto را روشن کنید. ۲) اگر کانفیگ دارید، در «سرورها» پینگ همه را بگیرید و سریع‌ترین را انتخاب کنید. ۳) شبکه را عوض کنید (وای‌فای ↔ موبایل). ۴) اگر باز هم نشد، از «گزارش مشکل» فایل لاگ را بفرستید.", "گزارش مشکل" to Route.REPORT),
@@ -119,11 +133,12 @@ internal fun GuideTab(onOpen: (Route) -> Unit, onOpenEngines: () -> Unit, conten
     var open by rememberSaveable { mutableStateOf("") }
     // Item index of each section header (title row + chips row come first).
     val headerIndex = remember(GUIDE) {
-        var i = 2
+        var i = 3
         GUIDE.associate { s -> (s.key to i).also { i += 1 + s.items.size } }
     }
     LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item(key = "t") { ScreenTitle("راهنما") }
+        item(key = "lastfail") { LastFailureCard(onWhy = { scope.launch { listState.animateScrollToItem(headerIndex["why"] ?: 0) } }) }
         item(key = "chips") {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(GUIDE, key = { it.key }) { s ->
@@ -183,5 +198,21 @@ private fun GuideCard(item: GuideItem, expanded: Boolean, onToggle: () -> Unit, 
                 }
             }
         }
+    }
+}
+
+/** When the last connect attempt failed, its reason sits at the top of the guide with a jump to «چرا وصل نشد؟». */
+@Composable
+private fun LastFailureCard(onWhy: () -> Unit) {
+    val sx = LocalSx.current
+    val state by com.uacspoofer.mobile.core.ConnectionStateStore.state.collectAsStateWithLifecycle()
+    val hint by com.uacspoofer.mobile.core.ConnectionStateStore.errorHint.collectAsStateWithLifecycle()
+    if (state != com.uacspoofer.mobile.core.ConnectionState.ERROR) return
+    Column(Modifier.fillMaxWidth().sxCard(sx).sxClick(onWhy).padding(horizontal = 16.dp, vertical = 14.dp)) {
+        SText("آخرین اتصال برقرار نشد", size = 15.sp, weight = FontWeight.SemiBold, color = sx.bad)
+        Spacer(Modifier.height(4.dp))
+        SText(hint ?: "دلیل دقیق ثبت نشد.", size = 13.sp, color = sx.textDim)
+        Spacer(Modifier.height(8.dp))
+        SChip("چرا وصل نشد؟", selected = true, onClick = onWhy)
     }
 }

@@ -157,6 +157,38 @@ internal object LivePing {
     fun measureChip(socksHost: String, socksPort: Int, timeoutMs: Int): Long? =
         measureChip(socksHost, socksPort, timeoutMs, activeConnection = null, cancelled = null)
 
+    /**
+     * One on-demand ping for the map button: through the tunnel while connected, else straight
+     * over the phone's own network (so the user still sees how their internet responds).
+     * Runs only when tapped; nothing here repeats.
+     */
+    suspend fun measureOnDemand(context: Context, connected: Boolean): Long? = withContext(Dispatchers.IO) {
+        if (connected) return@withContext measureCancellable(context)
+        for (url in CHIP_URLS) {
+            if (!isActive) return@withContext null
+            measureDirectUrl(url, TIMEOUT_MS) ?: continue
+            measureDirectUrl(url, TIMEOUT_MS)?.let { return@withContext it }
+        }
+        null
+    }
+
+    private fun measureDirectUrl(url: String, timeoutMs: Int): Long? = runCatching {
+        val started = System.nanoTime()
+        val connection = URL(url).openConnection(Proxy.NO_PROXY) as HttpURLConnection
+        try {
+            connection.connectTimeout = timeoutMs
+            connection.readTimeout = timeoutMs
+            connection.instanceFollowRedirects = false
+            connection.setRequestProperty("Connection", "close")
+            check(connection.responseCode in 200..399) { "HTTP ${connection.responseCode}" }
+            ((System.nanoTime() - started) / 1_000_000L).coerceAtLeast(1L)
+        } finally {
+            runCatching { connection.inputStream?.close() }
+            runCatching { connection.errorStream?.close() }
+            runCatching { connection.disconnect() }
+        }
+    }.getOrNull()
+
     private fun measureChip(
         socksHost: String,
         socksPort: Int,
