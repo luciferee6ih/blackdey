@@ -87,6 +87,7 @@ internal class SocksTunRelay {
         } catch (error: Throwable) {
             runCatching { stop() }
             AppLogRepository.error(LogSource.TUN, "[TUN] ${backend.label} initialization failed", error)
+            if (error is InterruptedException) Thread.currentThread().interrupt()
             if (backend == TunBackend.HEV || error is InterruptedException) throw error
             val persian = LanguageStore.get(service).snapshot() == DrawerLanguage.PERSIAN
             val message = if (persian) {
@@ -129,9 +130,13 @@ internal class SocksTunRelay {
         if (handle != 0L) {
             val stopping = handle
             handle = 0L
-            ZeptunNative.stop(stopping)
+            runCatching { ZeptunNative.stop(stopping) }
+                .onFailure { AppLogRepository.warning(LogSource.TUN, "[TUN] Zeptun stop failed", it) }
         }
-        if (backend == TunBackend.HEV) HevSocks5Tunnel.TProxyStopService()
+        if (backend == TunBackend.HEV) {
+            runCatching { HevSocks5Tunnel.TProxyStopService() }
+                .onFailure { AppLogRepository.warning(LogSource.TUN, "[TUN] HEV stop failed", it) }
+        }
         if (backend != null) AppLogRepository.info(LogSource.TUN, "[TUN] ${backend.label} stopped")
     }
 

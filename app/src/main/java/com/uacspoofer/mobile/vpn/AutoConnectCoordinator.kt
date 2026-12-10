@@ -22,13 +22,17 @@ enum class AutoConnectOrigin {
 }
 
 object AutoConnectCoordinator {
+    private val watchLock = Any()
     @Volatile private var watching = false
     @Volatile private var appContext: Context? = null
 
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             val context = appContext ?: return
-            tryStart(context, AutoConnectOrigin.NETWORK)
+            runCatching { tryStart(context, AutoConnectOrigin.NETWORK) }
+                .onFailure {
+                    AppLogRepository.warning(LogSource.SERVICE, "Auto-connect onAvailable failed", it)
+                }
         }
     }
 
@@ -37,16 +41,19 @@ object AutoConnectCoordinator {
         appContext = app
         NetworkGuardStore.get(app)
         if (watching) return
-        val connectivity = app.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-            ?: return
-        val request = NetworkRequest.Builder()
-            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-            .build()
-        runCatching { connectivity.registerNetworkCallback(request, networkCallback) }
-            .onSuccess { watching = true }
-            .onFailure {
-                AppLogRepository.warning(LogSource.SERVICE, "Auto-connect network watch failed", it)
-            }
+        synchronized(watchLock) {
+            if (watching) return
+            val connectivity = app.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                ?: return
+            val request = NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .build()
+            runCatching { connectivity.registerNetworkCallback(request, networkCallback) }
+                .onSuccess { watching = true }
+                .onFailure {
+                    AppLogRepository.warning(LogSource.SERVICE, "Auto-connect network watch failed", it)
+                }
+        }
     }
 
     fun tryStart(context: Context, origin: AutoConnectOrigin): Boolean {

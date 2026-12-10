@@ -21,7 +21,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import com.uacspoofer.mobile.BuildConfig
 import com.uacspoofer.mobile.core.ConnectionState
 import com.uacspoofer.mobile.core.ConnectionStateStore
@@ -36,12 +38,10 @@ import com.uacspoofer.mobile.vpn.AutoConnectOrigin
 import com.uacspoofer.mobile.vpn.ConnectionMetricsStore
 import com.uacspoofer.mobile.vpn.LivePing
 import com.uacspoofer.mobile.vpn.MonthlyTrafficStore
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     /**
@@ -168,30 +168,45 @@ class MainActivity : ComponentActivity() {
         handleQuickTileIntent(intent)
     }
 
-    private suspend fun runForegroundPingLoop() = coroutineScope {
-        var awaitingFirst = true
-        while (isActive) {
-            if (ConnectionStateStore.state.value != ConnectionState.CONNECTED) {
-                awaitingFirst = true
-                // Suspend until connected instead of waking every 400 ms while idle.
-                ConnectionStateStore.state.first { it == ConnectionState.CONNECTED }
-                continue
+    private suspend fun runForegroundPingLoop() {
+        ConnectionStateStore.state
+            .map { it == ConnectionState.CONNECTED }
+            .distinctUntilChanged()
+            .collectLatest { connected ->
+                if (!connected) return@collectLatest
+                pingWhileConnected()
             }
+    }
+
+    private suspend fun pingWhileConnected() {
+        val ctx = currentCoroutineContext()
+        var awaitingFirst = true
+        while (currentCoroutineContext().isActive && ConnectionStateStore.state.value == ConnectionState.CONNECTED) {
             if (awaitingFirst) {
                 delay(LivePing.SETTLE_MS)
-                if (ConnectionStateStore.state.value != ConnectionState.CONNECTED) continue
+                if (ConnectionStateStore.state.value != ConnectionState.CONNECTED) return
                 awaitingFirst = false
             }
             LivePing.awaitChipSlot(this@MainActivity) {
-                isActive && ConnectionStateStore.state.value == ConnectionState.CONNECTED
+                ctx.isActive && ConnectionStateStore.state.value == ConnectionState.CONNECTED
             }
-            if (!isActive || ConnectionStateStore.state.value != ConnectionState.CONNECTED) continue
-            if (ConnectionMetricsStore.metrics.value.latencyMs == null) {
+            if (!currentCoroutineContext().isActive || ConnectionStateStore.state.value != ConnectionState.CONNECTED) return
+            val startedMeasurement = ConnectionMetricsStore.metrics.value.latencyMs == null
+            if (startedMeasurement) {
                 ConnectionMetricsStore.beginLatencyMeasurement()
             }
-            val sample = withContext(Dispatchers.IO) {
-                runCatching { LivePing.measure(this@MainActivity) }.getOrNull()
+            val sample = try {
+                runCatching { LivePing.measureCancellable(this@MainActivity) }.getOrNull()
+            } finally {
+                if (
+                    startedMeasurement &&
+                    (!currentCoroutineContext().isActive || ConnectionStateStore.state.value != ConnectionState.CONNECTED) &&
+                    ConnectionMetricsStore.metrics.value.latencyMs == null
+                ) {
+                    ConnectionMetricsStore.finishLatencyMeasurement()
+                }
             }
+            if (!currentCoroutineContext().isActive || ConnectionStateStore.state.value != ConnectionState.CONNECTED) return
             if (sample != null) {
                 ConnectionMetricsStore.publishLivePing(sample)
             } else if (ConnectionMetricsStore.metrics.value.latencyMs == null) {

@@ -73,6 +73,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.uacspoofer.mobile.core.ConnectionState
 import com.uacspoofer.mobile.simorgh.auto.AutoConnector
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 private data class NavItem(val label: String, val icon: ImageVector, val selectedIcon: ImageVector)
 
@@ -108,8 +110,10 @@ internal fun SimorghShell(
     val stack = remember(stackRaw) { decodeStack(stackRaw) }
     UpdateCheckOnStart()
 
-    val auto by AutoConnector.progress.collectAsStateWithLifecycle()
-    val shown = shownState(state, auto.active)
+    val autoActive by remember {
+        AutoConnector.progress.map { it.active }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = AutoConnector.progress.value.active)
+    val shown = shownState(state, autoActive)
     // One clear action per state, and one action per tap: double taps and taps that land
     // while the previous one is still being handled are dropped.
     val gate = remember { TapDebouncer() }

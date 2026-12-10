@@ -15,7 +15,14 @@ import java.net.InetSocketAddress
 import java.net.Proxy
 import java.net.Socket
 import java.net.URL
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 
 /**
  * Latency probes.
@@ -117,6 +124,29 @@ internal object LivePing {
         return measureChip(host, port, timeoutMs(engine))
     }
 
+    suspend fun measureCancellable(context: Context): Long? = withContext(Dispatchers.IO) {
+        val activeConnection = AtomicReference<HttpURLConnection?>(null)
+        val cancelled = AtomicBoolean(false)
+        val handle = coroutineContext[Job]?.invokeOnCompletion { cause ->
+            if (cause != null) {
+                cancelled.set(true)
+                activeConnection.getAndSet(null)?.let { conn ->
+                    Dispatchers.IO.dispatch(EmptyCoroutineContext) {
+                        runCatching { conn.disconnect() }
+                    }
+                }
+            }
+        }
+        try {
+            if (cancelled.get() || !isActive) return@withContext null
+            val engine = routeEngine(context)
+            val (host, port) = socksEndpoint(context)
+            measureChip(host, port, timeoutMs(engine), activeConnection, cancelled)
+        } finally {
+            handle?.dispose()
+        }
+    }
+
     suspend fun awaitChipSlot(context: Context, stillWanted: () -> Boolean) {
         while (stillWanted() && shouldDefer(context)) delay(DEFER_POLL_MS)
         if (!stillWanted()) return
@@ -124,16 +154,28 @@ internal object LivePing {
         while (stillWanted() && shouldDefer(context)) delay(DEFER_POLL_MS)
     }
 
-    fun measureChip(socksHost: String, socksPort: Int, timeoutMs: Int): Long? {
+    fun measureChip(socksHost: String, socksPort: Int, timeoutMs: Int): Long? =
+        measureChip(socksHost, socksPort, timeoutMs, activeConnection = null, cancelled = null)
+
+    private fun measureChip(
+        socksHost: String,
+        socksPort: Int,
+        timeoutMs: Int,
+        activeConnection: AtomicReference<HttpURLConnection?>?,
+        cancelled: AtomicBoolean?,
+    ): Long? {
         for (url in CHIP_URLS) {
-            measureChipUrl(url, socksHost, socksPort, timeoutMs) ?: continue
-            measureChipUrl(url, socksHost, socksPort, timeoutMs)?.let { return it }
+            if (cancelled?.get() == true || Thread.currentThread().isInterrupted) return null
+            measureChipUrl(url, socksHost, socksPort, timeoutMs, activeConnection, cancelled) ?: continue
+            if (cancelled?.get() == true || Thread.currentThread().isInterrupted) return null
+            measureChipUrl(url, socksHost, socksPort, timeoutMs, activeConnection, cancelled)?.let { return it }
         }
         return null
     }
 
     fun measure(socksHost: String, socksPort: Int, timeoutMs: Int): Long? {
         for (target in TARGETS) {
+            if (Thread.currentThread().isInterrupted) return null
             measureOne(target, socksHost, socksPort, timeoutMs)?.let { return it }
         }
         return null
@@ -150,20 +192,29 @@ internal object LivePing {
         socksHost: String,
         socksPort: Int,
         timeoutMs: Int,
+        activeConnection: AtomicReference<HttpURLConnection?>? = null,
+        cancelled: AtomicBoolean? = null,
     ): Long? = runCatching {
+        if (cancelled?.get() == true) return@runCatching null
         val started = System.nanoTime()
         val connection = URL(url).openConnection(
             Proxy(Proxy.Type.SOCKS, InetSocketAddress(socksHost, socksPort)),
         ) as HttpURLConnection
+        activeConnection?.set(connection)
         try {
+            if (cancelled?.get() == true) return@runCatching null
             connection.connectTimeout = timeoutMs
             connection.readTimeout = timeoutMs
             connection.requestMethod = "GET"
             connection.instanceFollowRedirects = false
+            connection.setRequestProperty("Connection", "close")
             check(connection.responseCode in 200..399) { "HTTP ${connection.responseCode}" }
             ((System.nanoTime() - started) / 1_000_000L).coerceAtLeast(1L)
         } finally {
-            connection.disconnect()
+            activeConnection?.compareAndSet(connection, null)
+            runCatching { connection.inputStream?.close() }
+            runCatching { connection.errorStream?.close() }
+            runCatching { connection.disconnect() }
         }
     }.getOrNull()
 

@@ -137,21 +137,6 @@ class XrayNativeTunEngine(private val context: VpnService) {
     ) {
         val tun = checkNotNull(descriptor) { "Native TUN is not established" }
         NativeXrayRuntime.initialize(context)
-        val old = controller
-        controller = null
-        runCatching { old?.stopLoop() }
-            .onFailure { AppLogRepository.warning(LogSource.XRAY, "Native core stop before reload failed", it) }
-        val core = Libv2ray.newCoreController(object : CoreCallbackHandler {
-            override fun startup(): Long = 0L
-            override fun shutdown(): Long = 0L
-            override fun onEmitStatus(code: Long, message: String?): Long {
-                if (!message.isNullOrBlank()) {
-                    AppLogRepository.debug(LogSource.XRAY, "Native status=$code: $message")
-                }
-                return 0L
-            }
-        })
-        controller = core
         val port = socksTunPort
         val configJson = MciNativeXrayConfig.build(edge, settings, profile, runtimeOptions, aiRoute, port)
         val paused = com.uacspoofer.mobile.vpn.VpnPauseStore.isPaused()
@@ -165,8 +150,31 @@ class XrayNativeTunEngine(private val context: VpnService) {
         if (paused && !pauseOk) {
             error("Pause config missing all-direct / dns-query-direct rules")
         }
-        core.startLoop(configJson, if (port == null) tun.fd else 0)
-        check(core.isRunning) { "Native Xray core did not enter running state after reload" }
+        val old = controller
+        controller = null
+        if (old != null) {
+            runCatching { drain(old) }
+            runCatching { old.stopLoop() }
+                .onFailure { AppLogRepository.warning(LogSource.XRAY, "Native core stop before reload failed", it) }
+        }
+        val core = Libv2ray.newCoreController(object : CoreCallbackHandler {
+            override fun startup(): Long = 0L
+            override fun shutdown(): Long = 0L
+            override fun onEmitStatus(code: Long, message: String?): Long {
+                if (!message.isNullOrBlank()) {
+                    AppLogRepository.debug(LogSource.XRAY, "Native status=$code: $message")
+                }
+                return 0L
+            }
+        })
+        try {
+            core.startLoop(configJson, if (port == null) tun.fd else 0)
+            check(core.isRunning) { "Native Xray core did not enter running state after reload" }
+            controller = core
+        } catch (error: Throwable) {
+            runCatching { core.stopLoop() }
+            throw error
+        }
         AppLogRepository.info(
             LogSource.TUN,
             "Xray Native TUN reloaded (pause=$paused)",
@@ -181,7 +189,8 @@ class XrayNativeTunEngine(private val context: VpnService) {
     fun stop() = stopLocked()
 
     private fun stopLocked() {
-        socksTun.stop()
+        runCatching { socksTun.stop() }
+            .onFailure { AppLogRepository.warning(LogSource.TUN, "SocksTun stop failed", it) }
         socksTunPort = null
         val hadCore = controller != null
         val core = controller

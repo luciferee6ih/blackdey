@@ -50,7 +50,8 @@ object AppLogRepository {
     private const val DEBUG_CAP_PER_WINDOW = 40
     @Volatile private var debugWindowStart = 0L
     @Volatile private var debugInWindow = 0
-    private val timeFormat = ThreadLocal.withInitial { SimpleDateFormat("HH:mm:ss.SSS", Locale.US) }
+    private val timeFormat = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
+    private val reusableDate = Date()
 
     init {
         info(LogSource.APP, "Live logging initialized")
@@ -88,13 +89,13 @@ object AppLogRepository {
 
     /** Current lines, always fresh (the [entries] flow may lag while the log page is closed). */
     fun snapshot(): List<AppLogEntry> = synchronized(lock) {
-        if (dirty) publishLocked(System.currentTimeMillis())
-        mutableEntries.value
+        if (viewerOpen && dirty) publishLocked(System.currentTimeMillis())
+        if (dirty) ring.toList() else mutableEntries.value
     }
 
     /** Publishes lines held back by the throttle (called by the open log page). */
     fun flushIfDirty() {
-        if (dirty) publishNow()
+        if (dirty && viewerOpen) publishNow()
     }
 
     private fun publishNow() = synchronized(lock) { publishLocked(System.currentTimeMillis()) }
@@ -111,8 +112,10 @@ object AppLogRepository {
 
     fun entryCount(): Int = synchronized(lock) { ring.size }
 
-    fun estimatedBytes(): Long = snapshot().sumOf { entry ->
-        80L + (entry.message.length + entry.timestamp.length + entry.source.label.length) * 2L
+    fun estimatedBytes(): Long = synchronized(lock) {
+        ring.sumOf { entry ->
+            80L + (entry.message.length + entry.timestamp.length + entry.source.label.length) * 2L
+        }
     }
 
     private fun append(level: LogLevel, source: LogSource, rawMessage: String) {
@@ -129,18 +132,19 @@ object AppLogRepository {
         if (source == LogSource.ADAPTIVE && adaptLogcatMirror) mirrorToLogcat(level, message, ADAPT_LOGCAT_TAG)
         if (source == LogSource.TUN && message.startsWith("[TUN]")) mirrorToLogcat(level, message, "SMG-TUN")
 
-        val entry = AppLogEntry(
-            id = sequence.incrementAndGet(),
-            timestamp = timeFormat.get()!!.format(Date()),
-            level = level,
-            source = source,
-            message = message,
-        )
         synchronized(lock) {
+            val now = System.currentTimeMillis()
+            reusableDate.time = now
+            val entry = AppLogEntry(
+                id = sequence.incrementAndGet(),
+                timestamp = timeFormat.format(reusableDate),
+                level = level,
+                source = source,
+                message = message,
+            )
             if (ring.size >= MAX_ENTRIES) ring.removeFirst()
             ring.addLast(entry)
             dirty = true
-            val now = System.currentTimeMillis()
             if (viewerOpen && (now - lastPublishMs >= PUBLISH_MS || now < lastPublishMs)) publishLocked(now)
         }
     }
