@@ -6,12 +6,15 @@ import com.uacspoofer.mobile.engine.EngineModeChangeResult
 import com.uacspoofer.mobile.engine.EngineModeStore
 import com.uacspoofer.mobile.engine.pow.PowEngineSettings
 import com.uacspoofer.mobile.engine.pow.PowEngineStore
+import com.uacspoofer.mobile.engine.cloudflare.CfWarpOverVless
 import com.uacspoofer.mobile.simorgh.auto.AutoEngineStore
 
 /**
  * The rows of the «موتور اتصال» screen, by their real names. Several rows can share one
- * [EngineMode]: WARP UAC runs Cloudflare WARP, Psiphon, or Psiphon over WARP depending on its
- * exit mode, so each of those is its own choice here, named after the engine.
+ * [EngineMode]: WARP UAC runs Cloudflare WARP or Psiphon depending on its exit mode, so each is its
+ * own choice here, named after the engine. Chains (Psiphon over WARP, Tor over DIRECT, ...) are not
+ * rows: they are a «لایهٔ زیر» option on the base engine's settings page ([ChainOptions]) and the
+ * base row runs the chain when the option is on.
  */
 enum class EngineChoice(
     val title: String,
@@ -22,36 +25,71 @@ enum class EngineChoice(
     AUTO("Auto", "انتخاب خودکار سریع‌ترین موتور سالم", null),
     XRAY("Xray", "VLESS، VMess، Trojan، Reality · کانفیگ و اشتراک خودتان", EngineMode.XRAY_CF),
     WARP("WARP UAC · WARP", "WireGuard / MASQUE روی شبکه‌ی کلودفلر", EngineMode.UAC_POW, PowEngineSettings.EXIT_WARP),
-    FIREFOX("Firefox VPN", "MASQUE با حساب فایرفاکس خودتان", EngineMode.FOXY_FIREFOX),
     PSIPHON("WARP UAC · Psiphon", "بدون کانفیگ، مقاوم در فیلترینگ سنگین", EngineMode.UAC_POW, PowEngineSettings.EXIT_PSIPHON),
+    DIRECT("DIRECT UAC", "بدون سرور، عبور مستقیم از فیلتر (DPI)", EngineMode.UAC_DIRECT),
+    TOR("Tor", "پل‌های WebTunnel · بیشترین ناشناسی، سرعت کمتر", EngineMode.TOR_WEBTUNNEL),
+    CLOUDFLARE(EngineMode.CLOUDFLARE.label, "ورکر VLESS خودتان یا WARP، با خروجی Psiphon یا Tor", EngineMode.CLOUDFLARE),
     GEPH("Geph", "بدون ایمیل و فایل، حساب رایگان ناشناس داخل برنامه", EngineMode.GEPH),
+    LANTERN_CORE(EngineMode.LANTERN.label, "کانفیگ lantern-box که گردانندهٔ سرور داده", EngineMode.LANTERN),
+    OPERA(EngineMode.OPERA.label, "پراکسی رایگان Opera، بدون حساب و کانفیگ", EngineMode.OPERA),
+    FLUXCORE(EngineMode.FLUXCORE.label, "پراکسی رایگان WireGuard / AmneziaWG / WG-TLS، بدون کانفیگ", EngineMode.FLUXCORE),
+    OPENRUNG(EngineMode.OPENRUNG.label, "شبکهٔ رله‌های OpenRung، بدون کانفیگ", EngineMode.OPENRUNG),
+    SSTP(EngineMode.SSTP.label, "سرورهای MS-SSTP / SoftEther / VPN Gate", EngineMode.SSTP),
     AMNEZIA("Amnezia", "سرورهای داخلی، یا کانفیگ AmneziaWG خودتان (.conf، QR یا لینک)", EngineMode.AMNEZIA),
     OUTLINE("Outline", "سرورهای داخلی، یا کلید Outline خودتان (ss://، ssconf:// یا QR)", EngineMode.OUTLINE),
     OPENVPN("OpenVPN", "سرورهای داوطلب VPN Gate بدون فایل، یا پروفایل .ovpn خودتان", EngineMode.OPENVPN),
-    PSIPHON_WARP("WARP UAC · Psiphon + WARP", "دو لایه: Psiphon از روی WARP", EngineMode.UAC_POW, PowEngineSettings.EXIT_CHAIN),
-    TOR("Tor", "پل‌های WebTunnel · بیشترین ناشناسی، سرعت کمتر", EngineMode.TOR_WEBTUNNEL),
     WIREGUARD("Windscribe", "حساب رایگان Windscribe خودتان، ضد سانسور ایران", EngineMode.WIREGUARD),
-    WARP_PSIPHON_CHAIN(EngineMode.WARP_PSIPHON.label, "زنجیره: WARP لایهٔ اول، خروجی Psiphon (غیرایرانی)", EngineMode.WARP_PSIPHON),
-    DIRECT_TOR_CHAIN(EngineMode.DIRECT_TOR.label, "زنجیره: پل‌های Tor از روی DIRECT UAC", EngineMode.DIRECT_TOR),
-    DIRECT_PSIPHON_CHAIN(EngineMode.DIRECT_PSIPHON.label, "زنجیره: Psiphon از روی DIRECT UAC", EngineMode.DIRECT_PSIPHON),
+    FIREFOX("Firefox VPN", "MASQUE با حساب فایرفاکس خودتان", EngineMode.FOXY_FIREFOX),
     SNOWFLAKE_CORE(EngineMode.SNOWFLAKE.label, "بدون فایل: Tor از راه پراکسی‌های داوطلب WebRTC", EngineMode.SNOWFLAKE),
-    LANTERN_CORE(EngineMode.LANTERN.label, "کانفیگ lantern-box که گردانندهٔ سرور داده", EngineMode.LANTERN),
     UNBOUNDED_CORE(EngineMode.UNBOUNDED.label, "پراکسی‌های داوطلب WebRTC (سرور هماهنگ‌کننده و خروجی خودتان)", EngineMode.UNBOUNDED),
     DONATED_QUIC_CORE(EngineMode.DONATED_QUIC.label, "سرورهای اهدایی UDP/QUIC، با هشدار", EngineMode.DONATED_QUIC),
     DNSTT_CORE(EngineMode.DNSTT.label, "آخرین راه: تونل DNS با سرور dnstt خودتان", EngineMode.DNSTT),
-    DIRECT("DIRECT UAC", "بدون سرور، عبور مستقیم از فیلتر (DPI)", EngineMode.UAC_DIRECT),
     ;
 
     companion object {
-        /** The row that matches what is selected now. */
-        fun current(autoOn: Boolean, mode: EngineMode, powExit: String): EngineChoice = when {
+        /**
+         * The order of the «انتخاب دستی» list, top first. Change the order here and only here;
+         * a row left out of this array is appended at the end in declaration order.
+         */
+        val MANUAL_ORDER: List<EngineChoice> = listOf(
+            XRAY, WARP, PSIPHON, DIRECT, TOR, CLOUDFLARE, GEPH, LANTERN_CORE, OPERA, FLUXCORE,
+            OPENRUNG, SSTP, AMNEZIA, OUTLINE, OPENVPN, WIREGUARD, FIREFOX, SNOWFLAKE_CORE,
+            UNBOUNDED_CORE, DONATED_QUIC_CORE, DNSTT_CORE,
+        )
+
+        /** The manual rows in [MANUAL_ORDER] (Auto excluded, each row once). */
+        fun manual(): List<EngineChoice> {
+            val ordered = MANUAL_ORDER.filter { it != AUTO }.distinct()
+            return ordered + entries.filter { it != AUTO && it !in ordered }
+        }
+
+        /** The row that matches what is selected now. Chain modes show as their base engine's row. */
+        fun current(autoOn: Boolean, mode: EngineMode, powExit: String, options: ChainOptions = ChainOptions()): EngineChoice = when {
             autoOn -> AUTO
             mode == EngineMode.UAC_POW -> when (powExit) {
                 PowEngineSettings.EXIT_WARP -> WARP
-                PowEngineSettings.EXIT_PSIPHON -> PSIPHON
-                else -> PSIPHON_WARP
+                else -> PSIPHON // EXIT_PSIPHON, and EXIT_CHAIN (Psiphon over WARP)
             }
+            mode == EngineMode.DIRECT_PSIPHON -> PSIPHON
+            mode == EngineMode.DIRECT_TOR -> TOR
+            mode == EngineMode.WARP_PSIPHON -> WARP
+            mode == EngineMode.CLOUDFLARE && options.cloudflareViaWarp -> WARP
             else -> entries.firstOrNull { it.mode == mode } ?: XRAY
+        }
+
+        /**
+         * One time: a selection an older build saved as a chain row (Psiphon + WARP, WARP → Psiphon,
+         * DIRECT → Tor, DIRECT → Psiphon) turns on the matching option of its base engine, so that
+         * row keeps running the same chain. The saved engine mode itself is left as it is.
+         */
+        fun migrateSavedChain(context: Context) {
+            val app = context.applicationContext
+            val store = ChainOptionsStore.get(app)
+            if (store.migrated()) return
+            val mode = EngineModeStore.get(app).snapshot()
+            val exit = PowEngineStore.get(app).snapshot().exitMode
+            ChainOptions.migrate(mode, exit, store.snapshot())?.let { (_, next) -> store.update { next } }
+            store.markMigrated()
         }
 
         /** Applies a row. Returns false when the engine cannot change while connected. */
@@ -62,24 +100,51 @@ enum class EngineChoice(
                 auto.update { it.copy(enabled = true) }
                 return true
             }
-            val mode = choice.mode ?: return false
+            val chains = ChainOptionsStore.get(app)
+            val resolved = chains.snapshot().resolve(choice) ?: return false
+            val mode = resolved.mode
             val pow = PowEngineStore.get(app)
-            // WARP, Psiphon and Psiphon + WARP share one engine mode, so setMode() alone lets a
-            // switch between them through while connected: the row changed but the running
+            val modes = EngineModeStore.get(app)
+            val connState = com.uacspoofer.mobile.core.ConnectionStateStore.state.value
+            // WARP and Psiphon (and Psiphon over WARP) share one engine mode, so setMode() alone
+            // lets a switch between them through while connected: the row changed but the running
             // session kept the old exit. Block it like any other engine change.
-            val exitChange = choice.powExit != null && mode == EngineModeStore.get(app).snapshot() &&
-                pow.snapshot().exitMode != choice.powExit
-            if (exitChange && !com.uacspoofer.mobile.engine.canChangeEngineMode(
-                    com.uacspoofer.mobile.core.ConnectionStateStore.state.value,
-                )
-            ) return false
-            if (EngineModeStore.get(app).setMode(mode) == EngineModeChangeResult.BLOCKED_WHILE_ACTIVE) return false
-            choice.powExit?.let { exit ->
+            val exitChange = resolved.powExit != null && mode == modes.snapshot() &&
+                pow.snapshot().exitMode != resolved.powExit
+            if (exitChange && !com.uacspoofer.mobile.engine.canChangeEngineMode(connState)) return false
+            // Same for WARP over VLESS and the Cloudflare row: one engine mode, two setups.
+            val viaWarp = choice == WARP && mode == EngineMode.CLOUDFLARE
+            val cfSetupChange = mode == EngineMode.CLOUDFLARE && mode == modes.snapshot() &&
+                chains.snapshot().cloudflareViaWarp != viaWarp
+            if (cfSetupChange && !com.uacspoofer.mobile.engine.canChangeEngineMode(connState)) return false
+            if (modes.setMode(mode) == EngineModeChangeResult.BLOCKED_WHILE_ACTIVE) return false
+            resolved.powExit?.let { exit ->
                 val now = pow.snapshot()
                 if (now.exitMode != exit) pow.save(now.copy(exitMode = exit))
             }
+            if (mode == EngineMode.CLOUDFLARE) {
+                if (viaWarp) CfWarpOverVless.enable(app) else CfWarpOverVless.disable(app)
+                if (chains.snapshot().cloudflareViaWarp != viaWarp) chains.update { it.copy(cloudflareViaWarp = viaWarp) }
+            }
             if (auto.snapshot().enabled) auto.update { it.copy(enabled = false) }
             return true
+        }
+
+        /**
+         * After a chain option changed on a settings page: when [choice] is the selected row (and
+         * Auto is off), apply it again so the new option takes effect. False when it is selected
+         * but the engine cannot change while connected (the option applies from the next pick).
+         */
+        fun reapplyIfSelected(context: Context, choice: EngineChoice): Boolean {
+            val app = context.applicationContext
+            if (AutoEngineStore.get(app).snapshot().enabled) return true
+            val selected = current(
+                autoOn = false,
+                mode = EngineModeStore.get(app).snapshot(),
+                powExit = PowEngineStore.get(app).snapshot().exitMode,
+                options = ChainOptionsStore.get(app).snapshot(),
+            )
+            return if (selected == choice) apply(app, choice) else true
         }
     }
 }
@@ -89,7 +154,10 @@ fun engineDisplayName(mode: EngineMode, powExit: String = PowEngineSettings.EXIT
     EngineMode.UAC_POW -> when (powExit) {
         PowEngineSettings.EXIT_WARP -> EngineChoice.WARP.title
         PowEngineSettings.EXIT_PSIPHON -> EngineChoice.PSIPHON.title
-        else -> EngineChoice.PSIPHON_WARP.title
+        else -> PSIPHON_OVER_WARP_TITLE
     }
     else -> mode.label
 }
+
+/** Name of Psiphon running over WARP (WARP UAC's chain exit). */
+const val PSIPHON_OVER_WARP_TITLE = "WARP UAC · Psiphon + WARP"

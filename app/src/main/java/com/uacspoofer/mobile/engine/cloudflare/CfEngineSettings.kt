@@ -102,10 +102,15 @@ data class CfEngineSettings(
     val warpEnableReserved: Boolean = false,
     // Chain proxy exit link (vless://, vmess://, trojan://, ss://, socks://)
     val chainProxyLink: String = "",
+    /**
+     * WARP over VLESS: with [connectionType] WARP, every WARP (WireGuard) outbound dials through
+     * the VLESS outbound built from the worker fields above instead of the network directly.
+     */
+    val warpOverVless: Boolean = false,
 ) {
     /** Never leak UUID or WARP private key. */
     override fun toString(): String =
-        "CfEngineSettings(type=$connectionType, exit=$exitMode, region=$exitRegion, host=$workerHost)"
+        "CfEngineSettings(type=$connectionType, overVless=$warpOverVless, exit=$exitMode, region=$exitRegion, host=$workerHost)"
 
     companion object {
         val HTTPS_PORTS = listOf(443, 8443, 2053, 2083, 2087, 2096)
@@ -265,6 +270,7 @@ data class CfEngineSettings(
                 warpKeepAlive = prefs.getInt("warp_keepalive", 10).coerceIn(0, 120),
                 warpEnableReserved = prefs.getBoolean("warp_enable_reserved", false),
                 chainProxyLink = prefs.getString("chain_link", "").orEmpty().trim(),
+                warpOverVless = prefs.getBoolean("warp_over_vless", false),
             )
         }
 
@@ -292,6 +298,7 @@ data class CfEngineSettings(
                 .putInt("warp_keepalive", settings.warpKeepAlive)
                 .putBoolean("warp_enable_reserved", settings.warpEnableReserved)
                 .putString("chain_link", settings.chainProxyLink.trim())
+                .putBoolean("warp_over_vless", settings.warpOverVless)
                 .apply()
         }
 

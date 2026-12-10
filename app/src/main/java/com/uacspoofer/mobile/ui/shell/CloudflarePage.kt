@@ -103,6 +103,9 @@ internal fun CloudflarePage(onBack: () -> Unit, onConnect: () -> Unit) {
     }
 
     SubPage(title = "Cloudflare", onBack = onBack, subtitle = "VLESS روی HTTPS و WARP همراه با حالت خروج") {
+        if (com.uacspoofer.mobile.engine.cloudflare.CfWarpOverVless.isOn(saved)) item(key = "via-warp") {
+            SNote("این موتور الان برای گزینهٔ «WARP از روی VLESS ورکر خودتان» (تنظیمات WARP) به کار می‌رود. با انتخاب ردیف Cloudflare، تنظیمات قبلی خودش برمی‌گردد.")
+        }
         // 1. Connection type
         item(key = "type") {
             SGroup("نوع اتصال") {
