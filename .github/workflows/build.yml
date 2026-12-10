@@ -28,6 +28,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/local/lib/node_modules /usr/share/swift /usr/local/share/powershell /usr/local/share/chromium
+          sudo docker image prune -af >/dev/null 2>&1 || true
+          df -h /
       - uses: actions/checkout@v4
       - name: Add engine binaries built above
         uses: actions/download-artifact@v4
@@ -167,6 +172,12 @@ jobs:
             cp "$RUNNER_TEMP/geph-out/$abi/libgeph.so" "app/src/main/jniLibs/$abi/libgeph.so"
             ls -l "app/src/main/jniLibs/$abi/libgeph.so"; sha256sum "app/src/main/jniLibs/$abi/libgeph.so"
           done
+      - name: Clear native build caches
+        run: |
+          go clean -cache -modcache >/dev/null 2>&1 || true
+          sudo rm -rf "$HOME/.cargo/registry" "$HOME/.cargo/git" || true
+          find "$GITHUB_WORKSPACE" "$RUNNER_TEMP" -maxdepth 4 -type d -name target -path '*geph*' -exec rm -rf {} + 2>/dev/null || true
+          df -h /
       - uses: gradle/actions/setup-gradle@v4
       - name: Prepare release signing
         env:
