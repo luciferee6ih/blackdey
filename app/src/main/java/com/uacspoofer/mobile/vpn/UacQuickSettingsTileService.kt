@@ -26,7 +26,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class UacQuickSettingsTileService : TileService() {
-    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + com.uacspoofer.mobile.logging.SafeCoroutines.handler)
     private var stateJob: Job? = null
 
     override fun onTileAdded() {

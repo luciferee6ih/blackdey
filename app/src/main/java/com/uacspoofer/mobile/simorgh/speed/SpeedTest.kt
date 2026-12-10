@@ -100,7 +100,7 @@ data class SpeedResult(
  * bytes over the remaining window.
  */
 object SpeedTestRunner {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + com.uacspoofer.mobile.logging.SafeCoroutines.handler)
     private val mutable = MutableStateFlow(SpeedLive())
     val live: StateFlow<SpeedLive> = mutable.asStateFlow()
     private var job: Job? = null

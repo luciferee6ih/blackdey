@@ -46,7 +46,7 @@ data class AutoProgress(
  * try for this network, country and IP version, and fails over between them.
  */
 object AutoConnector {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + com.uacspoofer.mobile.logging.SafeCoroutines.handler)
     private val mutable = MutableStateFlow(AutoProgress())
     val progress: StateFlow<AutoProgress> = mutable.asStateFlow()
     private var job: Job? = null

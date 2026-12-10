@@ -68,6 +68,12 @@ internal fun LiveLogPage(onBack: () -> Unit) {
         AppLogRepository.viewerOpen = true
         onDispose { AppLogRepository.viewerOpen = false }
     }
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(500)
+            AppLogRepository.flushIfDirty()
+        }
+    }
     val logs by AppLogRepository.entries.collectAsStateWithLifecycle()
     val clipboard = LocalClipboardManager.current
     val listState = rememberLazyListState()

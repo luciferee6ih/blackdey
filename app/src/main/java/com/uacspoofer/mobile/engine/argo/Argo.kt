@@ -58,7 +58,7 @@ object Argo {
     private const val CLEAN_IP_FRESH_MS = 6L * 60 * 60 * 1000
     private const val FRAG_DECISION_TTL_MS = 12L * 60 * 60 * 1000
 
-    private val bgScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val bgScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + com.uacspoofer.mobile.logging.SafeCoroutines.handler)
 
     data class FragmentVerdict(
         val enableFragment: Boolean,

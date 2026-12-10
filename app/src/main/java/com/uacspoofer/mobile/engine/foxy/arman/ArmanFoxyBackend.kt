@@ -38,7 +38,7 @@ data class ArmanBackendStatus(
  */
 internal class ArmanFoxyBackend(context: Context) {
     private val core = ArmanCore(context.applicationContext)
-    private val quotaScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val quotaScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + com.uacspoofer.mobile.logging.SafeCoroutines.handler)
     private val quotaMonitor = ArmanQuotaMonitor(
         scope = quotaScope,
         ioDispatcher = Dispatchers.IO,

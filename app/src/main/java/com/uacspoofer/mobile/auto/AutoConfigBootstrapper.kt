@@ -368,7 +368,7 @@ class AutoConfigBootstrapper(context: Context) {
             )
         }
         val core = MciXrayCore(appContext)
-        val probeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val probeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + com.uacspoofer.mobile.logging.SafeCoroutines.handler)
         try {
             val started = runCatching { core.startBatch(routes, batch.first().profile, logLevel = BATCH_LOG_LEVEL) }
             if (started.isFailure) {

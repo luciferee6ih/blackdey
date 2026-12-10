@@ -274,7 +274,7 @@ internal class RouteSpeedTestController private constructor(context: Context) {
         appContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
 
     private val scope =
-        CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + com.uacspoofer.mobile.logging.SafeCoroutines.handler)
 
     private var plan: RouteSpeedTestPlan? = null
     private var activeRouteNetwork: NetworkFingerprint? = null

@@ -126,7 +126,7 @@ import kotlinx.coroutines.withContext
 import kotlin.coroutines.coroutineContext
 
 class UacVpnService : VpnService() {
-    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + com.uacspoofer.mobile.logging.SafeCoroutines.handler)
     /**
      * Replaced (never shared) when a forced teardown left a stuck disconnect holding it: the
      * stuck job still unlocks the instance it locked, and new connects do not wait on it forever.
@@ -2505,7 +2505,8 @@ class UacVpnService : VpnService() {
             var mismatchCount = 0
             var observedIdentity = "${initial.carrierClass}|${initial.networkAsn}|${initial.networkProvider}"
             while (true) {
-                delay(NETWORK_WATCH_INTERVAL_MS)
+                // Screen off: check less often to save battery; screen-on reconnects stay quick.
+                delay(if (isScreenInteractive()) NETWORK_WATCH_INTERVAL_MS else NETWORK_WATCH_SCREEN_OFF_MS)
                 if (token != generation.get() || !resourcesActive) return@launch
                 val current = fingerprintResolver.captureAdaptive()
                 if (current.isSameUnderlyingNetwork(initial)) {
@@ -3600,6 +3601,7 @@ class UacVpnService : VpnService() {
         private const val PREWARM_MIN_GAP_MS = 60_000L
         private const val PREWARM_TIMEOUT_MS = 4_000
         private const val NETWORK_WATCH_INTERVAL_MS = 3_000L
+        private const val NETWORK_WATCH_SCREEN_OFF_MS = 12_000L
         private const val NETWORK_CHANGE_CONFIRMATIONS = 2
         private const val AI_ROUTE_SETTLE_MS = 2_500L
         private const val ROUTE_MTU_PROBE_WARMUP_MS = 300L

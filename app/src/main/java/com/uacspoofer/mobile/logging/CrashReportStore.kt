@@ -69,7 +69,7 @@ object CrashReportStore {
 
     private fun persist(app: Application, thread: Thread, error: Throwable) {
         val logs = runCatching {
-            AppLogRepository.entries.value.takeLast(LOG_TAIL).joinToString("\n") { entry ->
+            AppLogRepository.snapshot().takeLast(LOG_TAIL).joinToString("\n") { entry ->
                 "${entry.timestamp} ${entry.level.label} ${entry.source.label} ${entry.message}"
             }
         }.getOrDefault("")

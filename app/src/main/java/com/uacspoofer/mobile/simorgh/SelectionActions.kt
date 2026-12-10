@@ -29,7 +29,7 @@ data class Target(val engine: EngineMode, val countryCode: String = "", val prof
  * notification, widget and map all follow because they read [LocationState].
  */
 object SelectionActions {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + com.uacspoofer.mobile.logging.SafeCoroutines.handler)
 
     fun select(context: Context, target: Target) {
         val app = context.applicationContext

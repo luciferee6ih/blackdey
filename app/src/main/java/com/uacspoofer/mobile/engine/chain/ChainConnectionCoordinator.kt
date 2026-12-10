@@ -54,7 +54,7 @@ internal class ChainConnectionCoordinator(private val service: VpnService) {
     private val app = service.applicationContext
     private val tunRelay = SocksTunRelay()
     private val opMutex = Mutex()
-    private val cleanup = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val cleanup = CoroutineScope(SupervisorJob() + Dispatchers.IO + com.uacspoofer.mobile.logging.SafeCoroutines.handler)
     @Volatile private var tun: ParcelFileDescriptor? = null
     @Volatile private var outer: OuterLeg? = null
     @Volatile private var inner: InnerLeg? = null

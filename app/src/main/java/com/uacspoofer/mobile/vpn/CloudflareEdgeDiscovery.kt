@@ -879,7 +879,7 @@ private class AndroidCloudflareRangeSource(
     private val nowMs: () -> Long = System::currentTimeMillis,
 ) : CloudflareRangeSource {
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    private val refreshScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val refreshScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + com.uacspoofer.mobile.logging.SafeCoroutines.handler)
     private val refreshInFlight = AtomicBoolean(false)
 
     override suspend fun load(network: Network?): CloudflareRangeSnapshot {

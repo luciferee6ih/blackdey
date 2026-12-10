@@ -15,7 +15,7 @@ object LogExport {
     data class Snapshot(val text: String, val lineCount: Int, val bytes: Long, val fileName: String)
 
     fun snapshot(context: Context): Snapshot {
-        val entries = AppLogRepository.entries.value
+        val entries = AppLogRepository.snapshot()
         val body = AppLogRepository.snapshotText(entries)
         val text = buildString {
             append(header(context, entries.size))

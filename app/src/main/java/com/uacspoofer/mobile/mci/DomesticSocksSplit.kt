@@ -56,7 +56,7 @@ internal object DomesticSocksSplit {
                 } catch (_: Throwable) {
                     break
                 }
-                Thread({ handle(client) }, "domestic-split").apply { isDaemon = true; start() }
+                com.uacspoofer.mobile.vpn.RelaySessions.spawn("domestic-split", client) { handle(client) }
             }
         }, "domestic-split-accept").apply { isDaemon = true; start() }
         AppLogRepository.info(LogSource.TOR, "DomesticSocksSplit listen=$listenPort upstream=$upstreamSocksPort")

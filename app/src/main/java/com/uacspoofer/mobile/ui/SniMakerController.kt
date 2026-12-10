@@ -76,7 +76,7 @@ internal class SniMakerController(context: Context) : Closeable {
     private val preferences = appContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
     private val tester = ProfileLatencyTester(appContext)
     private val profileStore = ProfileStore(appContext)
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + com.uacspoofer.mobile.logging.SafeCoroutines.handler)
     private var receiveJob: Job? = null
     private var testJob: Job? = null
     private var saveJob: Job? = null

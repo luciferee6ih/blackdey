@@ -41,7 +41,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 @OptIn(FlowPreview::class)
 object SimorghRuntime {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + com.uacspoofer.mobile.logging.SafeCoroutines.handler)
     @Volatile private var started = false
     private var healthJob: Job? = null
     private val reconnectTimes = ArrayDeque<Long>()

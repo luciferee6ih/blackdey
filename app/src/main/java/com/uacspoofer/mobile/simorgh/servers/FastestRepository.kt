@@ -75,7 +75,7 @@ data class FastestState(
  * appear as the live tunnel row with its real tunnel ping.
  */
 object FastestRepository {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + com.uacspoofer.mobile.logging.SafeCoroutines.handler)
     private val mutable = MutableStateFlow(FastestState())
     val state: StateFlow<FastestState> = mutable.asStateFlow()
     private var job: Job? = null

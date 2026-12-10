@@ -17,6 +17,13 @@ object AppLogRepository {
 
     val entries: StateFlow<List<AppLogEntry>> = mutableEntries.asStateFlow()
 
+    // Lines live in a fixed ring; the public list is rebuilt at most every PUBLISH_MS,
+    // and only while the log page is open. Saves a 2000-item copy per log line.
+    private val ring = ArrayDeque<AppLogEntry>(MAX_ENTRIES)
+    private const val PUBLISH_MS = 250L
+    @Volatile private var lastPublishMs = 0L
+    @Volatile private var dirty = false
+
     /** Mirror POW lines to logcat (tag UAC-POW) so release builds can be read over adb. */
     @Volatile var powLogcatMirror: Boolean = true
     private const val LOGCAT_TAG = "SMG-POW"
@@ -35,6 +42,10 @@ object AppLogRepository {
      * log list hundreds of times a minute in the background. INFO and above are always kept.
      */
     @Volatile var viewerOpen: Boolean = false
+        set(value) {
+            field = value
+            if (value) publishNow()
+        }
     private const val DEBUG_WINDOW_MS = 10_000L
     private const val DEBUG_CAP_PER_WINDOW = 40
     @Volatile private var debugWindowStart = 0L
@@ -68,16 +79,39 @@ object AppLogRepository {
         append(LogLevel.ERROR, source, withError(message, error))
 
     fun clear() {
-        synchronized(lock) { mutableEntries.value = emptyList() }
+        synchronized(lock) {
+            ring.clear()
+            dirty = false
+            mutableEntries.value = emptyList()
+        }
     }
 
-    fun snapshotText(snapshot: List<AppLogEntry> = entries.value): String = snapshot.joinToString(separator = "\n") { entry ->
+    /** Current lines, always fresh (the [entries] flow may lag while the log page is closed). */
+    fun snapshot(): List<AppLogEntry> = synchronized(lock) {
+        if (dirty) publishLocked(System.currentTimeMillis())
+        mutableEntries.value
+    }
+
+    /** Publishes lines held back by the throttle (called by the open log page). */
+    fun flushIfDirty() {
+        if (dirty) publishNow()
+    }
+
+    private fun publishNow() = synchronized(lock) { publishLocked(System.currentTimeMillis()) }
+
+    private fun publishLocked(nowMs: Long) {
+        mutableEntries.value = ring.toList()
+        lastPublishMs = nowMs
+        dirty = false
+    }
+
+    fun snapshotText(snapshot: List<AppLogEntry> = snapshot()): String = snapshot.joinToString(separator = "\n") { entry ->
         "${entry.timestamp}  ${entry.level.label.padEnd(5)}  ${entry.source.label.padEnd(7)}  ${entry.message}"
     }
 
-    fun entryCount(): Int = entries.value.size
+    fun entryCount(): Int = synchronized(lock) { ring.size }
 
-    fun estimatedBytes(): Long = entries.value.sumOf { entry ->
+    fun estimatedBytes(): Long = snapshot().sumOf { entry ->
         80L + (entry.message.length + entry.timestamp.length + entry.source.label.length) * 2L
     }
 
@@ -103,12 +137,11 @@ object AppLogRepository {
             message = message,
         )
         synchronized(lock) {
-            val current = mutableEntries.value
-            mutableEntries.value = if (current.size < MAX_ENTRIES) {
-                current + entry
-            } else {
-                current.drop(current.size - MAX_ENTRIES + 1) + entry
-            }
+            if (ring.size >= MAX_ENTRIES) ring.removeFirst()
+            ring.addLast(entry)
+            dirty = true
+            val now = System.currentTimeMillis()
+            if (viewerOpen && (now - lastPublishMs >= PUBLISH_MS || now < lastPublishMs)) publishLocked(now)
         }
     }
 

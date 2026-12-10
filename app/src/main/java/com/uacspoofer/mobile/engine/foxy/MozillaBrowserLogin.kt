@@ -36,7 +36,7 @@ object MozillaBrowserLogin {
 
     private val mutable = MutableStateFlow<State>(State.Idle)
     val state: StateFlow<State> = mutable.asStateFlow()
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + com.uacspoofer.mobile.logging.SafeCoroutines.handler)
 
     /** The code from `mozilla-vpn://login/success?code=…`, or null for any other link. Pure. */
     fun codeFromDeepLink(uri: String?): String? {

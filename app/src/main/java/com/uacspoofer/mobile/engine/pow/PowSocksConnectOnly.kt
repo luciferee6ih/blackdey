@@ -320,11 +320,7 @@ internal object PowSocksConnectOnly {
                 }
                 // Level C: prioritize accept burst with higher priority thread for first bytes
                 val prio = if (activeStreams.get() < 24) Thread.NORM_PRIORITY else Thread.MIN_PRIORITY
-                Thread({ handle(client) }, "uac-pow-socks-relay").apply {
-                    isDaemon = true
-                    priority = prio
-                    start()
-                }
+                com.uacspoofer.mobile.vpn.RelaySessions.spawn("uac-pow-socks-relay", client, prio) { handle(client) }
             }
         }, "uac-pow-socks-accept")
         thread.isDaemon = true

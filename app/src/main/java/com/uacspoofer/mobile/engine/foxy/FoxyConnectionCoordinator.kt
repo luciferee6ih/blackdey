@@ -61,7 +61,7 @@ internal class FoxyConnectionCoordinator(private val service: VpnService) {
         val antiFilter: AntiFilterMethod = AntiFilterMethod.PLAIN,
     )
 
-    private fun newScope() = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private fun newScope() = CoroutineScope(SupervisorJob() + Dispatchers.IO + com.uacspoofer.mobile.logging.SafeCoroutines.handler)
 
     fun socksPort(): Int = session?.port ?: 0
 

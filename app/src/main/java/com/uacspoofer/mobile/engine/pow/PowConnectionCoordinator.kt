@@ -59,7 +59,7 @@ class PowConnectionCoordinator(
     private val store = PowEngineStore.get(appContext)
     private val lifecycle = Mutex()
     private val retuneMutex = Mutex()
-    private val qualityScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val qualityScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + com.uacspoofer.mobile.logging.SafeCoroutines.handler)
     private val stopRequested = AtomicBoolean(false)
     private val retuning = AtomicBoolean(false)
     private val innerCallbacksArmed = AtomicBoolean(true)

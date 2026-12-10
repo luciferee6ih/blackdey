@@ -34,7 +34,7 @@ internal class PowPsiphonSidecar(
     private val vpn: VpnService,
     private val onBytes: (Long, Long) -> Unit,
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + com.uacspoofer.mobile.logging.SafeCoroutines.handler)
     private val lock = Mutex()
     private val generation = AtomicInteger(0)
     private val failures = AtomicInteger(0)

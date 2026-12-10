@@ -40,7 +40,7 @@ object GpsSpoofRuntime {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) add("fused")
     }
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + com.uacspoofer.mobile.logging.SafeCoroutines.handler)
     private val started = AtomicBoolean(false)
     private val providersMutex = Mutex()
     private var lastCountry: String? = null

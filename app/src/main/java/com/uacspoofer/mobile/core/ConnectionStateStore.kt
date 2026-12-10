@@ -15,7 +15,7 @@ object ConnectionStateStore {
     private val machine = ConnectionStateMachine()
     private val mutableRouteProgress = MutableStateFlow(ConnectRouteProgress.Idle)
     private val mutableErrorHint = MutableStateFlow<String?>(null)
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + com.uacspoofer.mobile.logging.SafeCoroutines.handler)
     private val lock = Any()
     private var pendingError: Job? = null
     @Volatile private var watchdog: Job? = null

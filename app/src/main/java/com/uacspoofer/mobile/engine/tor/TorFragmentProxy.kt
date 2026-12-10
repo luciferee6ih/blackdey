@@ -40,7 +40,7 @@ internal class TorFragmentProxy(
         Thread({
             while (running.get()) {
                 val client = runCatching { socket.accept() }.getOrNull() ?: break
-                Thread({ handle(client) }, "tor-frag-session").apply { isDaemon = true; start() }
+                com.uacspoofer.mobile.vpn.RelaySessions.spawn("tor-frag-session", client) { handle(client) }
             }
         }, "tor-frag-accept").apply { isDaemon = true; start() }
         AppLogRepository.info(

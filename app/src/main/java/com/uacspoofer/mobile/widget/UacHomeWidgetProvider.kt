@@ -93,7 +93,7 @@ class UacHomeWidgetProvider : AppWidgetProvider() {
         private const val ACTION_ENGINE = "com.uacspoofer.mobile.widget.ENGINE"
         private const val EXTRA_ENGINE = "engine"
 
-        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + com.uacspoofer.mobile.logging.SafeCoroutines.handler)
         private val engineGate = AtomicBoolean(false)
         private val glowGeneration = AtomicInteger(0)
         private var glowJob: Job? = null

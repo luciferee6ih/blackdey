@@ -30,7 +30,7 @@ class MciXrayCore(
     private val context: Context,
 ) {
     private val lifecycleMutex = Mutex()
-    private val logScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val logScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + com.uacspoofer.mobile.logging.SafeCoroutines.handler)
     @Volatile private var process: Process? = null
     /** Outbound tag Xray refused to build during the current start, from its log. */
     @Volatile private var badOutboundTag: String? = null
