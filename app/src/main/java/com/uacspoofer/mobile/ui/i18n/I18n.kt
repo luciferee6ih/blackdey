@@ -30,14 +30,20 @@ object I18n {
     @Synchronized
     private fun load(context: Context) {
         if (loaded) return
-        runCatching {
-            val text = context.applicationContext.assets.open("i18n/en.json").use { String(it.readBytes(), Charsets.UTF_8) }
-            val root = JSONObject(text)
-            root.optJSONObject("exact")?.let { o -> o.keys().forEach { k -> exact[k] = o.getString(k) } }
-            root.optJSONArray("patterns")?.let { a ->
-                for (i in 0 until a.length()) {
-                    val p = a.getJSONArray(i)
-                    runCatching { patterns += Regex(p.getString(0), RegexOption.DOT_MATCHES_ALL) to p.getString(1) }
+        // en.json is the generated table; smaller en-*.json files (one per area of the app, kept
+        // separate so parallel work does not edit one huge line) add to it.
+        val files = runCatching { context.applicationContext.assets.list("i18n")?.toList().orEmpty() }.getOrDefault(emptyList())
+        val extra = files.filter { it.startsWith("en-") && it.endsWith(".json") }.sorted()
+        (listOf("en.json") + extra).forEach { name ->
+            runCatching {
+                val text = context.applicationContext.assets.open("i18n/$name").use { String(it.readBytes(), Charsets.UTF_8) }
+                val root = JSONObject(text)
+                root.optJSONObject("exact")?.let { o -> o.keys().forEach { k -> exact[k] = o.getString(k) } }
+                root.optJSONArray("patterns")?.let { a ->
+                    for (i in 0 until a.length()) {
+                        val p = a.getJSONArray(i)
+                        runCatching { patterns += Regex(p.getString(0), RegexOption.DOT_MATCHES_ALL) to p.getString(1) }
+                    }
                 }
             }
         }

@@ -71,11 +71,9 @@ class AddonPageShots {
     }
 
     @Test fun addonsBlackdeyFa() = shot(Route.ENGINE_ADDONS, UiDesign.BLACKDEY, false, "افزونه موتورها", "page-addons-blackdey-fa")
-    @Test fun addonsAuroraFa() = shot(Route.ENGINE_ADDONS, UiDesign.AURORA, false, "افزونه موتورها", "page-addons-aurora-fa")
-    @Test fun addonsGlassFa() = shot(Route.ENGINE_ADDONS, UiDesign.GLASS, false, "افزونه موتورها", "page-addons-glass-fa")
+    @Test fun addonsClassicFa() = shot(Route.ENGINE_ADDONS, UiDesign.CLASSIC, false, "افزونه موتورها", "page-addons-classic-fa")
     @Test fun addonsBlackdeyEn() = shot(Route.ENGINE_ADDONS, UiDesign.BLACKDEY, true, "Engine add-ons", "page-addons-blackdey-en")
-    @Test fun addonsAuroraEn() = shot(Route.ENGINE_ADDONS, UiDesign.AURORA, true, "Engine add-ons", "page-addons-aurora-en")
-    @Test fun addonsGlassEn() = shot(Route.ENGINE_ADDONS, UiDesign.GLASS, true, "Engine add-ons", "page-addons-glass-en")
+    @Test fun addonsClassicEn() = shot(Route.ENGINE_ADDONS, UiDesign.CLASSIC, true, "Engine add-ons", "page-addons-classic-en")
     @Test fun addonsRowsEn() = shot(Route.ENGINE_ADDONS, UiDesign.BLACKDEY, true, "Not installed", "page-addons-rows-en")
-    @Test fun personalizeDesignsFa() = shot(Route.PERSONALIZE, UiDesign.AURORA, false, "شفق", "page-personalize-aurora-fa")
+    @Test fun personalizeDesignsFa() = shot(Route.PERSONALIZE, UiDesign.CLASSIC, false, "رابط کاربری ۲", "page-personalize-classic-fa")
 }

@@ -170,34 +170,91 @@ internal fun SimorghShell(
         }
         val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        val navHeight = 72.dp
-        val content = remember(topInset, bottom) { PaddingValues(start = 16.dp, end = 16.dp, top = topInset + 8.dp, bottom = bottom + navHeight + 16.dp) }
+        val classic = sx.design == UiDesign.CLASSIC
+        // Design 2 floats its glass pill over the content; the default bar is flat and full width.
+        val navHeight = if (classic) ClassicNavClearance else 72.dp
+        val content = remember(topInset, bottom, navHeight) { PaddingValues(start = 16.dp, end = 16.dp, top = topInset + 8.dp, bottom = bottom + navHeight + 16.dp) }
         // Home draws its hero under the status bar itself.
-        val homePadding = remember(bottom) { PaddingValues(bottom = bottom + navHeight + 16.dp) }
+        val homePadding = remember(bottom, navHeight) { PaddingValues(bottom = bottom + navHeight + 16.dp) }
+        val power = remember(rootContext) { com.uacspoofer.mobile.simorgh.PowerMode.current(rootContext) }
+        val liveBlur = classic && sx.anim == AnimLevel.FULL && power == com.uacspoofer.mobile.simorgh.PowerMode.BALANCED &&
+            android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+        val backdrop = if (liveBlur) rememberNavBackdrop() else null
         Box(Modifier.fillMaxSize().sxBackdrop(sx)) {
             val holder = rememberSaveableStateHolder()
-            holder.SaveableStateProvider(tab) {
-                when (tab) {
-                    TAB_HOME -> HomeTab(
-                        state = shown,
-                        onPrimary = onPrimary,
-                        onConnect = onConnect,
-                        onOpenLocations = { open(Route.LOCATIONS) },
-                        onOpenEngines = { tab = TAB_ENGINES },
-                        contentPadding = homePadding,
-                        topInset = topInset,
-                    )
-                    TAB_ENGINES -> EnginesScreen(onBack = { tab = TAB_HOME }, onOpen = open, contentPadding = content)
-                    2 -> SpeedTab(contentPadding = content)
-                    3 -> GuideTab(onOpen = open, onOpenEngines = { tab = TAB_ENGINES }, contentPadding = content, onShowTour = { tourDone = false })
-                    else -> ProfileTab(onOpen = open, onOpenEngines = { tab = TAB_ENGINES }, contentPadding = content)
+            // Tab change: the new tab fades in while rising a little; the old one fades out.
+            val tabDur = when (sx.anim) { AnimLevel.FULL -> 240; AnimLevel.REDUCED -> 160; AnimLevel.OFF -> 0 }
+            AnimatedContent(
+                targetState = tab,
+                transitionSpec = {
+                    if (tabDur == 0) {
+                        androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
+                    } else {
+                        (fadeIn(tween(tabDur, delayMillis = tabDur / 4)) +
+                            androidx.compose.animation.slideInVertically(tween(tabDur, delayMillis = tabDur / 4)) { it / 28 }) togetherWith
+                            fadeOut(tween(tabDur / 2))
+                    }
+                },
+                modifier = Modifier.fillMaxSize().navBackdropSource(backdrop),
+                label = "tab",
+            ) { shownTab ->
+                holder.SaveableStateProvider(shownTab) {
+                    when (shownTab) {
+                        TAB_HOME -> if (classic) {
+                            ClassicHomeTab(
+                                state = shown,
+                                onPrimary = onPrimary,
+                                onConnect = onConnect,
+                                onOpenLocations = { open(Route.LOCATIONS) },
+                                onOpenEngines = { tab = TAB_ENGINES },
+                                onOpenSettings = { open(Route.SETTINGS) },
+                                onOpenPersonalize = { open(Route.PERSONALIZE) },
+                                contentPadding = homePadding,
+                                topInset = topInset,
+                            )
+                        } else {
+                            HomeTab(
+                                state = shown,
+                                onPrimary = onPrimary,
+                                onConnect = onConnect,
+                                onOpenLocations = { open(Route.LOCATIONS) },
+                                onOpenEngines = { tab = TAB_ENGINES },
+                                contentPadding = homePadding,
+                                topInset = topInset,
+                                onOpenSettings = { open(Route.SETTINGS) },
+                                onOpenPersonalize = { open(Route.PERSONALIZE) },
+                            )
+                        }
+                        TAB_ENGINES -> if (classic) {
+                            ClassicEnginesScreen(onOpen = open, contentPadding = content)
+                        } else {
+                            EnginesScreen(onBack = { tab = TAB_HOME }, onOpen = open, contentPadding = content)
+                        }
+                        2 -> SpeedTab(contentPadding = content)
+                        3 -> GuideTab(onOpen = open, onOpenEngines = { tab = TAB_ENGINES }, contentPadding = content, onShowTour = { tourDone = false })
+                        else -> ProfileTab(onOpen = open, onOpenEngines = { tab = TAB_ENGINES }, contentPadding = content)
+                    }
                 }
             }
             // Status bar scrim so scrolled content never runs under the clock and icons.
             if (tab != TAB_HOME) {
                 Box(Modifier.fillMaxWidth().height(topInset).background(sx.bgTop).zIndex(2f))
             }
-            BottomNav(tab, { tab = it }, shellPrefs.glassStyle, Modifier.align(Alignment.BottomCenter), bottom, navHeight)
+            if (classic) {
+                androidx.compose.runtime.CompositionLocalProvider(LocalNavBackdrop provides backdrop) {
+                    ClassicNavBar(
+                        tabs = NAV.map { NavSpec(it.label, it.icon, it.selectedIcon) },
+                        selected = tab,
+                        onSelect = { tab = it },
+                        bottomInset = bottom,
+                        liveBlur = liveBlur,
+                        modifier = Modifier.align(Alignment.BottomCenter).zIndex(3f),
+                    )
+                }
+            } else {
+                BottomNav(tab, { tab = it }, shellPrefs.glassStyle, Modifier.align(Alignment.BottomCenter).zIndex(3f), bottom, navHeight)
+            }
+            ThemeFade(sx)
             val pageDur = if (sx.anim == AnimLevel.OFF) 0 else 220
             AnimatedContent(
                 targetState = top,
@@ -283,7 +340,6 @@ private fun BottomNav(
     val power = remember(context) { com.uacspoofer.mobile.simorgh.PowerMode.current(context) }
     val animAllowed = sx.anim == AnimLevel.FULL && power == com.uacspoofer.mobile.simorgh.PowerMode.BALANCED
     val effectiveGlass = when {
-        sx.design == UiDesign.GLASS -> if (animAllowed) GlassStyle.LIQUID else GlassStyle.SOFT
         glassStyle == GlassStyle.OFF -> GlassStyle.OFF
         glassStyle == GlassStyle.LIQUID && !animAllowed -> GlassStyle.SOFT
         else -> glassStyle
@@ -291,7 +347,8 @@ private fun BottomNav(
     val isGlass = effectiveGlass != GlassStyle.OFF
     val totalHeight = height + bottomInset + 1.dp
 
-    val bgColor = if (isGlass) sx.nav.copy(alpha = 0.72f) else sx.nav
+    // Glass intensity: more see-through as it rises (still readable at the maximum).
+    val bgColor = if (isGlass) sx.nav.copy(alpha = 0.88f - 0.3f * sx.glass.coerceIn(0f, 1f)) else sx.nav
     val strokeColor = if (isGlass) Color.White.copy(alpha = if (sx.light) 0.55f else 0.16f) else sx.stroke
 
     Box(
@@ -425,6 +482,30 @@ private fun LiquidNavPill(selected: Int, count: Int, accent: Color, modifier: Mo
             }
             drawPath(blob, pillColor)
         }
+    }
+}
+
+/**
+ * Smooth theme switch: when the page colour changes (skin, design or accent), the old page colour
+ * is laid over everything and fades out in 300 ms while the new theme is already drawn below.
+ * One alpha layer, no recomposition of the screens per frame; nothing at all with animations off.
+ */
+@Composable
+private fun ThemeFade(sx: SxColors) {
+    val bg = sx.bgTop
+    val previous = remember { arrayOf(bg) }
+    val alpha = remember { androidx.compose.animation.core.Animatable(0f) }
+    var cover by remember { mutableStateOf(bg) }
+    LaunchedEffect(bg) {
+        val was = previous[0]
+        previous[0] = bg
+        if (was == bg || sx.anim == AnimLevel.OFF) return@LaunchedEffect
+        cover = was
+        alpha.snapTo(1f)
+        alpha.animateTo(0f, tween(320, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+    }
+    if (alpha.value > 0f) {
+        Box(Modifier.fillMaxSize().zIndex(7f).graphicsLayer { this.alpha = alpha.value }.background(cover))
     }
 }
 
