@@ -11,6 +11,8 @@ class UacApplication : Application() {
     override fun attachBaseContext(base: Context) {
         UpgradeReset.run(base)
         super.attachBaseContext(base)
+        // Before any gomobile library loads in this process: mobile Go runtime knobs.
+        com.uacspoofer.mobile.runtime.GoRuntimeEnv.installInProcess(base)
     }
 
     override fun onCreate() {
@@ -18,12 +20,19 @@ class UacApplication : Application() {
         CrashReportStore.install(this)
         AppThemeStore.get(this)
         EngineModeStore.get(this)
-        UacHomeWidgetProvider.bind(this)
         com.uacspoofer.mobile.extras.SimorghExtras.init(this)
         val mainProcess = android.os.Build.VERSION.SDK_INT < 28 || getProcessName() == packageName
         if (mainProcess) {
+            // Widget collectors only in the main process: the engine processes (:uacpow, ...)
+            // have their own empty copies of the stores and never draw the widget.
+            UacHomeWidgetProvider.bind(this)
             com.uacspoofer.mobile.core.AppVisibility.install(this)
             com.uacspoofer.mobile.simorgh.SimorghRuntime.start(this)
+            // Cores left running by an earlier, killed app process (parent = init) waste battery.
+            val pkg = packageName
+            Thread({ com.uacspoofer.mobile.runtime.OrphanReaper.reap(pkg, "app start") }, "orphan-reaper")
+                .apply { isDaemon = true; priority = Thread.MIN_PRIORITY }
+                .start()
         }
     }
 }

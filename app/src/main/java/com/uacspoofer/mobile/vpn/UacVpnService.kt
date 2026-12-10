@@ -139,6 +139,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.coroutineContext
+import com.uacspoofer.mobile.runtime.ActiveWork
+import com.uacspoofer.mobile.runtime.ChildProcesses
+import com.uacspoofer.mobile.runtime.OrphanReaper
+import com.uacspoofer.mobile.runtime.RuntimePolicy
 
 class UacVpnService : VpnService() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + com.uacspoofer.mobile.logging.SafeCoroutines.handler)
@@ -188,6 +192,8 @@ class UacVpnService : VpnService() {
     @Volatile private var outlinePoolJob: Job? = null
     @Volatile private var disconnectJob: Job? = null
     @Volatile private var disconnectInFlight = false
+    /** ChildProcesses clock when the current user disconnect began; cores started before it are reaped. */
+    @Volatile private var disconnectRequestedAtMs = Long.MAX_VALUE
     @Volatile private var reconnectAfterDisconnect = false
     @Volatile private var closeTasksAfterDisconnect = false
     private val finishedStopToken = AtomicLong(-1L)
@@ -241,6 +247,12 @@ class UacVpnService : VpnService() {
     override fun onCreate() {
         super.onCreate()
         AppLogRepository.info(LogSource.SERVICE, "Connection service created")
+        // A core orphaned by a killed earlier process would fight the new session for ports.
+        run {
+            val pkg = packageName
+            Thread({ runCatching { OrphanReaper.reap(pkg, "service start") } }, "uac-orphans")
+                .apply { isDaemon = true }.start()
+        }
         GpsSpoofRuntime.attach(this)
         createNotificationChannel()
         nativeTunEngine = XrayNativeTunEngine(this)
@@ -290,6 +302,12 @@ class UacVpnService : VpnService() {
             androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED,
         )
         TunPacketFilter.applyFlags(networkGuardStore.snapshot())
+        // App opened: wake the stretched stats / notification loops right away (like screen-on).
+        serviceScope.launch {
+            com.uacspoofer.mobile.core.AppVisibility.visibleFlow.collect { visible ->
+                if (visible) screenWake.tryEmit(Unit)
+            }
+        }
         serviceScope.launch {
             networkGuardStore.settings.collect { flags ->
                 TunPacketFilter.applyFlags(flags)
@@ -388,10 +406,14 @@ class UacVpnService : VpnService() {
         if (ConnectionStateStore.state.value != ConnectionState.ERROR) {
             ConnectionStateStore.markDisconnected()
         }
+        val pkg = packageName
         Thread({
             runBlocking {
                 runCatching { cleanupRoute() }
             }
+            // Service gone: no core of ours may outlive it.
+            runCatching { ChildProcesses.reap("service destroyed") }
+            runCatching { OrphanReaper.reap(pkg, "service destroyed") }
         }, "uac-vpn-teardown").start()
         interruptedRouteProbeId?.let {
             RouteMtuProbeCoordinator.unregisterCancellation(it)
@@ -1056,6 +1078,7 @@ class UacVpnService : VpnService() {
         ConnectionStateStore.tryBeginDisconnect()
         val stopToken = generation.incrementAndGet()
         disconnectInFlight = true
+        disconnectRequestedAtMs = ChildProcesses.now()
         // Tell the PoW engine right away so a blocking native step (key race, certificate
         // renewal, address scan, MASQUE dial) aborts before we start joining jobs.
         if (activeEngine.isPow) runCatching { powCoordinator.signalStop() }
@@ -1151,6 +1174,8 @@ class UacVpnService : VpnService() {
         resourcesActive = false
         ConnectionStateStore.markDisconnected()
         TrafficStatsStore.reset()
+        reapAfterDisconnect(disconnectRequestedAtMs, if (forced) "forced disconnect" else "disconnect")
+        disconnectRequestedAtMs = Long.MAX_VALUE
         if (forced) {
             AppLogRepository.warning(LogSource.SERVICE, "Disconnected (forced after timeout)")
         }
@@ -1167,6 +1192,23 @@ class UacVpnService : VpnService() {
             runCatching { finishAppTasks() }
         }
         stopSelf()
+    }
+
+    /**
+     * Disconnected: nothing of this session may keep running. Kills any core the engine stop
+     * missed (started before the disconnect began, so a probe started afterwards is untouched)
+     * and any core orphaned by an earlier app process. Off the main thread.
+     */
+    private fun reapAfterDisconnect(startedBeforeMs: Long, reason: String) {
+        val pkg = packageName
+        Thread({
+            runCatching { ChildProcesses.reap(reason, startedBeforeMs) }
+            runCatching { OrphanReaper.reap(pkg, reason) }
+            if (com.uacspoofer.mobile.BuildConfig.DEBUG) {
+                runCatching { Thread.sleep(1_500L) }
+                AppLogRepository.info(LogSource.SERVICE, "[RES] after $reason: ${ActiveWork.summary()}")
+            }
+        }, "uac-reaper").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }.start()
     }
 
     private fun finishAppTasks() {
@@ -2685,6 +2727,10 @@ class UacVpnService : VpnService() {
         runtimeHealthSuccesses.set(0L)
         ConnectionMetricsStore.reset()
         runCatching { MonthlyTrafficStore.get(this).flush() }
+        if (com.uacspoofer.mobile.BuildConfig.DEBUG) {
+            val left = ChildProcesses.aliveNames()
+            if (left.isNotEmpty()) AppLogRepository.warning(LogSource.SERVICE, "[RES] cores still alive after engine stop: $left")
+        }
         if (!armed) {
             closeKillSwitchTun()
             NetworkGuardStore.setBlocking(false)
@@ -2825,6 +2871,7 @@ class UacVpnService : VpnService() {
                     "rx=${currentStats.rxBytes - initialStats.rxBytes}",
             )
         }
+        ActiveWork.track("learn", job)
         adaptiveLearningJob = job
         job.invokeOnCompletion { if (adaptiveLearningJob === job) adaptiveLearningJob = null }
     }
@@ -2876,6 +2923,7 @@ class UacVpnService : VpnService() {
                 }
             }
         }
+        ActiveWork.track("netwatch", job)
         networkWatchJob = job
         job.invokeOnCompletion { if (networkWatchJob === job) networkWatchJob = null }
     }
@@ -2891,9 +2939,11 @@ class UacVpnService : VpnService() {
                 if (token != generation.get() || !resourcesActive) return@launch
                 sampleSessionTraffic()
                 val interval = statsIntervalMs()
-                if (isScreenInteractive()) delay(interval) else sleepUnlessScreenOn(interval)
+                // Hidden (screen off, or app closed in «tunnel only»): wake early when it is shown.
+                if (uiWorkWanted()) delay(interval) else sleepUnlessScreenOn(interval)
             }
         }
+        ActiveWork.track("stats", job)
         statsJob = job
         job.invokeOnCompletion { if (statsJob === job) statsJob = null }
     }
@@ -2918,14 +2968,18 @@ class UacVpnService : VpnService() {
 
     // Screen off: the counters are cumulative, so a slower read loses no traffic, it only
     // updates the (unseen) numbers less often. Not used for tunnel recovery.
-    private fun statsIntervalMs(): Long =
-        if (!uiWorkWanted()) {
-            STATS_INTERVAL_SCREEN_OFF_MS
-        } else if (batterySettings.snapshot().slowNotification) {
-            BATTERY_NOTIFICATION_INTERVAL_MS
-        } else {
-            NOTIFICATION_TRAFFIC_INTERVAL_MS
-        }
+    private fun statsIntervalMs(): Long = RuntimePolicy.statsIntervalMs(policyInputs())
+
+    private fun policyInputs(): RuntimePolicy.Inputs {
+        val battery = batterySettings.snapshot()
+        return RuntimePolicy.Inputs(
+            screenOn = isScreenInteractive(),
+            appVisible = com.uacspoofer.mobile.core.AppVisibility.visible,
+            tunnelOnlyWhenClosed = battery.tunnelOnlyWhenClosed,
+            slowNotification = battery.slowNotification,
+            slowBackgroundStats = battery.slowBackgroundStats,
+        )
+    }
 
     @Volatile private var lastPrewarmAt = 0L
 
@@ -3033,9 +3087,7 @@ class UacVpnService : VpnService() {
      * app closed, UI-only work (live notification speed, fast stats) sleeps like screen-off.
      * Tunnel health and network watch do not use this.
      */
-    private fun uiWorkWanted(): Boolean =
-        isScreenInteractive() &&
-            (com.uacspoofer.mobile.core.AppVisibility.visible || !batterySettings.snapshot().tunnelOnlyWhenClosed)
+    private fun uiWorkWanted(): Boolean = RuntimePolicy.uiWorkWanted(policyInputs())
 
     private fun startHealthMonitor(token: Long) {
         healthJob?.cancel()
@@ -3426,6 +3478,7 @@ class UacVpnService : VpnService() {
                 }
             }
         }
+        ActiveWork.track("health", job)
         healthJob = job
         job.invokeOnCompletion { if (healthJob === job) healthJob = null }
     }
@@ -3766,6 +3819,7 @@ class UacVpnService : VpnService() {
             notificationTrafficToken = token
             val job = serviceScope.launch {
                 var leanPosted = false
+                var lastPosted: String? = null
                 while (true) {
                     if (token != generation.get() || !resourcesActive || !notificationTrafficLive) return@launch
                     val interactive = uiWorkWanted()
@@ -3776,19 +3830,25 @@ class UacVpnService : VpnService() {
                     ) {
                         // Same numbers as the app: read, never sample, the shared session counter.
                         val traffic = TrafficStatsStore.stats.value
-                        val notification = buildNotification(
-                            connectionNotificationText(true),
-                            NotificationTrafficMeter.downText(traffic, true) to
-                                NotificationTrafficMeter.upText(traffic, true),
-                        )
-                        synchronized(notificationTrafficLock) {
-                            if (notificationTrafficLive && notificationTrafficToken == token) {
-                                runCatching {
-                                    getSystemService(NotificationManager::class.java)
-                                        .notify(NOTIFICATION_ID, notification)
+                        val title = connectionNotificationText(true)
+                        val down = NotificationTrafficMeter.downText(traffic, true)
+                        val up = NotificationTrafficMeter.upText(traffic, true)
+                        val key = "$title|$down|$up"
+                        // Idle tunnel: identical text, so no binder call and no SystemUI redraw.
+                        if (RuntimePolicy.notificationChanged(lastPosted, key)) {
+                            lastPosted = key
+                            val notification = buildNotification(title, down to up)
+                            synchronized(notificationTrafficLock) {
+                                if (notificationTrafficLive && notificationTrafficToken == token) {
+                                    runCatching {
+                                        getSystemService(NotificationManager::class.java)
+                                            .notify(NOTIFICATION_ID, notification)
+                                    }
                                 }
                             }
                         }
+                    } else {
+                        lastPosted = null
                     }
                     if (!interactive && isScreenInteractive() && !leanPosted &&
                         ConnectionStateStore.state.value == ConnectionState.CONNECTED
@@ -3809,18 +3869,16 @@ class UacVpnService : VpnService() {
                     }
                     if (interactive) leanPosted = false
                     if (!interactive) {
-                        // Nothing is posted while the screen is off: no reason to wake every second.
-                        sleepUnlessScreenOn(STATS_INTERVAL_SCREEN_OFF_MS)
+                        // Nothing is posted while nobody looks: sleep until the screen turns on or
+                        // the app opens (both wake [screenWake]); the timeout is only a safety net.
+                        sleepUnlessScreenOn(NOTIFICATION_IDLE_SAFETY_MS)
                         continue
                     }
-                    delay(
-                        when {
-                            !batterySettings.snapshot().slowNotification -> NOTIFICATION_TRAFFIC_INTERVAL_MS
-                            else -> BATTERY_NOTIFICATION_INTERVAL_MS
-                        },
-                    )
+                    // 2 s (3 s in battery mode); never the old once-a-second refresh.
+                    delay(RuntimePolicy.notificationIntervalMs(policyInputs()) ?: RuntimePolicy.NOTIFICATION_MS)
                 }
             }
+            ActiveWork.track("notif", job)
             notificationTrafficJob = job
             job.invokeOnCompletion {
                 synchronized(notificationTrafficLock) {
@@ -4053,8 +4111,7 @@ class UacVpnService : VpnService() {
         private const val NOTIFICATION_PAUSE_REQUEST = 1004
         private const val NOTIFICATION_CLOSE_REQUEST = 1003
         private const val STATS_INTERVAL_MS = 5_000L
-        private const val NOTIFICATION_TRAFFIC_INTERVAL_MS = 1_000L
-        private const val BATTERY_NOTIFICATION_INTERVAL_MS = 3_000L
+        private const val NOTIFICATION_IDLE_SAFETY_MS = 60_000L
         private const val MAX_LIGHT_DIRECT_CHECKS = 3
         private const val STATS_INTERVAL_SCREEN_OFF_MS = 15_000L
         private const val ADAPTIVE_STABILITY_WINDOW_MS = 60_000L

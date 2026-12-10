@@ -1,5 +1,6 @@
 ﻿package com.uacspoofer.mobile.engine.tor
 
+import com.uacspoofer.mobile.runtime.startTracked
 import android.content.Context
 import android.os.Build
 import android.system.Os
@@ -426,7 +427,7 @@ class TorDaemon(context: Context) {
         )
         val argv = listOf(tor.absolutePath) + args.drop(1)
         AppLogRepository.info(LogSource.TOR, "Verifying torrc")
-        val started = processBuilder(argv, dataDir).start()
+        val started = processBuilder(argv, dataDir).startTracked("tor", appContext)
         val output = started.inputStream.bufferedReader().readText()
         val finished = started.waitFor(timeoutSec, TimeUnit.SECONDS)
         if (!finished) {
@@ -451,7 +452,7 @@ class TorDaemon(context: Context) {
         ).distinct()
         var lastError: Throwable? = null
         for (argv in attempts) {
-            val started = runCatching { processBuilder(argv, directory).start() }
+            val started = runCatching { processBuilder(argv, directory).startTracked("tor", appContext) }
             if (started.isSuccess) {
                 AppLogRepository.info(LogSource.TOR, "Exec ${argv.joinToString(" ")}")
                 return started.getOrThrow()

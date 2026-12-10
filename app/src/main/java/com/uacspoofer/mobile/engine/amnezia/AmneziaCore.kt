@@ -1,5 +1,6 @@
 package com.uacspoofer.mobile.engine.amnezia
 
+import com.uacspoofer.mobile.runtime.startTracked
 import com.uacspoofer.mobile.engine.addon.NativeBins
 
 import android.content.Context
@@ -128,7 +129,7 @@ internal class AmneziaCore private constructor(private val process: Process) {
                             // Small heap target: the core is a long-running background process.
                             put("GOGC", "50")
                         }
-                    }.start()
+                    }.startTracked("amnezia", context)
                 }
                 if (result.isSuccess) {
                     started = result.getOrThrow()

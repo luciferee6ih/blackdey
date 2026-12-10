@@ -1,5 +1,6 @@
 package com.uacspoofer.mobile.engine.fluxcore
 
+import com.uacspoofer.mobile.runtime.startTracked
 import com.uacspoofer.mobile.engine.addon.NativeBins
 
 import android.content.Context
@@ -87,7 +88,7 @@ internal class FluxcoreProcess private constructor(
                         .directory(work)
                         .redirectErrorStream(true)
                     pb.environment().putAll(buildEnv(work))
-                    val proc = pb.start()
+                    val proc = pb.startTracked("fluxcore-import")
                     val output = proc.inputStream.bufferedReader().use { it.readText().trim() }
                     val finished = proc.waitFor(10, TimeUnit.SECONDS)
                     if (!finished) {
@@ -125,7 +126,7 @@ internal class FluxcoreProcess private constructor(
                 .redirectErrorStream(true)
             pb.environment().putAll(buildEnv(work))
 
-            val proc = withContext(Dispatchers.IO) { pb.start() }
+            val proc = withContext(Dispatchers.IO) { pb.startTracked("fluxcore") }
             val reader = Thread {
                 runCatching {
                     proc.inputStream.bufferedReader().useLines { lines ->

@@ -1,5 +1,6 @@
 package com.uacspoofer.mobile.engine.geph
 
+import com.uacspoofer.mobile.runtime.startTracked
 import com.uacspoofer.mobile.engine.addon.NativeBins
 
 import android.content.Context
@@ -78,7 +79,7 @@ internal class GephProcess private constructor(val name: String, private val pro
                             put("HOME", workDir.absolutePath)
                             put("TMPDIR", context.cacheDir.absolutePath)
                         }
-                    }.start()
+                    }.startTracked("geph", context)
                 }
                 if (result.isSuccess) {
                     started = result.getOrThrow()

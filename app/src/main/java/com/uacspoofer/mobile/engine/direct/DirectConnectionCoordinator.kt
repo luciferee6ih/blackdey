@@ -1,5 +1,6 @@
 package com.uacspoofer.mobile.engine.direct
 
+import com.uacspoofer.mobile.runtime.startTracked
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -416,7 +417,7 @@ class DirectConnectionCoordinator(private val context: VpnService) {
                     binary.absolutePath, "--ip", loopback.hostAddress, "--port", port.toString(),
                     "--no-udp", "--no-domain",
                 ) + (if (ipv6) emptyList() else listOf("--no-ipv6")) + options
-                val child = ProcessBuilder(command).redirectErrorStream(true).start()
+                val child = ProcessBuilder(command).redirectErrorStream(true).startTracked("direct-$name", context)
                 Thread {
                     runCatching { child.inputStream.bufferedReader().useLines { lines ->
                         lines.forEach { AppLogRepository.debug(LogSource.DIRECT, "Direct $name: $it") }
@@ -482,7 +483,7 @@ class DirectConnectionCoordinator(private val context: VpnService) {
         check(binary.isFile) { "Xray binary missing" }
         val config = File(context.filesDir, "xray-direct.json")
         val p = ProcessBuilder(binary.absolutePath, "run", "-config", config.absolutePath)
-            .directory(context.filesDir).redirectErrorStream(true).start()
+            .directory(context.filesDir).redirectErrorStream(true).startTracked("xray-direct", context)
         process = p
         Thread {
             runCatching { p.inputStream.bufferedReader().useLines { it.forEach { line -> AppLogRepository.info(LogSource.DIRECT, line) } } }

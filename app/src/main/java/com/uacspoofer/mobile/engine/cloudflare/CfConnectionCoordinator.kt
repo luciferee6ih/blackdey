@@ -1,5 +1,6 @@
 package com.uacspoofer.mobile.engine.cloudflare
 
+import com.uacspoofer.mobile.runtime.startTracked
 import android.net.VpnService
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
@@ -299,7 +300,7 @@ internal class CfConnectionCoordinator(private val service: VpnService) {
         val proc = ProcessBuilder(binary.absolutePath, "run", "-config", configFile.absolutePath)
             .directory(app.filesDir)
             .redirectErrorStream(true)
-            .start()
+            .startTracked("xray-cf", app)
         xrayProcess = proc
         Thread {
             runCatching {

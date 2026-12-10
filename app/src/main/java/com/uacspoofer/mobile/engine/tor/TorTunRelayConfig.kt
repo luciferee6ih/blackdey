@@ -35,6 +35,8 @@ internal object TorTunRelayConfig {
         val udpTimeout = if (blockUdp) UDP_BLOCKED_TIMEOUT_MS else UDP_TIMEOUT_MS
         val safeMtu = mtu.coerceIn(1280, 1500)
         val safePort = socksPort.coerceIn(1024, 65_535)
+        // max-session-count is bounded (was 0 = unlimited): every live session holds TCP buffers,
+        // so one app opening thousands of sockets could push the process out of memory.
         return """
             tunnel:
               name: tun0
@@ -56,7 +58,7 @@ internal object TorTunRelayConfig {
               connect-timeout: 30000
               tcp-read-write-timeout: 300000
               udp-read-write-timeout: $udpTimeout
-              max-session-count: 0
+              max-session-count: 4096
               tcp-buffer-size: ${if (bigBuffers) BIG_TCP_BUFFER else DEFAULT_TCP_BUFFER}
         """.trimIndent() + "\n"
     }

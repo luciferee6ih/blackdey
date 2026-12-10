@@ -66,6 +66,25 @@ class UacHomeWidgetProvider : AppWidgetProvider() {
         appWidgetIds: IntArray,
     ) {
         updateAll(context)
+        resync(context.applicationContext)
+    }
+
+    override fun onEnabled(context: Context) {
+        super.onEnabled(context)
+        refreshWidgetCount(context.applicationContext)
+        resync(context.applicationContext)
+    }
+
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        super.onDeleted(context, appWidgetIds)
+        refreshWidgetCount(context.applicationContext)
+        resync(context.applicationContext)
+    }
+
+    override fun onDisabled(context: Context) {
+        super.onDisabled(context)
+        widgetCount = 0
+        resync(context.applicationContext)
     }
 
     override fun onAppWidgetOptionsChanged(
@@ -100,6 +119,44 @@ class UacHomeWidgetProvider : AppWidgetProvider() {
         private var sampleJob: Job? = null
         @Volatile private var bound = false
 
+        /**
+         * Number of widgets on the home screen; -1 = not read yet. Cached so the per-tick paths
+         * (meters, glow, ping) do not make a binder call each time, and do nothing at all when
+         * no widget is placed (the common case).
+         */
+        @Volatile private var widgetCount = -1
+        @Volatile private var lastMetersAtMs = -1L
+
+        private fun refreshWidgetCount(app: Context): Int {
+            val n = runCatching {
+                AppWidgetManager.getInstance(app)
+                    .getAppWidgetIds(ComponentName(app, UacHomeWidgetProvider::class.java)).size
+            }.getOrDefault(0)
+            widgetCount = n
+            return n
+        }
+
+        private fun hasWidgets(app: Context): Boolean =
+            (if (widgetCount < 0) refreshWidgetCount(app) else widgetCount) > 0
+
+        private fun policyInputs(app: Context): com.uacspoofer.mobile.runtime.RuntimePolicy.Inputs =
+            com.uacspoofer.mobile.runtime.RuntimePolicy.Inputs(
+                screenOn = screenOn(app),
+                appVisible = com.uacspoofer.mobile.core.AppVisibility.visible,
+                tunnelOnlyWhenClosed = runCatching {
+                    com.uacspoofer.mobile.settings.BatterySettingsStore.get(app).snapshot().tunnelOnlyWhenClosed
+                }.getOrDefault(true),
+            )
+
+        /** Re-evaluates the glow and ping loops after widgets were added or removed. */
+        private fun resync(app: Context) {
+            if (!bound) return
+            scope.launch {
+                syncGlow(app)
+                syncSamples(app)
+            }
+        }
+
         fun bind(app: Application) {
             if (bound) return
             bound = true
@@ -114,18 +171,10 @@ class UacHomeWidgetProvider : AppWidgetProvider() {
                 EngineModeStore.get(app).mode.collect { updateAll(app) }
             }
             scope.launch {
-                TrafficStatsStore.stats.collect {
-                    if (com.uacspoofer.mobile.simorgh.PowerMode.current(app) != com.uacspoofer.mobile.simorgh.PowerMode.ULTRA) {
-                        pushMeters(app)
-                    }
-                }
+                TrafficStatsStore.stats.collect { maybePushMeters(app) }
             }
             scope.launch {
-                ConnectionMetricsStore.metrics.collect {
-                    if (com.uacspoofer.mobile.simorgh.PowerMode.current(app) != com.uacspoofer.mobile.simorgh.PowerMode.ULTRA) {
-                        pushMeters(app)
-                    }
-                }
+                ConnectionMetricsStore.metrics.collect { maybePushMeters(app) }
             }
             scope.launch {
                 com.uacspoofer.mobile.simorgh.LocationState.current
@@ -139,6 +188,7 @@ class UacHomeWidgetProvider : AppWidgetProvider() {
             val app = context.applicationContext
             val manager = AppWidgetManager.getInstance(app)
             val ids = manager.getAppWidgetIds(ComponentName(app, UacHomeWidgetProvider::class.java))
+            widgetCount = ids.size
             for (id in ids) {
                 manager.updateAppWidget(id, render(app, manager, id))
             }
@@ -264,7 +314,8 @@ class UacHomeWidgetProvider : AppWidgetProvider() {
         }.getOrDefault(true)
 
         private fun syncGlow(app: Context) {
-            val live = isGlowing(ConnectionStateStore.state.value)
+            // No widget on the home screen: never render power-button frames for nobody.
+            val live = isGlowing(ConnectionStateStore.state.value) && hasWidgets(app)
             if (!live) {
                 glowGeneration.incrementAndGet()
                 glowJob?.cancel()
@@ -288,13 +339,15 @@ class UacHomeWidgetProvider : AppWidgetProvider() {
                         if (glowGeneration.get() != generation) return@withContext
                         pushButton(app, bitmap)
                     }
-                    delay(64)
+                    // ~10 frames/s: each frame is a bitmap sent to the launcher over binder.
+                    delay(com.uacspoofer.mobile.runtime.RuntimePolicy.WIDGET_GLOW_FRAME_MS)
                 }
             }
+            glowJob?.let { com.uacspoofer.mobile.runtime.ActiveWork.track("widget-glow", it) }
         }
 
         private fun syncSamples(app: Context) {
-            if (ConnectionStateStore.state.value != ConnectionState.CONNECTED) {
+            if (ConnectionStateStore.state.value != ConnectionState.CONNECTED || !hasWidgets(app)) {
                 sampleJob?.cancel()
                 sampleJob = null
                 return
@@ -306,8 +359,10 @@ class UacHomeWidgetProvider : AppWidgetProvider() {
                     val measuredAt = ConnectionMetricsStore.metrics.value.measuredAtMs
                     val fresh = measuredAt != null && System.currentTimeMillis() - measuredAt < 7_000L
                     // The widget's ping is display-only: no probes through the tunnel while the
-                    // screen is off (tunnel health has its own watchdog in the service).
-                    if (!fresh && screenOn(app)) {
+                    // screen is off, while the open app pings anyway (it shares the result), or
+                    // in «tunnel only when closed». Tunnel health has its own watchdog.
+                    val wanted = com.uacspoofer.mobile.runtime.RuntimePolicy.widgetPingWanted(hasWidgets(app), policyInputs(app))
+                    if (!fresh && wanted) {
                         LivePing.awaitChipSlot(app) {
                             ConnectionStateStore.state.value == ConnectionState.CONNECTED
                         }
@@ -315,9 +370,20 @@ class UacHomeWidgetProvider : AppWidgetProvider() {
                         val sample = runCatching { LivePing.measure(app) }.getOrNull()
                         if (sample != null) ConnectionMetricsStore.publishLivePing(sample)
                     }
-                    delay(LivePing.INTERVAL_MS)
+                    delay(com.uacspoofer.mobile.runtime.RuntimePolicy.WIDGET_PING_MS)
                 }
             }
+            sampleJob?.let { com.uacspoofer.mobile.runtime.ActiveWork.track("widget-ping", it) }
+        }
+
+        /** No widget, screen off or Ultra power mode: nothing. Otherwise at most every 2 s. */
+        private fun maybePushMeters(app: Context) {
+            val now = SystemClock.elapsedRealtime()
+            val since = if (lastMetersAtMs < 0L) -1L else now - lastMetersAtMs
+            if (!com.uacspoofer.mobile.runtime.RuntimePolicy.widgetMetersDue(hasWidgets(app), screenOn(app), since)) return
+            if (com.uacspoofer.mobile.simorgh.PowerMode.current(app) == com.uacspoofer.mobile.simorgh.PowerMode.ULTRA) return
+            lastMetersAtMs = now
+            pushMeters(app)
         }
 
         private fun pushMeters(context: Context) {
