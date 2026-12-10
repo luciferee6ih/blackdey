@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -32,27 +33,44 @@ sealed interface AddonOp {
     data class Failed(val message: String) : AddonOp
 }
 
-/** Base URL of the add-on APKs (a preference so a mirror can be used). */
+/**
+ * The user's own add-on mirror and Cloudflare Worker proxy. The built-in mirror list is
+ * [AddonHosting.BASES]; these are tried after it.
+ */
 object AddonPrefs {
-    const val DEFAULT_BASE_URL = "https://github.com/luciferee6ih/blackdey/releases/download/addons/"
+    /** First built-in mirror (kept for older callers; the full list is [AddonHosting.BASES]). */
+    val DEFAULT_BASE_URL: String = AddonHosting.BASES.first()
     private const val PREFS = "engine_addons"
     private const val KEY_BASE_URL = "base_url"
+    private const val KEY_WORKER = "worker_proxy"
 
-    fun baseUrl(context: Context): String =
-        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY_BASE_URL, null)?.takeIf { it.isNotBlank() } ?: DEFAULT_BASE_URL
+    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    /** The user's own mirror folder, or null. */
+    fun userMirror(context: Context): String? =
+        prefs(context).getString(KEY_BASE_URL, null)?.takeIf { it.isNotBlank() && it != DEFAULT_BASE_URL }
+
+    /** What the mirror field shows: the user's mirror, else the first built-in one. */
+    fun baseUrl(context: Context): String = userMirror(context) ?: DEFAULT_BASE_URL
 
     fun setBaseUrl(context: Context, url: String) {
         val clean = url.trim()
-        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        prefs(context).edit()
             .apply { if (clean.isEmpty() || clean == DEFAULT_BASE_URL) remove(KEY_BASE_URL) else putString(KEY_BASE_URL, clean) }
             .apply()
     }
 
-    fun urlFor(context: Context, addon: EngineAddon, abi: String = EngineAddons.abi(context)): String {
-        val base = baseUrl(context).let { if (it.endsWith("/")) it else "$it/" }
-        return base + EngineAddons.fileName(addon, abi)
+    /** The Cloudflare Worker proxy (`https://x.workers.dev/` or a template with `{url}`), or "". */
+    fun workerProxy(context: Context): String =
+        prefs(context).getString(KEY_WORKER, null)?.takeIf { it.isNotBlank() } ?: AddonHosting.DEFAULT_WORKER_PROXY
+
+    fun setWorkerProxy(context: Context, url: String) {
+        val clean = url.trim()
+        prefs(context).edit().apply { if (clean.isEmpty()) remove(KEY_WORKER) else putString(KEY_WORKER, clean) }.apply()
     }
+
+    fun urlFor(context: Context, addon: EngineAddon, abi: String = EngineAddons.abi(context)): String =
+        AddonHosting.folder(baseUrl(context)) + EngineAddons.fileName(addon, abi)
 
     /** Only https downloads. */
     fun isAllowedUrl(url: String): Boolean {
@@ -73,7 +91,8 @@ object AddonInstaller {
     private val http by lazy {
         OkHttpClient.Builder()
             .connectTimeout(20, TimeUnit.SECONDS)
-            .readTimeout(60, TimeUnit.SECONDS)
+            .readTimeout(45, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
             .followRedirects(true)
             .followSslRedirects(true)
             .build()
@@ -101,6 +120,23 @@ object AddonInstaller {
         }
     }
 
+    /** Downloads keep running when the add-ons page is closed; they end with the process. */
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+    private val jobs = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Job>()
+
+    /** Starts [downloadAndInstall] in the background (once per add-on at a time). */
+    fun enqueue(context: Context, addon: EngineAddon) {
+        val app = context.applicationContext
+        if (jobs[addon.id]?.isActive == true) return
+        jobs[addon.id] = scope.launch { downloadAndInstall(app, addon) }
+    }
+
+    /** Stops a running download; the part on disk is kept so the next try resumes. */
+    fun cancel(addon: EngineAddon) {
+        jobs.remove(addon.id)?.cancel()
+        set(addon.id, null)
+    }
+
     /** Download + install. Call from a coroutine; never throws (errors land in [ops]). */
     suspend fun downloadAndInstall(context: Context, addon: EngineAddon) {
         val app = context.applicationContext
@@ -110,14 +146,9 @@ object AddonInstaller {
             openInstallPermission(context)
             return
         }
-        val url = AddonPrefs.urlFor(app, addon)
-        if (!AddonPrefs.isAllowedUrl(url)) {
-            set(addon.id, AddonOp.Failed("نشانی دانلود باید با https شروع شود"))
-            return
-        }
         set(addon.id, AddonOp.Downloading(null, 0L))
         try {
-            val apk = withContext(Dispatchers.IO) { download(app, addon, url) }
+            val apk = withContext(Dispatchers.IO) { downloadWithRetry(app, addon) }
             withContext(Dispatchers.IO) { verify(app, addon, apk) }
             set(addon.id, AddonOp.Installing)
             withContext(Dispatchers.IO) { install(app, addon, apk) }
@@ -131,39 +162,69 @@ object AddonInstaller {
         }
     }
 
-    private fun download(context: Context, addon: EngineAddon, url: String): File {
-        val dir = File(context.cacheDir, "addons").apply { mkdirs() }
-        dir.listFiles()?.filter { it.name.startsWith("blackdey-addon-${addon.id}-") }?.forEach { it.delete() }
-        val out = File(dir, EngineAddons.fileName(addon, EngineAddons.abi(context)))
-        val part = File(dir, out.name + ".part")
-        http.newCall(Request.Builder().url(url).build()).execute().use { resp ->
-            if (resp.code == 404) error("این افزونه هنوز منتشر نشده است (404)")
-            if (!resp.isSuccessful) error("دانلود ناموفق بود (HTTP ${resp.code})")
-            val body = resp.body ?: error("پاسخ خالی بود")
-            val total = body.contentLength()
-            if (total > MAX_BYTES) error("فایل افزونه بیش از حد بزرگ است")
-            var read = 0L
-            var lastPct = -1
-            body.byteStream().use { input ->
-                part.outputStream().use { output ->
-                    val buf = ByteArray(64 * 1024)
-                    while (true) {
-                        val n = input.read(buf)
-                        if (n < 0) break
-                        output.write(buf, 0, n)
-                        read += n
-                        if (read > MAX_BYTES) error("فایل افزونه بیش از حد بزرگ است")
-                        val pct = if (total > 0) ((read * 100) / total).toInt() else null
-                        if (pct == null || pct != lastPct) {
-                            lastPct = pct ?: lastPct
-                            set(addon.id, AddonOp.Downloading(pct, read))
-                        }
-                    }
+    /**
+     * The add-on manifest: fetched from the mirrors in order (and through the Worker proxy), cached
+     * on disk; the cached copy is used when no mirror answers. Null when there has never been one.
+     */
+    internal fun manifest(context: Context): AddonManifest? {
+        val cache = File(context.filesDir, "addons/${AddonHosting.MANIFEST_FILE}")
+        val urls = AddonHosting.manifestUrls(AddonPrefs.userMirror(context), AddonPrefs.workerProxy(context))
+        for (url in urls) {
+            val text = runCatching {
+                http.newCall(Request.Builder().url(url).header("User-Agent", "Blackdey-Android-Addons").build()).execute().use { r ->
+                    if (!r.isSuccessful) null else r.body?.string()?.takeIf { it.length < 1_000_000 }
                 }
+            }.getOrNull() ?: continue
+            val parsed = runCatching { AddonManifest.parse(text) }.getOrNull() ?: continue
+            runCatching { cache.parentFile?.mkdirs(); cache.writeText(text) }
+            return parsed
+        }
+        return runCatching { AddonManifest.parse(cache.readText()) }.getOrNull()
+    }
+
+    /** One whole pass over every mirror, and one more after a pause if the first pass failed. */
+    private fun downloadWithRetry(context: Context, addon: EngineAddon): File {
+        var last: Throwable? = null
+        repeat(2) { pass ->
+            if (pass > 0) Thread.sleep(4_000L)
+            try {
+                return download(context, addon)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: AddonDownloadException) {
+                last = e
+                if (e.message?.contains("404") == true) throw e // nothing published: retrying will not help
             }
         }
-        if (!part.renameTo(out)) error("فایل دانلودشده ذخیره نشد")
-        return out
+        throw last ?: AddonDownloadException("دانلود ناموفق بود")
+    }
+
+    private fun download(context: Context, addon: EngineAddon): File {
+        val abi = EngineAddons.abi(context)
+        val fileName = EngineAddons.fileName(addon, abi)
+        val dir = File(context.cacheDir, "addons").apply { mkdirs() }
+        // Old copies of this add-on, but never the part being resumed.
+        dir.listFiles()?.filter { it.name.startsWith("blackdey-addon-${addon.id}-") && !it.name.startsWith(fileName) }?.forEach { it.delete() }
+        val entry = manifest(context)?.entry(addon.id, abi)
+        val urls = AddonHosting.fileUrls(entry?.file ?: fileName, entry, AddonPrefs.userMirror(context), AddonPrefs.workerProxy(context))
+        if (urls.isEmpty()) throw AddonDownloadException("نشانی دانلود باید با https شروع شود")
+        AppLogRepository.info(LogSource.SERVICE, "[ADDON] ${addon.id}/$abi: ${urls.size} mirrors, manifest=${entry != null}")
+        val job = jobs[addon.id]
+        var lastPct = -2
+        return AddonDownloader({ http }).download(
+            urls = urls,
+            dest = File(dir, fileName),
+            expectedSize = entry?.size ?: 0L,
+            expectedSha256 = entry?.sha256,
+            onProgress = { got, total ->
+                val pct = if (total > 0) ((got * 100) / total).toInt() else null
+                if ((pct ?: -1) != lastPct || pct == null) {
+                    lastPct = pct ?: -1
+                    set(addon.id, AddonOp.Downloading(pct, got))
+                }
+            },
+            cancelled = { job?.isCancelled == true },
+        )
     }
 
     /** The file must be the expected add-on package, signed with this app's key. */
@@ -233,7 +294,6 @@ object AddonInstaller {
         }
     }
 
-    private const val MAX_BYTES = 200L * 1024 * 1024
 }
 
 /** Result of a package-installer session for an add-on. */

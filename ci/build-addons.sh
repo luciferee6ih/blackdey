@@ -9,7 +9,13 @@
 #   ci/build-addons.sh build <stash-dir> <out-dir>
 #       Builds blackdey-addon-<id>-<abi>.apk for every stashed binary, signed with the release key.
 #       Needs ANDROID_HOME (build-tools 35.0.0, platforms;android-35), KEYSTORE (path),
-#       KEY_ALIAS and KEY_PASSWORD in the environment.
+#       KEY_ALIAS and KEY_PASSWORD in the environment. Writes <out-dir>/addons.json at the end.
+#   ci/build-addons.sh manifest <out-dir>
+#       (Re)writes <out-dir>/addons.json: id, abi, file, size and SHA-256 of every
+#       blackdey-addon-<id>-<abi>.apk in <out-dir>. The app reads it from each mirror
+#       (engine/addon/AddonHosting.kt holds the mirror list) and checks size + SHA-256 before
+#       installing. Optional ADDON_URL_BASES="https://a/ https://b/" adds absolute per-file URLs;
+#       leave it unset and the app uses its own mirror list. Publish addons.json next to the APKs.
 #
 # The ids and library names must match EngineAddons.all in the app.
 set -euo pipefail
@@ -21,6 +27,38 @@ outline:liboutline.so amnezia:libamnezia.so proxyharvest:libproxyharvest.so arma
 ABIS="arm64-v8a armeabi-v7a"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 JNI="$ROOT/app/src/main/jniLibs"
+
+
+write_manifest() {
+  out="$1"
+  version=$(grep -m1 'versionName = ' "$ROOT/app/build.gradle.kts" | sed 's/.*"\(.*\)".*/\1/')
+  tmp="$out/addons.json.tmp"
+  {
+    printf '{\n  "schema": 1,\n  "version": "%s",\n  "addons": [' "$version"
+    first=1
+    for apk in "$out"/blackdey-addon-*-*.apk; do
+      [ -f "$apk" ] || continue
+      file=$(basename "$apk")
+      rest="${file#blackdey-addon-}"; rest="${rest%.apk}"
+      id="${rest%%-*}"; abi="${rest#*-}"
+      size=$(stat -c %s "$apk")
+      sha=$(sha256sum "$apk" | cut -d' ' -f1)
+      urls=""
+      for b in ${ADDON_URL_BASES:-}; do
+        case "$b" in https://*) ;; *) continue ;; esac
+        b="${b%/}/"
+        urls="$urls${urls:+, }\"$b$file\""
+      done
+      [ $first -eq 1 ] || printf ','
+      first=0
+      printf '\n    {"id": "%s", "abi": "%s", "file": "%s", "size": %s, "sha256": "%s", "urls": [%s]}' \
+        "$id" "$abi" "$file" "$size" "$sha" "$urls"
+    done
+    printf '\n  ]\n}\n'
+  } > "$tmp"
+  mv "$tmp" "$out/addons.json"
+  echo "wrote $out/addons.json"; cat "$out/addons.json"
+}
 
 cmd="${1:-}"; shift || true
 case "$cmd" in
@@ -91,7 +129,11 @@ EOF
     rm -rf "$work"
     test "$built" -gt 0 || { echo "no add-on APK was built"; exit 1; }
     echo "built $built add-on APKs"; ls -l "$out"
+    write_manifest "$out"
+    ;;
+  manifest)
+    write_manifest "$1"
     ;;
   *)
-    echo "usage: $0 stash <stash-dir> | build <stash-dir> <out-dir>" >&2; exit 2 ;;
+    echo "usage: $0 stash <stash-dir> | build <stash-dir> <out-dir> | manifest <out-dir>" >&2; exit 2 ;;
 esac

@@ -85,6 +85,8 @@ internal fun EngineAddonsPage(onBack: () -> Unit) {
     val statuses = remember(tick, changes) { addons.associate { it.id to statusOf(context, it) } }
     var baseUrl by remember { mutableStateOf(AddonPrefs.baseUrl(context)) }
     var urlSaved by remember { mutableStateOf(false) }
+    var worker by remember { mutableStateOf(AddonPrefs.workerProxy(context)) }
+    var workerSaved by remember { mutableStateOf(false) }
 
     SubPage("افزونه موتورها", onBack, subtitle = "موتورهای سنگین جدا نصب می‌شوند تا برنامه سبک بماند") {
         item(key = "note") {
@@ -107,14 +109,14 @@ internal fun EngineAddonsPage(onBack: () -> Unit) {
                         addon = addon,
                         status = statuses[addon.id] ?: AddonStatus.MISSING,
                         op = ops[addon.id],
-                        onInstall = { scope.launch { AddonInstaller.downloadAndInstall(context, addon) } },
+                        onInstall = { AddonInstaller.enqueue(context, addon) },
                         onManage = { AddonInstaller.openAppInfo(context, addon) },
                     )
                 }
             }
         }
         item(key = "url") {
-            SGroup("نشانی دانلود", footer = "پوشه‌ای که فایل‌های blackdey-addon-<id>-<abi>.apk در آن هستند. فقط https.") {
+            SGroup("آینهٔ خودتان", footer = "پوشه‌ای که addons.json و فایل‌های blackdey-addon-<id>-<abi>.apk در آن هستند. بعد از آینه‌های داخلی امتحان می‌شود. فقط https.") {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SField(baseUrl, { baseUrl = it; urlSaved = false }, placeholder = AddonPrefs.DEFAULT_BASE_URL, ltr = true)
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -140,6 +142,24 @@ internal fun EngineAddonsPage(onBack: () -> Unit) {
                             primary = false,
                         )
                     }
+                }
+            }
+        }
+        item(key = "worker") {
+            SGroup("پراکسی ورکر کلودفلر", footer = "اگر گیت‌هاب و jsDelivr باز نشدند، دانلود از راه ورکر خودتان انجام می‌شود. نشانی ورکر، یا الگویی با {url}. فقط https.") {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SField(worker, { worker = it; workerSaved = false }, placeholder = "https://addons.example.workers.dev/", ltr = true)
+                    SButton(
+                        if (workerSaved) "ذخیره شد" else "ذخیره",
+                        {
+                            AddonPrefs.setWorkerProxy(context, worker)
+                            worker = AddonPrefs.workerProxy(context)
+                            workerSaved = true
+                        },
+                        Modifier.fillMaxWidth(),
+                        enabled = worker.isBlank() || AddonPrefs.isAllowedUrl(worker.trim().replace("{url}", "x")),
+                        icon = Icons.Outlined.Link,
+                    )
                 }
             }
         }
