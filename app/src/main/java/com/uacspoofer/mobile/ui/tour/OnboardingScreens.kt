@@ -25,6 +25,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -43,7 +45,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.TouchApp
@@ -193,12 +194,12 @@ private fun WelcomeLanguage(state: TourState) {
                 PlainText("زبان برنامه · App language", 14.sp, sx.textDim, FontWeight.Medium)
             }
             Spacer(Modifier.height(12.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                LanguageCard("فارسی", "راست به چپ", lang == DrawerLanguage.PERSIAN, persian = true, modifier = Modifier.weight(1f)) {
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                LanguageCard("فارسی", "راست به چپ", lang == DrawerLanguage.PERSIAN, persian = true, modifier = Modifier.weight(1f).fillMaxHeight()) {
                     view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                     store.set(DrawerLanguage.PERSIAN)
                 }
-                LanguageCard("English", "Left to right", lang == DrawerLanguage.ENGLISH, persian = false, modifier = Modifier.weight(1f)) {
+                LanguageCard("English", "Left to right", lang == DrawerLanguage.ENGLISH, persian = false, modifier = Modifier.weight(1f).fillMaxHeight()) {
                     view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                     store.set(DrawerLanguage.ENGLISH)
                 }
@@ -362,10 +363,6 @@ private fun OrbitArt(animate: Boolean) {
         ) {
             Image(painterResource(R.drawable.brand_logo), null, Modifier.size(78.dp).clip(RoundedCornerShape(20.dp)))
         }
-        Icon(
-            Icons.Outlined.Hub, null, tint = sx.accent,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(14.dp).size(26.dp),
-        )
     }
 }
 

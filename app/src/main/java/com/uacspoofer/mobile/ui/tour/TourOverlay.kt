@@ -489,7 +489,10 @@ private fun TourCard(
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.AutoMirrored.Outlined.Send, null, tint = Color(0xFF2AABEE), modifier = Modifier.size(18.dp))
+                // The paper plane always points right, like the Telegram logo.
+                androidx.compose.runtime.CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Icon(Icons.AutoMirrored.Outlined.Send, null, tint = Color(0xFF2AABEE), modifier = Modifier.size(18.dp))
+                }
                 Spacer(Modifier.width(8.dp))
                 SText("عضویت در کانال", size = 14.sp, weight = FontWeight.Bold, color = sx.text)
                 Spacer(Modifier.width(8.dp))

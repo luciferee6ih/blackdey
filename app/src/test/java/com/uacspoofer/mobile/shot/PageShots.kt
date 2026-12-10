@@ -103,6 +103,7 @@ class PageShots {
         val app = org.robolectric.RuntimeEnvironment.getApplication()
         ShellPrefsStore.get(app).update { it.copy(skin = if (dark) Skin.DARK else Skin.LIGHT) }
         seed(connected)
+        com.uacspoofer.mobile.ui.tour.TourPrefs.markDone(app) // shell shots show the app, not the first-run welcome
         rule.setContent {
             SimorghShellTheme {
                 val sx = LocalSx.current
