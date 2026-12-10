@@ -24,7 +24,7 @@ import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Text
+import com.uacspoofer.mobile.ui.i18n.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -99,6 +99,7 @@ data class SxColors(
     val hero: HeroStyle = HeroStyle.ARCS,
     /** User switch for map motion; the power mode still caps it (see [mapMotionFor]). */
     val mapAnim: Boolean = true,
+    val design: UiDesign = UiDesign.BLACKDEY,
 )
 
 val LocalSx = staticCompositionLocalOf { lightColors(ShellPrefs(), AnimLevel.FULL) }
@@ -161,19 +162,25 @@ fun SimorghShellTheme(content: @Composable () -> Unit) {
             Skin.DARK -> darkColors(prefs, false, anim)
             Skin.AMOLED -> darkColors(prefs, true, anim)
             Skin.MONO -> monoColors(prefs, anim)
-        }.copy(hero = prefs.hero, mapAnim = prefs.mapAnim)
+        }.copy(hero = prefs.hero, mapAnim = prefs.mapAnim).withDesign(prefs)
     }
     // Every page (including the engine settings and tool pages) draws with these colours.
     remember(colors) { com.uacspoofer.mobile.ui.theme.UacThemeState.override = colors.toPagePalette(); 0 }
     val scheme = remember(colors) { colors.materialScheme() }
-    val typography = remember { vazirTypography() }
+    val langStore = remember(context) { com.uacspoofer.mobile.ui.LanguageStore.get(context) }
+    val lang by langStore.language.collectAsStateWithLifecycle()
+    val english = lang == com.uacspoofer.mobile.ui.DrawerLanguage.ENGLISH
+    remember(english) { com.uacspoofer.mobile.ui.i18n.I18n.setEnglish(context, english); 0 }
+    val typography = remember(english) { if (english) androidx.compose.material3.Typography() else vazirTypography() }
     androidx.compose.material3.MaterialTheme(colorScheme = scheme, typography = typography) {
-        CompositionLocalProvider(
-            LocalSx provides colors,
-            LocalLayoutDirection provides LayoutDirection.Rtl,
-            com.uacspoofer.mobile.ui.LocalHomePersian provides true,
-            content = content,
-        )
+        androidx.compose.runtime.key(english) {
+            CompositionLocalProvider(
+                LocalSx provides colors,
+                LocalLayoutDirection provides com.uacspoofer.mobile.ui.i18n.I18n.dir,
+                com.uacspoofer.mobile.ui.LocalHomePersian provides !english,
+                content = content,
+            )
+        }
     }
 }
 
@@ -244,10 +251,10 @@ fun SText(
 ) {
     val sx = LocalSx.current
     Text(
-        text = text,
+        text = com.uacspoofer.mobile.ui.i18n.I18n.tr(text),
         modifier = modifier,
         style = TextStyle(
-            fontFamily = if (latin) FontFamily.Default else Vazir,
+            fontFamily = if (latin || com.uacspoofer.mobile.ui.i18n.I18n.english) FontFamily.Default else Vazir,
             fontSize = size * sx.textScale,
             fontWeight = weight,
             color = color,
@@ -261,9 +268,19 @@ fun SText(
 
 fun Modifier.sxCard(sx: SxColors, shape: Shape = RoundedCornerShape(sx.radius), highlight: Boolean = false): Modifier =
     this
-        .then(if (sx.light) Modifier.shadow(1.5.dp, shape, clip = true, ambientColor = CARD_SHADOW, spotColor = CARD_SHADOW) else Modifier.clip(shape))
+        .then(if (sx.light && sx.design != UiDesign.GLASS) Modifier.shadow(1.5.dp, shape, clip = true, ambientColor = CARD_SHADOW, spotColor = CARD_SHADOW) else Modifier.clip(shape))
         .background(if (highlight) lerp(sx.surface, sx.accent, 0.08f) else sx.surface)
-        .then(if (highlight) Modifier.border(1.dp, sx.accent.copy(alpha = 0.45f), shape) else Modifier)
+        .then(
+            when {
+                highlight -> Modifier.border(1.dp, sx.accent.copy(alpha = 0.45f), shape)
+                sx.design == UiDesign.GLASS -> Modifier.border(
+                    1.dp,
+                    androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.White.copy(alpha = if (sx.light) 0.95f else 0.28f), Color.White.copy(alpha = if (sx.light) 0.35f else 0.06f))),
+                    shape,
+                )
+                else -> Modifier
+            },
+        )
 
 private val CARD_SHADOW = Color(0x33000000)
 

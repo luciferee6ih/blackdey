@@ -66,7 +66,7 @@ import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import com.uacspoofer.mobile.ui.i18n.Text
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.Composable

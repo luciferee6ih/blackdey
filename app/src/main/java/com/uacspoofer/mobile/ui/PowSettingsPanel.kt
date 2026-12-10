@@ -56,7 +56,7 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Text
+import com.uacspoofer.mobile.ui.i18n.Text
 import com.uacspoofer.mobile.engine.pow.MtuAutoScanner
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.runtime.LaunchedEffect
@@ -164,7 +164,7 @@ internal fun PowCompactHeader(
 @Composable
 internal fun PowDirectional(content: @Composable () -> Unit) {
     CompositionLocalProvider(
-        LocalLayoutDirection provides LayoutDirection.Rtl,
+        LocalLayoutDirection provides com.uacspoofer.mobile.ui.i18n.I18n.dir,
         LocalTextStyle provides LocalTextStyle.current.copy(textAlign = TextAlign.Start, fontFamily = com.uacspoofer.mobile.ui.shell.Vazir),
         content = content,
     )

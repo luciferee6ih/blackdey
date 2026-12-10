@@ -92,7 +92,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Text
+import com.uacspoofer.mobile.ui.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -209,7 +209,7 @@ internal fun SettingsScreen(
     }
 
     CompositionLocalProvider(
-        LocalLayoutDirection provides LayoutDirection.Rtl,
+        LocalLayoutDirection provides com.uacspoofer.mobile.ui.i18n.I18n.dir,
         LocalTextStyle provides homeLocalizedTextStyle().copy(textAlign = TextAlign.Start),
     ) {
         Column(Modifier.fillMaxSize().background(sx.bgTop)) {

@@ -70,7 +70,7 @@ internal fun SubPage(
     val sx = LocalSx.current
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    Column(Modifier.fillMaxSize().background(sx.bgTop)) {
+    Column(Modifier.fillMaxSize().sxBackdrop(sx)) {
         PageHeader(title, onBack, subtitle, Modifier.padding(top = top), actions)
         LazyColumn(
             Modifier.fillMaxSize(),

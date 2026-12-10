@@ -173,7 +173,7 @@ internal fun SimorghShell(
         val content = remember(topInset, bottom) { PaddingValues(start = 16.dp, end = 16.dp, top = topInset + 8.dp, bottom = bottom + navHeight + 16.dp) }
         // Home draws its hero under the status bar itself.
         val homePadding = remember(bottom) { PaddingValues(bottom = bottom + navHeight + 16.dp) }
-        Box(Modifier.fillMaxSize().background(sx.bgTop)) {
+        Box(Modifier.fillMaxSize().sxBackdrop(sx)) {
             val holder = rememberSaveableStateHolder()
             holder.SaveableStateProvider(tab) {
                 when (tab) {
@@ -282,6 +282,7 @@ private fun BottomNav(
     val power = remember(context) { com.uacspoofer.mobile.simorgh.PowerMode.current(context) }
     val animAllowed = sx.anim == AnimLevel.FULL && power == com.uacspoofer.mobile.simorgh.PowerMode.BALANCED
     val effectiveGlass = when {
+        sx.design == UiDesign.GLASS -> if (animAllowed) GlassStyle.LIQUID else GlassStyle.SOFT
         glassStyle == GlassStyle.OFF -> GlassStyle.OFF
         glassStyle == GlassStyle.LIQUID && !animAllowed -> GlassStyle.SOFT
         else -> glassStyle

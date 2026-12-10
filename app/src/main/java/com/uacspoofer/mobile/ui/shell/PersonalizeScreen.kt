@@ -102,6 +102,32 @@ fun PersonalizeScreen(onBack: () -> Unit, contentPadding: PaddingValues) {
                 }
             }
         }
+        item(key = "design-t") { SectionTitle("طرح برنامه") }
+        item(key = "design") {
+            SGroup(footer = "بلک‌دی: طرح فعلی · شفق: رنگ‌ها و درخشش برنامهٔ قدیمی · شیشه‌ای: کارت‌ها و نوار پایین شیشه‌ای و شفاف") {
+                androidx.compose.foundation.layout.Column(Modifier.padding(14.dp)) {
+                    SSegmented(
+                        options = UiDesign.entries.toList(),
+                        selected = p.design,
+                        label = { it.fa },
+                    ) { d -> store.update { it.copy(design = d) } }
+                }
+            }
+        }
+        item(key = "lang-t") { SectionTitle("زبان / Language") }
+        item(key = "lang") {
+            val langStore = androidx.compose.runtime.remember(heroContext) { com.uacspoofer.mobile.ui.LanguageStore.get(heroContext) }
+            val lang by langStore.language.collectAsStateWithLifecycle()
+            SGroup {
+                androidx.compose.foundation.layout.Column(Modifier.padding(14.dp)) {
+                    SSegmented(
+                        options = com.uacspoofer.mobile.ui.DrawerLanguage.entries.toList(),
+                        selected = lang,
+                        label = { if (it == com.uacspoofer.mobile.ui.DrawerLanguage.ENGLISH) "English" else "فارسی" },
+                    ) { langStore.set(it) }
+                }
+            }
+        }
         item(key = "skin-t") { SectionTitle("پوسته") }
         item(key = "skin") {
             Row(Modifier.fillMaxWidth().sxCard(sx).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

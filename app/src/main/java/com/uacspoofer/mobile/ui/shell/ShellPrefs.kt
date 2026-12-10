@@ -13,6 +13,8 @@ enum class AnimLevel(val fa: String) { FULL("کامل"), REDUCED("کم"), OFF("�
 /** Hero look behind the power button. */
 enum class HeroStyle(val fa: String) { ARCS("سه کمان"), SOLID("یک‌رنگ"), MINIMAL("ساده"), IMAGE("عکس") }
 enum class LogoChoice(val fa: String) { SHIELD("سپر"), ROCKET("موشک"), BIRD("سیمرغ"), CUSTOM("سفارشی") }
+/** The three app designs: Blackdey (default), Aurora (the old app look), Liquid Glass. */
+enum class UiDesign(val fa: String) { BLACKDEY("بلک‌دی"), AURORA("شفق"), GLASS("شیشه‌ای") }
 enum class GlassStyle(val fa: String) { OFF("خاموش"), SOFT("ملایم"), LIQUID("مایع") }
 enum class HomeCard(val fa: String) {
     LOCATION("مکان انتخابی"), SHORTCUTS("مکان هوشمند و اخیر"), MAP("نقشه"), SPEED("دانلود و آپلود"),
@@ -32,6 +34,7 @@ data class ShellPrefs(
     val hero: HeroStyle = HeroStyle.ARCS,
     val logo: LogoChoice = LogoChoice.SHIELD,
     val glassStyle: GlassStyle = GlassStyle.OFF,
+    val design: UiDesign = UiDesign.BLACKDEY,
     /** Map pan/pulse. Still capped by the power mode (SAVER: pan only, ULTRA: static). */
     val mapAnim: Boolean = true,
     val cards: List<HomeCard> = HomeCard.entries.toList(),
@@ -94,6 +97,7 @@ class ShellPrefsStore private constructor(context: Context) {
             .putString(KEY_HERO, next.hero.name)
             .putString(KEY_LOGO, next.logo.name)
             .putString(KEY_GLASS_STYLE, next.glassStyle.name)
+            .putString("ui_design", next.design.name)
             .putBoolean(KEY_MAP_ANIM, next.mapAnim)
             .putString(KEY_CARDS, next.cards.joinToString(",") { it.name })
             .putString(KEY_HIDDEN, next.hidden.joinToString(",") { it.name })
@@ -117,6 +121,7 @@ class ShellPrefsStore private constructor(context: Context) {
             hero = enumOr(prefs.getString(KEY_HERO, null), HeroStyle.ARCS),
             logo = enumOr(prefs.getString(KEY_LOGO, null), LogoChoice.SHIELD),
             glassStyle = enumOr(prefs.getString(KEY_GLASS_STYLE, null), GlassStyle.OFF),
+            design = enumOr(prefs.getString("ui_design", null), UiDesign.BLACKDEY),
             mapAnim = prefs.getBoolean(KEY_MAP_ANIM, true),
             cards = cards,
             hidden = prefs.getString(KEY_HIDDEN, null)?.split(',')?.mapNotNull { n -> HomeCard.entries.firstOrNull { it.name == n } }?.toSet()

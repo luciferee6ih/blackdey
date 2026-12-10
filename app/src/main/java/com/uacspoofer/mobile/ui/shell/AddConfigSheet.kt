@@ -63,7 +63,7 @@ internal fun AddConfigSheet(
             Box(Modifier.padding(top = 10.dp, bottom = 6.dp).size(width = 40.dp, height = 4.dp).clip(CircleShape).background(sx.textFaint.copy(alpha = 0.5f)))
         },
     ) {
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        CompositionLocalProvider(LocalLayoutDirection provides com.uacspoofer.mobile.ui.i18n.I18n.dir) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
                 SText("افزودن کانفیگ یا اشتراک", size = 18.sp, weight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 4.dp))
                 SText("VLESS، VMess، Trojan، Shadowsocks، WireGuard یا لینک اشتراک", size = 12.5.sp, color = sx.textDim, modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp))

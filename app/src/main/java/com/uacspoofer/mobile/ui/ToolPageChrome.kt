@@ -51,7 +51,7 @@ import com.uacspoofer.mobile.ui.shell.Vazir
 @Composable
 internal fun ToolPageBackground(accent: Color, content: @Composable () -> Unit) {
     val sx = LocalSx.current
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+    CompositionLocalProvider(LocalLayoutDirection provides com.uacspoofer.mobile.ui.i18n.I18n.dir) {
         Box(Modifier.fillMaxSize().background(sx.bgTop)) { content() }
     }
 }
@@ -97,7 +97,7 @@ internal fun ToolPageHeader(
     navigationIcon: ImageVector = Icons.AutoMirrored.Outlined.ArrowBack,
     navigationDescription: String = "بازگشت",
 ) {
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+    CompositionLocalProvider(LocalLayoutDirection provides com.uacspoofer.mobile.ui.i18n.I18n.dir) {
         PageHeader(title, onMenuClick, subtitle, modifier)
     }
 }
