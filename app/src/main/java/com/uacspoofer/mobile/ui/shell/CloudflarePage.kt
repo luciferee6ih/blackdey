@@ -96,7 +96,7 @@ internal fun CloudflarePage(onBack: () -> Unit, onConnect: () -> Unit) {
                 uuid = parsed.uuid
                 wsPath = parsed.path
                 val ports = if (parsed.port in CfEngineSettings.HTTPS_PORTS) listOf(parsed.port) else saved.ports
-                persist(saved.copy(workerHost = parsed.host, uuid = parsed.uuid, wsPath = parsed.path, ports = ports))
+                persist(saved.copy(workerHost = parsed.host, uuid = parsed.uuid, wsPath = parsed.path, ports = ports, sni = parsed.sni?.takeIf { it != parsed.host }.orEmpty()))
                 message = "لینک VLESS خوانده و ذخیره شد"
             }
             .onFailure { message = it.message ?: "لینک VLESS نامعتبر است" }
@@ -170,6 +170,10 @@ internal fun CloudflarePage(onBack: () -> Unit, onConnect: () -> Unit) {
                         )
                     }
                 }
+            }
+
+            item(key = "clean-ip-sni") {
+                CfCleanIpSniSection(saved, ::persist) { message = it }
             }
 
             item(key = "deploy-wizard") {
@@ -337,6 +341,10 @@ internal fun CloudflarePage(onBack: () -> Unit, onConnect: () -> Unit) {
                         )
                     }
                 }
+            }
+
+            item(key = "warp-endpoints") {
+                CfWarpEndpointSection(saved, ::persist) { message = it }
             }
         }
 

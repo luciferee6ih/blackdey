@@ -90,6 +90,8 @@ data class CfEngineSettings(
     val workerHost: String = "",
     val uuid: String = "",
     val wsPath: String = "",
+    /** TLS SNI; empty means the worker host. */
+    val sni: String = "",
     val cleanIps: List<String> = DEFAULT_CLEAN_IPS,
     val ports: List<Int> = listOf(443),
     val tlsFingerprint: String = "chrome",
@@ -254,6 +256,7 @@ data class CfEngineSettings(
                 workerHost = prefs.getString("worker_host", "").orEmpty().trim(),
                 uuid = uuid,
                 wsPath = prefs.getString("ws_path", "").orEmpty().trim(),
+                sni = prefs.getString("sni", "").orEmpty().trim(),
                 cleanIps = cleanIps,
                 ports = ports,
                 tlsFingerprint = prefs.getString("tls_fp", "chrome").orEmpty().ifBlank { "chrome" },
@@ -278,6 +281,7 @@ data class CfEngineSettings(
                 .putString("exit_region", normalizeRegion(settings.exitRegion))
                 .putString("worker_host", settings.workerHost.trim())
                 .putString("ws_path", settings.wsPath.trim())
+                .putString("sni", settings.sni.trim())
                 .putString("clean_ips", JSONArray(settings.cleanIps).toString())
                 .putString("ports", JSONArray(settings.ports.filter { it in HTTPS_PORTS }.ifEmpty { listOf(443) }).toString())
                 .putString("tls_fp", settings.tlsFingerprint.trim().ifBlank { "chrome" })

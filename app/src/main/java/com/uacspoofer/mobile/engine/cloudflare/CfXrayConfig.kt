@@ -252,6 +252,7 @@ internal object CfXrayConfig {
             }
         }
         val wsPath = "$basePath?ed=2560"
+        val tlsSni = settings.sni.trim().ifEmpty { domain }
 
         val list = mutableListOf<JSONObject>()
         var idx = 1
@@ -264,7 +265,7 @@ internal object CfXrayConfig {
                     .put(
                         "tlsSettings",
                         JSONObject()
-                            .put("serverName", domain)
+                            .put("serverName", tlsSni)
                             .put("fingerprint", settings.tlsFingerprint.ifBlank { "chrome" })
                             .put("alpn", JSONArray().put("http/1.1")),
                     )
