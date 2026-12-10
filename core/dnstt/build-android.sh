@@ -25,7 +25,7 @@ export GOTOOLCHAIN="${GOTOOLCHAIN:-auto}"
 
 if [[ ! -d "$src/.git" ]]; then
   git init -q "$src"
-  git -C "$src" fetch -q --depth 1 "$REPO" "$REF"
+  git -C "$src" fetch -q "$REPO" "$REF"
   git -C "$src" checkout -q FETCH_HEAD
 fi
 test "$(git -C "$src" rev-parse HEAD)" = "$COMMIT" || { echo "dnstt: $REF is not $COMMIT" >&2; exit 1; }
