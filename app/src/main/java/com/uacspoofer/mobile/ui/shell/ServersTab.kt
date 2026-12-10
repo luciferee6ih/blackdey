@@ -1,5 +1,7 @@
 package com.uacspoofer.mobile.ui.shell
 
+import com.uacspoofer.mobile.ui.tour.TourIds
+import com.uacspoofer.mobile.ui.tour.tourTarget
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.BitmapFactory
@@ -358,7 +360,7 @@ internal fun ServersTab(
                     RoundIconButtonFlat(Icons.AutoMirrored.Outlined.ArrowBack, onBack, description = "بازگشت")
                     ScreenTitle("سرورها و کانفیگ‌ها", Modifier.weight(1f)) {
                         RoundIconButton(Icons.Outlined.QrCodeScanner, { runCatching { qrLauncher.launch("image/*") } })
-                        RoundIconButton(Icons.Outlined.Add, { menuOpen = true }, tint = sx.accent)
+                        RoundIconButton(Icons.Outlined.Add, { menuOpen = true }, Modifier.tourTarget(TourIds.SERVERS_ADD), tint = sx.accent)
                     }
                 }
             }

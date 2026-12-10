@@ -1,5 +1,8 @@
 package com.uacspoofer.mobile.ui.shell
 
+import com.uacspoofer.mobile.ui.tour.TourIds
+import com.uacspoofer.mobile.ui.tour.tourScrollHost
+import com.uacspoofer.mobile.ui.tour.tourTarget
 import com.uacspoofer.mobile.engine.EngineMode
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -141,7 +144,7 @@ internal fun GuideTab(
         var i = 4
         GUIDE.associate { s -> (s.key to i).also { i += 1 + s.items.size } }
     }
-    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyColumn(Modifier.fillMaxSize().tourScrollHost(TourIds.HOST_GUIDE, listState), state = listState, contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item(key = "t") { ScreenTitle("راهنما") }
         item(key = "tour") {
             SGroup {
@@ -158,7 +161,7 @@ internal fun GuideTab(
         }
         GUIDE.forEachIndexed { si, section ->
             item(key = "h:" + section.key) {
-                Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 2.dp, start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().then(if (section.key == "why") Modifier.tourTarget(TourIds.GUIDE_WHY) else Modifier).padding(top = 14.dp, bottom = 2.dp, start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(28.dp).clip(CircleShape).background(sx.accent.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
                         SText("${si + 1}", size = 13.sp, weight = FontWeight.Bold, color = sx.accent)
                     }

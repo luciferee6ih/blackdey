@@ -69,6 +69,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.uacspoofer.mobile.ui.tour.tourTarget
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.uacspoofer.mobile.core.ConnectionState
 import com.uacspoofer.mobile.simorgh.auto.AutoConnector
@@ -137,7 +138,14 @@ internal fun SimorghShell(
     val top = stack.lastOrNull()
     val rootContext = LocalContext.current
     var introDone by rememberSaveable { mutableStateOf(false) }
-    var tourDone by remember { mutableStateOf(WelcomeTourPrefs.isDone(rootContext)) }
+    val tour = com.uacspoofer.mobile.ui.tour.rememberTourState()
+    val tourNav = remember {
+        com.uacspoofer.mobile.ui.tour.TourNav(
+            tab = { tab }, setTab = { tab = it },
+            pages = { decodeStack(stackRaw) },
+            setPages = { p -> forward = p.isNotEmpty(); stackRaw = encodeStack(p) },
+        )
+    }
 
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     LaunchedEffect(lifecycleOwner) {
@@ -189,7 +197,7 @@ internal fun SimorghShell(
                     )
                     TAB_ENGINES -> EnginesScreen(onBack = { tab = TAB_HOME }, onOpen = open, contentPadding = content)
                     2 -> SpeedTab(contentPadding = content)
-                    3 -> GuideTab(onOpen = open, onOpenEngines = { tab = TAB_ENGINES }, contentPadding = content, onShowTour = { tourDone = false })
+                    3 -> GuideTab(onOpen = open, onOpenEngines = { tab = TAB_ENGINES }, contentPadding = content, onShowTour = { tour.replay() })
                     else -> ProfileTab(onOpen = open, onOpenEngines = { tab = TAB_ENGINES }, contentPadding = content)
                 }
             }
@@ -236,14 +244,7 @@ internal fun SimorghShell(
                     SText("برای خروج، دوباره «بازگشت» را بزنید", size = 13.sp)
                 }
             }
-            if (introDone && !tourDone) {
-                Box(Modifier.fillMaxSize().zIndex(20f)) {
-                    WelcomeTour(onDone = {
-                        WelcomeTourPrefs.markDone(rootContext)
-                        tourDone = true
-                    })
-                }
-            }
+            com.uacspoofer.mobile.ui.tour.OnboardingHost(tour, ready = introDone, nav = tourNav, modifier = Modifier.zIndex(20f))
             if (!introDone) {
                 Box(Modifier.fillMaxSize().zIndex(30f)) {
                     BlackdeyIntro(onDone = { introDone = true })
@@ -335,6 +336,7 @@ private fun BottomNav(
                             Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
+                                .tourTarget(com.uacspoofer.mobile.ui.tour.TourIds.nav(i))
                                 .clickable(interactionSource = null, indication = null) { onSelect(i) }
                                 .semantics { this.selected = on },
                             horizontalAlignment = Alignment.CenterHorizontally,

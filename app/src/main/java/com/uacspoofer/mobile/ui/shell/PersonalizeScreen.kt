@@ -1,5 +1,7 @@
 package com.uacspoofer.mobile.ui.shell
 
+import com.uacspoofer.mobile.ui.tour.TourIds
+import com.uacspoofer.mobile.ui.tour.tourTarget
 import kotlinx.coroutines.launch
 
 import androidx.compose.material.icons.outlined.Delete
@@ -104,7 +106,7 @@ fun PersonalizeScreen(onBack: () -> Unit, contentPadding: PaddingValues) {
         }
         item(key = "design-t") { SectionTitle("طرح برنامه") }
         item(key = "design") {
-            SGroup(footer = "بلک‌دی: طرح فعلی · شفق: رنگ‌ها و درخشش برنامهٔ قدیمی · شیشه‌ای: کارت‌ها و نوار پایین شیشه‌ای و شفاف") {
+            SGroup(modifier = Modifier.tourTarget(TourIds.DESIGN_PICKER), footer = "بلک‌دی: طرح فعلی · شفق: رنگ‌ها و درخشش برنامهٔ قدیمی · شیشه‌ای: کارت‌ها و نوار پایین شیشه‌ای و شفاف") {
                 androidx.compose.foundation.layout.Column(Modifier.padding(14.dp)) {
                     SSegmented(
                         options = UiDesign.entries.toList(),

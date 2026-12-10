@@ -1,5 +1,8 @@
 package com.uacspoofer.mobile.ui.shell
 
+import com.uacspoofer.mobile.ui.tour.TourIds
+import com.uacspoofer.mobile.ui.tour.tourScrollHost
+import com.uacspoofer.mobile.ui.tour.tourTarget
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -57,7 +60,8 @@ internal fun ProfileTab(onOpen: (Route) -> Unit, onOpenEngines: () -> Unit, cont
     val sx = LocalSx.current
     val powerFlow = remember(context) { PowerMode.flow(context) }
     val power by powerFlow.collectAsStateWithLifecycle(remember(context) { PowerMode.current(context) })
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    LazyColumn(Modifier.fillMaxSize().tourScrollHost(TourIds.HOST_PROFILE, listState), state = listState, contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item(key = "t") { ScreenTitle("پروفایل") }
         item(key = "id") { Column(Modifier.fillMaxWidth().sxCard(sx)) { AppIdentityRow() } }
         item(key = "battery") {
@@ -84,9 +88,9 @@ internal fun ProfileTab(onOpen: (Route) -> Unit, onOpenEngines: () -> Unit, cont
         }
         item(key = "app") {
             SGroup("برنامه") {
-                SRow(Icons.Outlined.Settings, "تنظیمات", "ظاهر، اتصال، امنیت و ابزارها") { onOpen(Route.SETTINGS) }
+                SRow(Icons.Outlined.Settings, "تنظیمات", "ظاهر، اتصال، امنیت و ابزارها", Modifier.tourTarget(TourIds.PROFILE_SETTINGS)) { onOpen(Route.SETTINGS) }
                 RowDivider()
-                SRow(Icons.Outlined.Palette, "شخصی‌سازی", "پوسته، رنگ، دکمه و کارت‌های خانه") { onOpen(Route.PERSONALIZE) }
+                SRow(Icons.Outlined.Palette, "شخصی‌سازی", "پوسته، رنگ، دکمه و کارت‌های خانه", Modifier.tourTarget(TourIds.PROFILE_PERSONALIZE)) { onOpen(Route.PERSONALIZE) }
             }
         }
         item(key = "tools") {

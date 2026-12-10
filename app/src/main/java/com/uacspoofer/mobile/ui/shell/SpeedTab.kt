@@ -1,5 +1,7 @@
 package com.uacspoofer.mobile.ui.shell
 
+import com.uacspoofer.mobile.ui.tour.TourIds
+import com.uacspoofer.mobile.ui.tour.tourTarget
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -134,13 +136,13 @@ fun SpeedTab(contentPadding: PaddingValues) {
             }
         }
         item(key = "gauge") {
-            Gauge(
+            Box(Modifier.tourTarget(TourIds.SPEED_TEST)) { Gauge(
                 value = if (running) live.liveMbps else (if (live.phase == SpeedPhase.DONE && live.provider == provider) live.downMbps ?: 0.0 else 0.0),
                 phase = if (live.provider == provider) live.phase else SpeedPhase.IDLE,
                 onStart = {
                     if (running) SpeedTestRunner.cancel() else SpeedTestRunner.start(context, provider) { SpeedHistoryStore.get(context).add(it) }
                 },
-            )
+            ) }
         }
         item(key = "route") {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
