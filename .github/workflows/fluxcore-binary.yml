@@ -1,0 +1,52 @@
+name: Build Fluxcore Binary
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-fluxcore:
+    runs-on: ubuntu-latest
+    env:
+      REPO_URL: https://github.com/FossilizedProgrammer/fluxcore.git
+      PINNED_SHA: 9b2e1cfc9df093d8b60124f597dd1bde2927baa5
+    steps:
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.25.0"
+
+      - name: Clone fluxcore at pinned SHA
+        run: |
+          git init src
+          cd src
+          git remote add origin "${REPO_URL}"
+          git fetch --depth 1 origin "${PINNED_SHA}"
+          git checkout FETCH_HEAD
+
+      - name: Cross-compile for Android ABIs
+        working-directory: src
+        run: |
+          mkdir -p ../dist/arm64-v8a ../dist/armeabi-v7a
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 \
+            go build -trimpath -ldflags "-s -w" -o ../dist/arm64-v8a/libfluxcore.so .
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 \
+            go build -trimpath -ldflags "-s -w" -o ../dist/armeabi-v7a/libfluxcore.so .
+          chmod 0755 ../dist/arm64-v8a/libfluxcore.so ../dist/armeabi-v7a/libfluxcore.so
+
+      - name: Print SHA-256 checksums
+        run: |
+          sha256sum dist/arm64-v8a/libfluxcore.so dist/armeabi-v7a/libfluxcore.so
+          ls -lh dist/arm64-v8a/libfluxcore.so dist/armeabi-v7a/libfluxcore.so
+
+      - name: Upload jniLibs artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: fluxcore-jniLibs
+          path: |
+            dist/arm64-v8a/libfluxcore.so
+            dist/armeabi-v7a/libfluxcore.so
+          if-no-files-found: error
+

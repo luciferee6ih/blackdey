@@ -50,6 +50,8 @@ object SelectionActions {
                 // The store throws when its Keystore-backed file is unreadable; never crash a tap on that.
                 EngineMode.WIREGUARD -> runCatching { WgTunnelStore.get(app).select(target.profileId.takeIf { it.isNotEmpty() }) }
                 EngineMode.OPERA -> Unit // region is chosen on the Opera page (EU/AS/AM)
+                EngineMode.FLUXCORE -> Unit // country/transport chosen on Fluxcore page
+                EngineMode.OPENRUNG -> Unit // relay chosen on OpenRung page
                 EngineMode.GEPH -> com.uacspoofer.mobile.engine.geph.GephStore.get(app).update { it.copy(countryCode = code, city = target.profileId) }
                 // Same Keystore-backed store rule as WireGuard: never crash a tap on an unreadable file.
                 EngineMode.AMNEZIA -> runCatching {
@@ -90,7 +92,7 @@ object SelectionActions {
                     EngineMode.TOR_WEBTUNNEL -> VpnController.applyTorExit(app)
                     EngineMode.UAC_POW -> VpnController.applyPowExit(app)
                     EngineMode.UAC_DIRECT -> Unit // selectDirectExit already applied it live
-                    EngineMode.WIREGUARD, EngineMode.GEPH, EngineMode.OPERA, EngineMode.AMNEZIA, EngineMode.OUTLINE, EngineMode.OPENVPN,
+                    EngineMode.WIREGUARD, EngineMode.GEPH, EngineMode.OPERA, EngineMode.FLUXCORE, EngineMode.OPENRUNG, EngineMode.AMNEZIA, EngineMode.OUTLINE, EngineMode.OPENVPN,
                     EngineMode.WARP_PSIPHON, EngineMode.DIRECT_TOR, EngineMode.DIRECT_PSIPHON, EngineMode.SNOWFLAKE, EngineMode.LANTERN, EngineMode.UNBOUNDED, EngineMode.DONATED_QUIC, EngineMode.DNSTT -> restartWith(app, target.engine, connect)
                 }
             } else {

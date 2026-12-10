@@ -43,6 +43,8 @@ val EngineMode.icon: ImageVector
         EngineMode.WIREGUARD -> Icons.Outlined.VpnKey
         EngineMode.GEPH -> Icons.Outlined.Hub
         EngineMode.OPERA -> Icons.Outlined.Public
+        EngineMode.FLUXCORE -> Icons.Outlined.Security
+        EngineMode.OPENRUNG -> Icons.Outlined.Hub
         EngineMode.AMNEZIA -> Icons.Outlined.Security
         EngineMode.OUTLINE -> Icons.Outlined.Key
         EngineMode.OPENVPN -> Icons.Outlined.VpnLock
@@ -63,6 +65,8 @@ val EngineMode.descFa: String
         EngineMode.FOXY_FIREFOX -> "Firefox VPN (MASQUE) با حساب خودتان"
         EngineMode.WIREGUARD -> "کانفیگ WireGuard خودتان، Proton VPN یا Windscribe با حساب خودتان"
         EngineMode.OPERA -> "پروکسی رایگان Opera، بدون ثبت‌نام؛ اروپا، آسیا یا آمریکا"
+        EngineMode.FLUXCORE -> "پراکسی محلی رایگان با WireGuard، AmneziaWG و WG-TLS"
+        EngineMode.OPENRUNG -> "شبکه رله‌های OpenRung با انتخاب خودکار یا دستی"
         EngineMode.GEPH -> "Geph رایگان، بدون ایمیل و فایل؛ یا حساب Geph خودتان"
         EngineMode.AMNEZIA -> "سرورهای داخلی، یا کانفیگ AmneziaWG خودتان (.conf، QR، لینک یا کلید vpn://)"
         EngineMode.OUTLINE -> "سرورهای داخلی، یا کلید Outline خودتان (ss://، کلید پویای ssconf:// یا QR)"

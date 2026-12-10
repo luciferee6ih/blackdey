@@ -64,6 +64,12 @@ import com.uacspoofer.mobile.engine.geph.GephStatusStore
 import com.uacspoofer.mobile.engine.opera.OperaConnectionCoordinator
 import com.uacspoofer.mobile.engine.opera.OperaPhase
 import com.uacspoofer.mobile.engine.opera.OperaStatusStore
+import com.uacspoofer.mobile.engine.fluxcore.FluxcoreConnectionCoordinator
+import com.uacspoofer.mobile.engine.fluxcore.FluxcorePhase
+import com.uacspoofer.mobile.engine.fluxcore.FluxcoreStatusStore
+import com.uacspoofer.mobile.engine.openrung.OpenRungConnectionCoordinator
+import com.uacspoofer.mobile.engine.openrung.OpenRungPhase
+import com.uacspoofer.mobile.engine.openrung.OpenRungStatusStore
 import com.uacspoofer.mobile.engine.tor.TorDaemon
 import com.uacspoofer.mobile.engine.tor.TorEngineStore
 import com.uacspoofer.mobile.engine.tor.TorPhase
@@ -208,9 +214,13 @@ class UacVpnService : VpnService() {
     private lateinit var openVpnCoordinator: OpenVpnConnectionCoordinator
     private lateinit var chainCoordinator: ChainConnectionCoordinator
     private lateinit var operaCoordinator: OperaConnectionCoordinator
+    private lateinit var fluxcoreCoordinator: FluxcoreConnectionCoordinator
+    private lateinit var openRungCoordinator: OpenRungConnectionCoordinator
     @Volatile private var wgHealthFailures = 0
     @Volatile private var gephHealthFailures = 0
     @Volatile private var operaHealthFailures = 0
+    @Volatile private var fluxcoreHealthFailures = 0
+    @Volatile private var openRungHealthFailures = 0
     @Volatile private var amneziaHealthFailures = 0
     @Volatile private var outlineHealthFailures = 0
     @Volatile private var openVpnHealthFailures = 0
@@ -258,6 +268,8 @@ class UacVpnService : VpnService() {
         openVpnCoordinator = OpenVpnConnectionCoordinator(this)
         chainCoordinator = ChainConnectionCoordinator(this)
         operaCoordinator = OperaConnectionCoordinator(this)
+        fluxcoreCoordinator = FluxcoreConnectionCoordinator(this)
+        openRungCoordinator = OpenRungConnectionCoordinator(this)
         networkGuardStore = NetworkGuardStore.get(this)
         androidx.core.content.ContextCompat.registerReceiver(
             this,
@@ -658,6 +670,8 @@ class UacVpnService : VpnService() {
                         activeEngine.isOutline -> connectOutlineEngine(token, settings)
                         activeEngine.isOpenVpn -> connectOpenVpnEngine(token, settings)
                         activeEngine.isOpera -> connectOperaEngine(token, settings)
+                        activeEngine.isFluxcore -> connectFluxcoreEngine(token, settings)
+                        activeEngine.isOpenRung -> connectOpenRungEngine(token, settings)
                         activeEngine.onChainPlumbing -> connectChainEngine(token, settings)
                         else -> {
                             val profile = profileStore.selectedProfile()
@@ -694,6 +708,12 @@ class UacVpnService : VpnService() {
                 }
                 if (activeEngine.isOpera && ConnectionStateStore.state.value != ConnectionState.CONNECTING) {
                     OperaStatusStore.reset()
+                }
+                if (activeEngine.isFluxcore && ConnectionStateStore.state.value != ConnectionState.CONNECTING) {
+                    FluxcoreStatusStore.reset()
+                }
+                if (activeEngine.isOpenRung && ConnectionStateStore.state.value != ConnectionState.CONNECTING) {
+                    OpenRungStatusStore.reset()
                 }
                 if (activeEngine.isAmnezia && ConnectionStateStore.state.value != ConnectionState.CONNECTING) {
                     AmneziaStatusStore.reset()
@@ -733,6 +753,14 @@ class UacVpnService : VpnService() {
                 if (activeEngine.isOpera) {
                     OperaStatusStore.update { it.copy(phase = OperaPhase.FAILED, detail = error.message.orEmpty().take(160)) }
                     AppLogRepository.warning(LogSource.SERVICE, "[OPERA] failed: ${error.message.orEmpty().take(160)}")
+                }
+                if (activeEngine.isFluxcore) {
+                    FluxcoreStatusStore.update { it.copy(phase = FluxcorePhase.FAILED, detail = error.message.orEmpty().take(160)) }
+                    AppLogRepository.warning(LogSource.SERVICE, "[FLUXCORE] failed: ${error.message.orEmpty().take(160)}")
+                }
+                if (activeEngine.isOpenRung) {
+                    OpenRungStatusStore.update { it.copy(phase = OpenRungPhase.FAILED, detail = error.message.orEmpty().take(160)) }
+                    AppLogRepository.warning(LogSource.SERVICE, "[OPENRUNG] failed: ${error.message.orEmpty().take(160)}")
                 }
                 if (activeEngine.isAmnezia) {
                     AmneziaStatusStore.update { it.copy(phase = AmneziaPhase.FAILED, detail = error.message.orEmpty().take(160)) }
@@ -814,6 +842,14 @@ class UacVpnService : VpnService() {
             activeEngine.isOpera -> {
                 check(operaCoordinator.supportsPause()) { "Pause needs «Iranian sites direct» for Opera Proxy" }
                 AppLogRepository.info(LogSource.SERVICE, "[OPERA] pause=$paused via the Iran split")
+            }
+            activeEngine.isFluxcore -> {
+                check(fluxcoreCoordinator.supportsPause()) { "Pause needs «Iranian sites direct» for Fluxcore" }
+                AppLogRepository.info(LogSource.SERVICE, "[FLUXCORE] pause=$paused via the Iran split")
+            }
+            activeEngine.isOpenRung -> {
+                check(openRungCoordinator.supportsPause()) { "Pause needs «Iranian sites direct» for OpenRung" }
+                AppLogRepository.info(LogSource.SERVICE, "[OPENRUNG] pause=$paused via the Iran split")
             }
             activeEngine.isAmnezia -> {
                 // Pause is the Iran split's direct-only mode (the flag was set above).
@@ -909,7 +945,7 @@ class UacVpnService : VpnService() {
         when {
             activeEngine.isFoxy -> foxyCoordinator.reload(VpnPauseStore.isPaused())
             activeEngine.isWireGuard -> wgCoordinator.reload(VpnPauseStore.isPaused())
-            activeEngine.isPow || activeEngine.isTor || activeEngine.isGeph || activeEngine.isAmnezia || activeEngine.isOutline || activeEngine.isOpenVpn || activeEngine.isOpera || activeEngine.onChainPlumbing -> {
+            activeEngine.isPow || activeEngine.isTor || activeEngine.isGeph || activeEngine.isAmnezia || activeEngine.isOutline || activeEngine.isOpenVpn || activeEngine.isOpera || activeEngine.isFluxcore || activeEngine.isOpenRung || activeEngine.onChainPlumbing -> {
                 // SOCKS match is live; nothing to rebuild.
                 AppLogRepository.info(LogSource.SERVICE, "Whitelist live for PoW/Tor SOCKS (no reload)")
             }
@@ -1049,6 +1085,8 @@ class UacVpnService : VpnService() {
         runCatching { outlineCoordinator.stop() }
         runCatching { openVpnCoordinator.stop() }
         runCatching { operaCoordinator.stop() }
+        runCatching { fluxcoreCoordinator.stop() }
+        runCatching { openRungCoordinator.stop() }
         runCatching { chainCoordinator.stop() }
         connectJob?.cancel()
         connectJob = null
@@ -1100,7 +1138,7 @@ class UacVpnService : VpnService() {
     }
 
     private fun requestSwitchProfile() {
-        if (engineModeStore.snapshot().isTor || engineModeStore.snapshot().isPow || engineModeStore.snapshot().isFoxy || engineModeStore.snapshot().isWireGuard || engineModeStore.snapshot().isGeph || engineModeStore.snapshot().isAmnezia || engineModeStore.snapshot().isOutline || engineModeStore.snapshot().isOpenVpn || engineModeStore.snapshot().isOpera || engineModeStore.snapshot().onChainPlumbing) {
+        if (engineModeStore.snapshot().isTor || engineModeStore.snapshot().isPow || engineModeStore.snapshot().isFoxy || engineModeStore.snapshot().isWireGuard || engineModeStore.snapshot().isGeph || engineModeStore.snapshot().isAmnezia || engineModeStore.snapshot().isOutline || engineModeStore.snapshot().isOpenVpn || engineModeStore.snapshot().isOpera || engineModeStore.snapshot().isFluxcore || engineModeStore.snapshot().isOpenRung || engineModeStore.snapshot().onChainPlumbing) {
             AppLogRepository.info(LogSource.SERVICE, "Profile switch ignored while a dedicated engine is selected")
             return
         }
@@ -2050,6 +2088,92 @@ class UacVpnService : VpnService() {
         AppLogRepository.success(LogSource.SERVICE, "[OPERA] Opera Proxy active ${operaCoordinator.activeLabel()}")
     }
 
+    /** Engine 20: Fluxcore (libfluxcore.so) behind the same TUN relay as Opera Proxy. */
+    private suspend fun connectFluxcoreEngine(token: Long, settings: AdvancedSettingsData) {
+        coroutineContext.ensureActive()
+        if (token != generation.get()) throw CancellationException("stale connect generation")
+        activeEngine = EngineMode.FLUXCORE
+        fluxcoreHealthFailures = 0
+        FluxcoreStatusStore.reset()
+        runCatching { torCoordinator.stop() }
+        runCatching { powCoordinator.stop() }
+        runCatching { directCoordinator.stop() }
+        runCatching { foxyCoordinator.stop() }
+        runCatching { wgCoordinator.stop() }
+        runCatching { gephCoordinator.stop() }
+        runCatching { amneziaCoordinator.stop() }
+        runCatching { outlineCoordinator.stop() }
+        runCatching { openVpnCoordinator.stop() }
+        runCatching { operaCoordinator.stop() }
+        runCatching { openRungCoordinator.stop() }
+        runCatching { chainCoordinator.stop() }
+        runCatching { nativeTunEngine.stop() }
+        runCatching { proxyCore.stop() }
+        try {
+            fluxcoreCoordinator.connect(settings, sessionTunBackend) { candidateSettings -> establishTun(candidateSettings) }
+        } catch (error: Throwable) {
+            runCatching { fluxcoreCoordinator.stop() }
+            throw error
+        }
+        coroutineContext.ensureActive()
+        if (token != generation.get()) throw CancellationException("stale connect generation")
+        resourcesActive = true
+        if (!ConnectionStateStore.markConnected()) {
+            cleanupRoute()
+            resourcesActive = false
+            return
+        }
+        runCatching { updateNotification(connected = true) }
+            .onFailure { Log.w(TAG, "connected notification update failed", it) }
+        startStatsMonitor(token)
+        startHealthMonitor(token)
+        onSessionUp()
+        AppLogRepository.success(LogSource.SERVICE, "[FLUXCORE] Fluxcore active ${fluxcoreCoordinator.activeLabel()}")
+    }
+
+    /** Engine 21: OpenRung Proxy (libopenrung_proxy.so) behind the same TUN relay as Opera Proxy. */
+    private suspend fun connectOpenRungEngine(token: Long, settings: AdvancedSettingsData) {
+        coroutineContext.ensureActive()
+        if (token != generation.get()) throw CancellationException("stale connect generation")
+        activeEngine = EngineMode.OPENRUNG
+        openRungHealthFailures = 0
+        OpenRungStatusStore.reset()
+        runCatching { torCoordinator.stop() }
+        runCatching { powCoordinator.stop() }
+        runCatching { directCoordinator.stop() }
+        runCatching { foxyCoordinator.stop() }
+        runCatching { wgCoordinator.stop() }
+        runCatching { gephCoordinator.stop() }
+        runCatching { amneziaCoordinator.stop() }
+        runCatching { outlineCoordinator.stop() }
+        runCatching { openVpnCoordinator.stop() }
+        runCatching { operaCoordinator.stop() }
+        runCatching { fluxcoreCoordinator.stop() }
+        runCatching { chainCoordinator.stop() }
+        runCatching { nativeTunEngine.stop() }
+        runCatching { proxyCore.stop() }
+        try {
+            openRungCoordinator.connect(settings, sessionTunBackend) { candidateSettings -> establishTun(candidateSettings) }
+        } catch (error: Throwable) {
+            runCatching { openRungCoordinator.stop() }
+            throw error
+        }
+        coroutineContext.ensureActive()
+        if (token != generation.get()) throw CancellationException("stale connect generation")
+        resourcesActive = true
+        if (!ConnectionStateStore.markConnected()) {
+            cleanupRoute()
+            resourcesActive = false
+            return
+        }
+        runCatching { updateNotification(connected = true) }
+            .onFailure { Log.w(TAG, "connected notification update failed", it) }
+        startStatsMonitor(token)
+        startHealthMonitor(token)
+        onSessionUp()
+        AppLogRepository.success(LogSource.SERVICE, "[OPENRUNG] OpenRung active ${openRungCoordinator.activeLabel()}")
+    }
+
     /** Engine 8: Amnezia (the built-in pool and the user's AmneziaWG configs on the amneziawg-go core) behind the same TUN relay. */
     private suspend fun connectAmneziaEngine(token: Long, settings: AdvancedSettingsData) {
         coroutineContext.ensureActive()
@@ -2300,7 +2424,7 @@ class UacVpnService : VpnService() {
         settings: AdvancedSettingsData,
     ): android.os.ParcelFileDescriptor? {
         val routing = AppRoutingPreferences.snapshot(this)
-        val torRelay = activeEngine.isTor || activeEngine.isFoxy || activeEngine.isWireGuard || activeEngine.isGeph || activeEngine.isAmnezia || activeEngine.isOutline || activeEngine.isOpenVpn || activeEngine.isOpera || activeEngine.onChainPlumbing
+        val torRelay = activeEngine.isTor || activeEngine.isFoxy || activeEngine.isWireGuard || activeEngine.isGeph || activeEngine.isAmnezia || activeEngine.isOutline || activeEngine.isOpenVpn || activeEngine.isOpera || activeEngine.isFluxcore || activeEngine.isOpenRung || activeEngine.onChainPlumbing
         val dns = if (torRelay) TorTunRelayConfig.MAP_DNS else settings.nativeDns
         AppLogRepository.debug(
             LogSource.TUN,
@@ -2419,6 +2543,8 @@ class UacVpnService : VpnService() {
         runCatching { outlineCoordinator.stop() }
         runCatching { openVpnCoordinator.stop() }
         runCatching { operaCoordinator.stop() }
+        runCatching { fluxcoreCoordinator.stop() }
+        runCatching { openRungCoordinator.stop() }
         runCatching { chainCoordinator.stop() }
         nativeTunEngine.stop()
         proxyCore.stop()
@@ -2445,6 +2571,8 @@ class UacVpnService : VpnService() {
         activeEngine.isWireGuard -> wgCoordinator.tunStats()
         activeEngine.isGeph -> gephCoordinator.tunStats()
         activeEngine.isOpera -> operaCoordinator.tunStats()
+        activeEngine.isFluxcore -> fluxcoreCoordinator.tunStats()
+        activeEngine.isOpenRung -> openRungCoordinator.tunStats()
         activeEngine.isAmnezia -> amneziaCoordinator.tunStats()
         activeEngine.isOutline -> outlineCoordinator.tunStats()
         activeEngine.isOpenVpn -> openVpnCoordinator.tunStats()
@@ -2461,6 +2589,8 @@ class UacVpnService : VpnService() {
         activeEngine.isWireGuard -> TunStats.ZERO
         activeEngine.isGeph -> TunStats.ZERO
         activeEngine.isOpera -> TunStats.ZERO
+        activeEngine.isFluxcore -> TunStats.ZERO
+        activeEngine.isOpenRung -> TunStats.ZERO
         activeEngine.isAmnezia -> TunStats.ZERO
         activeEngine.isOutline -> TunStats.ZERO
         activeEngine.isOpenVpn -> TunStats.ZERO
@@ -2478,6 +2608,8 @@ class UacVpnService : VpnService() {
         activeEngine.isWireGuard -> wgCoordinator.isRunning()
         activeEngine.isGeph -> gephCoordinator.isRunning()
         activeEngine.isOpera -> operaCoordinator.isRunning()
+        activeEngine.isFluxcore -> fluxcoreCoordinator.isRunning()
+        activeEngine.isOpenRung -> openRungCoordinator.isRunning()
         activeEngine.isAmnezia -> amneziaCoordinator.isRunning()
         activeEngine.isOutline -> outlineCoordinator.isRunning()
         activeEngine.isOpenVpn -> openVpnCoordinator.isRunning()
@@ -2744,7 +2876,7 @@ class UacVpnService : VpnService() {
 
     private fun maybePrewarm(reason: String) {
         if (!resourcesActive || ConnectionStateStore.state.value != ConnectionState.CONNECTED) return
-        if (activeEngine.isTor || activeEngine.isPow || activeEngine.isDirect || activeEngine.isFoxy || activeEngine.isWireGuard || activeEngine.isGeph || activeEngine.isAmnezia || activeEngine.isOutline || activeEngine.isOpenVpn || activeEngine.isOpera || activeEngine.onChainPlumbing) return
+        if (activeEngine.isTor || activeEngine.isPow || activeEngine.isDirect || activeEngine.isFoxy || activeEngine.isWireGuard || activeEngine.isGeph || activeEngine.isAmnezia || activeEngine.isOutline || activeEngine.isOpenVpn || activeEngine.isOpera || activeEngine.isFluxcore || activeEngine.isOpenRung || activeEngine.onChainPlumbing) return
         if (!advancedSettingsStore.snapshot().prewarm) return
         val now = android.os.SystemClock.elapsedRealtime()
         if (now - lastPrewarmAt < PREWARM_MIN_GAP_MS) return
@@ -2853,6 +2985,44 @@ class UacVpnService : VpnService() {
                         return@launch
                     }
                     if (!ok) nextDelayMs = 15_000L
+                    continue
+                }
+                if (activeEngine.isFluxcore) {
+                    if (!activeCoreRunning()) {
+                        AppLogRepository.warning(LogSource.SERVICE, "[FLUXCORE] engine or relay exited; recovering")
+                        scheduleRuntimeRecovery(token, "Fluxcore exited", penalizeCandidate = false)
+                        return@launch
+                    }
+                    nextDelayMs = FOXY_WATCHDOG_INTERVAL_MS
+                    if (VpnPauseStore.isPaused() || !isScreenInteractive()) continue
+                    val ok = runCatching { fluxcoreCoordinator.healthy() }.getOrDefault(false)
+                    if (token != generation.get() || !resourcesActive) return@launch
+                    fluxcoreHealthFailures = if (ok) 0 else fluxcoreHealthFailures + 1
+                    if (fluxcoreHealthFailures >= 3) {
+                        AppLogRepository.warning(LogSource.SERVICE, "[FLUXCORE] 3 failed checks through the tunnel; reconnecting")
+                        scheduleRuntimeRecovery(token, "Fluxcore watchdog failed", penalizeCandidate = false)
+                        return@launch
+                    }
+                    if (!ok) nextDelayMs = 30_000L
+                    continue
+                }
+                if (activeEngine.isOpenRung) {
+                    if (!activeCoreRunning()) {
+                        AppLogRepository.warning(LogSource.SERVICE, "[OPENRUNG] engine or relay exited; recovering")
+                        scheduleRuntimeRecovery(token, "OpenRung exited", penalizeCandidate = false)
+                        return@launch
+                    }
+                    nextDelayMs = FOXY_WATCHDOG_INTERVAL_MS
+                    if (VpnPauseStore.isPaused() || !isScreenInteractive()) continue
+                    val ok = runCatching { openRungCoordinator.healthy() }.getOrDefault(false)
+                    if (token != generation.get() || !resourcesActive) return@launch
+                    openRungHealthFailures = if (ok) 0 else openRungHealthFailures + 1
+                    if (openRungHealthFailures >= 3) {
+                        AppLogRepository.warning(LogSource.SERVICE, "[OPENRUNG] 3 failed checks through the tunnel; reconnecting")
+                        scheduleRuntimeRecovery(token, "OpenRung watchdog failed", penalizeCandidate = false)
+                        return@launch
+                    }
+                    if (!ok) nextDelayMs = 30_000L
                     continue
                 }
                 if (activeEngine.isAmnezia) {
@@ -3143,6 +3313,8 @@ class UacVpnService : VpnService() {
                         activeEngine.isOutline -> connectOutlineEngine(recoveryToken, settings)
                         activeEngine.isOpenVpn -> connectOpenVpnEngine(recoveryToken, settings)
                         activeEngine.isOpera -> connectOperaEngine(recoveryToken, settings)
+                        activeEngine.isFluxcore -> connectFluxcoreEngine(recoveryToken, settings)
+                        activeEngine.isOpenRung -> connectOpenRungEngine(recoveryToken, settings)
                         activeEngine.onChainPlumbing -> connectChainEngine(recoveryToken, settings)
                         else -> connectXray(recoveryToken, settings, profile, recovering = true)
                     }
@@ -3284,6 +3456,8 @@ class UacVpnService : VpnService() {
         activeEngine.isWireGuard -> wgCoordinator.socksPort().takeIf { it > 0 } ?: advancedSettingsStore.snapshot().socksPort
         activeEngine.isGeph -> gephCoordinator.socksPort().takeIf { it > 0 } ?: advancedSettingsStore.snapshot().socksPort
         activeEngine.isOpera -> operaCoordinator.socksPort().takeIf { it > 0 } ?: advancedSettingsStore.snapshot().socksPort
+        activeEngine.isFluxcore -> fluxcoreCoordinator.socksPort().takeIf { it > 0 } ?: advancedSettingsStore.snapshot().socksPort
+        activeEngine.isOpenRung -> openRungCoordinator.socksPort().takeIf { it > 0 } ?: advancedSettingsStore.snapshot().socksPort
         activeEngine.isAmnezia -> amneziaCoordinator.socksPort().takeIf { it > 0 } ?: advancedSettingsStore.snapshot().socksPort
         activeEngine.isOutline -> outlineCoordinator.socksPort().takeIf { it > 0 } ?: advancedSettingsStore.snapshot().socksPort
         activeEngine.isOpenVpn -> openVpnCoordinator.socksPort().takeIf { it > 0 } ?: advancedSettingsStore.snapshot().socksPort

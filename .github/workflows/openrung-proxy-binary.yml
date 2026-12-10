@@ -1,0 +1,53 @@
+name: Build OpenRung Proxy Binary
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-openrung-proxy:
+    runs-on: ubuntu-latest
+    env:
+      REPO_URL: https://github.com/FossilizedProgrammer/openrung-proxy.git
+      PINNED_SHA: b165a27f3e553f239b7fdd639a04622d0ea12f75
+      BUILD_TAGS: with_utls,with_external_windivert
+    steps:
+      - name: Set up Go 1.25.7 (sing-box fork fails on Go 1.27)
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.25.7"
+
+      - name: Clone openrung-proxy at pinned SHA
+        run: |
+          git init src
+          cd src
+          git remote add origin "${REPO_URL}"
+          git fetch --depth 1 origin "${PINNED_SHA}"
+          git checkout FETCH_HEAD
+
+      - name: Cross-compile for Android ABIs
+        working-directory: src
+        run: |
+          mkdir -p ../dist/arm64-v8a ../dist/armeabi-v7a
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 \
+            go build -trimpath -tags "${BUILD_TAGS}" -ldflags "-s -w" -o ../dist/arm64-v8a/libopenrung_proxy.so .
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 \
+            go build -trimpath -tags "${BUILD_TAGS}" -ldflags "-s -w" -o ../dist/armeabi-v7a/libopenrung_proxy.so .
+          chmod 0755 ../dist/arm64-v8a/libopenrung_proxy.so ../dist/armeabi-v7a/libopenrung_proxy.so
+
+      - name: Print SHA-256 checksums
+        run: |
+          sha256sum dist/arm64-v8a/libopenrung_proxy.so dist/armeabi-v7a/libopenrung_proxy.so
+          ls -lh dist/arm64-v8a/libopenrung_proxy.so dist/armeabi-v7a/libopenrung_proxy.so
+
+      - name: Upload jniLibs artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: openrung-proxy-jniLibs
+          path: |
+            dist/arm64-v8a/libopenrung_proxy.so
+            dist/armeabi-v7a/libopenrung_proxy.so
+          if-no-files-found: error
+

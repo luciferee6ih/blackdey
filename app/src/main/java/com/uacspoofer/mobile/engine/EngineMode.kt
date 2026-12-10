@@ -52,7 +52,11 @@ enum class EngineMode(
     /** Engine 18: DNS tunnel (dnstt), last resort; the user or owner supplies the server domain and public key. */
     DNSTT("dnstt", 18, "DNS Tunnel", "DNSTT"),
     /** Engine 19: Opera Proxy (libopera_proxy.so) standalone loopback SOCKS5 engine. */
-    OPERA("opera", 19, "Opera Proxy", "OPERA");
+    OPERA("opera", 19, "Opera Proxy", "OPERA"),
+    /** Engine 20: Fluxcore (libfluxcore.so) local SOCKS5 proxy over WireGuard / AmneziaWG / WG-TLS. */
+    FLUXCORE("fluxcore", 20, "Fluxcore", "FLUXCORE"),
+    /** Engine 21: OpenRung Proxy (libopenrung_proxy.so) sidecar relay client (GPL-3.0). */
+    OPENRUNG("openrung", 21, "OpenRung", "OPENRUNG");
 
     /** "Engine 3 - WARP UAC": the exported log header and anywhere an engine is named with its number. */
     val numberedLabel: String get() = "Engine $number - $label"
@@ -68,6 +72,8 @@ enum class EngineMode(
     val isOutline: Boolean get() = this == OUTLINE
     val isOpenVpn: Boolean get() = this == OPENVPN
     val isOpera: Boolean get() = this == OPERA
+    val isFluxcore: Boolean get() = this == FLUXCORE
+    val isOpenRung: Boolean get() = this == OPENRUNG
     /** A chain engine (engine/chain): an outer leg's local SOCKS5 carries an inner core. */
     val isChain: Boolean get() = this == WARP_PSIPHON || this == DIRECT_TOR || this == DIRECT_PSIPHON
     /** A single-core engine: one core serving a loopback SOCKS5, run on the chain plumbing without hop 1. */
@@ -94,7 +100,9 @@ enum class EngineMode(
         UNBOUNDED -> DONATED_QUIC
         DONATED_QUIC -> DNSTT
         DNSTT -> OPERA
-        OPERA -> XRAY_CF
+        OPERA -> FLUXCORE
+        FLUXCORE -> OPENRUNG
+        OPENRUNG -> XRAY_CF
     }
 
     fun toggled(): EngineMode = next()
