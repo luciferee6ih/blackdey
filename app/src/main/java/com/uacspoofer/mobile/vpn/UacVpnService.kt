@@ -73,6 +73,9 @@ import com.uacspoofer.mobile.engine.openrung.OpenRungStatusStore
 import com.uacspoofer.mobile.engine.sstp.SstpConnectionCoordinator
 import com.uacspoofer.mobile.engine.sstp.SstpPhase
 import com.uacspoofer.mobile.engine.sstp.SstpStatusStore
+import com.uacspoofer.mobile.engine.cloudflare.CfConnectionCoordinator
+import com.uacspoofer.mobile.engine.cloudflare.CfPhase
+import com.uacspoofer.mobile.engine.cloudflare.CfStatusStore
 import com.uacspoofer.mobile.engine.tor.TorDaemon
 import com.uacspoofer.mobile.engine.tor.TorEngineStore
 import com.uacspoofer.mobile.engine.tor.TorPhase
@@ -220,12 +223,14 @@ class UacVpnService : VpnService() {
     private lateinit var fluxcoreCoordinator: FluxcoreConnectionCoordinator
     private lateinit var openRungCoordinator: OpenRungConnectionCoordinator
     private lateinit var sstpCoordinator: SstpConnectionCoordinator
+    private lateinit var cfCoordinator: CfConnectionCoordinator
     @Volatile private var wgHealthFailures = 0
     @Volatile private var gephHealthFailures = 0
     @Volatile private var operaHealthFailures = 0
     @Volatile private var fluxcoreHealthFailures = 0
     @Volatile private var openRungHealthFailures = 0
     @Volatile private var sstpHealthFailures = 0
+    @Volatile private var cfHealthFailures = 0
     @Volatile private var amneziaHealthFailures = 0
     @Volatile private var outlineHealthFailures = 0
     @Volatile private var openVpnHealthFailures = 0
@@ -276,6 +281,7 @@ class UacVpnService : VpnService() {
         fluxcoreCoordinator = FluxcoreConnectionCoordinator(this)
         openRungCoordinator = OpenRungConnectionCoordinator(this)
         sstpCoordinator = SstpConnectionCoordinator(this)
+        cfCoordinator = CfConnectionCoordinator(this)
         networkGuardStore = NetworkGuardStore.get(this)
         androidx.core.content.ContextCompat.registerReceiver(
             this,
@@ -679,6 +685,7 @@ class UacVpnService : VpnService() {
                         activeEngine.isFluxcore -> connectFluxcoreEngine(token, settings)
                         activeEngine.isOpenRung -> connectOpenRungEngine(token, settings)
                         activeEngine.isSstp -> connectSstpEngine(token, settings)
+                        activeEngine.isCloudflare -> connectCloudflareEngine(token, settings)
                         activeEngine.onChainPlumbing -> connectChainEngine(token, settings)
                         else -> {
                             val profile = profileStore.selectedProfile()
@@ -724,6 +731,9 @@ class UacVpnService : VpnService() {
                 }
                 if (activeEngine.isSstp && ConnectionStateStore.state.value != ConnectionState.CONNECTING) {
                     SstpStatusStore.reset()
+                }
+                if (activeEngine.isCloudflare && ConnectionStateStore.state.value != ConnectionState.CONNECTING) {
+                    CfStatusStore.reset()
                 }
                 if (activeEngine.isAmnezia && ConnectionStateStore.state.value != ConnectionState.CONNECTING) {
                     AmneziaStatusStore.reset()
@@ -775,6 +785,10 @@ class UacVpnService : VpnService() {
                 if (activeEngine.isSstp) {
                     SstpStatusStore.update { it.copy(phase = SstpPhase.FAILED, detail = error.message.orEmpty().take(160)) }
                     AppLogRepository.warning(LogSource.SERVICE, "[SSTP] failed: ${error.message.orEmpty().take(160)}")
+                }
+                if (activeEngine.isCloudflare) {
+                    CfStatusStore.update { it.copy(phase = CfPhase.FAILED, detail = error.message.orEmpty().take(160)) }
+                    AppLogRepository.warning(LogSource.SERVICE, "[CLOUDFLARE] failed: ${error.message.orEmpty().take(160)}")
                 }
                 if (activeEngine.isAmnezia) {
                     AmneziaStatusStore.update { it.copy(phase = AmneziaPhase.FAILED, detail = error.message.orEmpty().take(160)) }
@@ -868,6 +882,10 @@ class UacVpnService : VpnService() {
             activeEngine.isSstp -> {
                 check(sstpCoordinator.supportsPause()) { "Pause needs «Iranian sites direct» for SSTP Proxy" }
                 AppLogRepository.info(LogSource.SERVICE, "[SSTP] pause=$paused via the Iran split")
+            }
+            activeEngine.isCloudflare -> {
+                check(cfCoordinator.supportsPause()) { "Pause needs «Iranian sites direct» for Cloudflare" }
+                AppLogRepository.info(LogSource.SERVICE, "[CLOUDFLARE] pause=$paused via the Iran split")
             }
             activeEngine.isAmnezia -> {
                 // Pause is the Iran split's direct-only mode (the flag was set above).
@@ -963,7 +981,7 @@ class UacVpnService : VpnService() {
         when {
             activeEngine.isFoxy -> foxyCoordinator.reload(VpnPauseStore.isPaused())
             activeEngine.isWireGuard -> wgCoordinator.reload(VpnPauseStore.isPaused())
-            activeEngine.isPow || activeEngine.isTor || activeEngine.isGeph || activeEngine.isAmnezia || activeEngine.isOutline || activeEngine.isOpenVpn || activeEngine.isOpera || activeEngine.isFluxcore || activeEngine.isOpenRung || activeEngine.isSstp || activeEngine.onChainPlumbing -> {
+            activeEngine.isPow || activeEngine.isTor || activeEngine.isGeph || activeEngine.isAmnezia || activeEngine.isOutline || activeEngine.isOpenVpn || activeEngine.isOpera || activeEngine.isFluxcore || activeEngine.isOpenRung || activeEngine.isSstp || activeEngine.isCloudflare || activeEngine.onChainPlumbing -> {
                 // SOCKS match is live; nothing to rebuild.
                 AppLogRepository.info(LogSource.SERVICE, "Whitelist live for PoW/Tor SOCKS (no reload)")
             }
@@ -1106,6 +1124,7 @@ class UacVpnService : VpnService() {
         runCatching { fluxcoreCoordinator.stop() }
         runCatching { openRungCoordinator.stop() }
         runCatching { sstpCoordinator.stop() }
+        runCatching { cfCoordinator.stop() }
         runCatching { chainCoordinator.stop() }
         connectJob?.cancel()
         connectJob = null
@@ -1157,7 +1176,7 @@ class UacVpnService : VpnService() {
     }
 
     private fun requestSwitchProfile() {
-        if (engineModeStore.snapshot().isTor || engineModeStore.snapshot().isPow || engineModeStore.snapshot().isFoxy || engineModeStore.snapshot().isWireGuard || engineModeStore.snapshot().isGeph || engineModeStore.snapshot().isAmnezia || engineModeStore.snapshot().isOutline || engineModeStore.snapshot().isOpenVpn || engineModeStore.snapshot().isOpera || engineModeStore.snapshot().isFluxcore || engineModeStore.snapshot().isOpenRung || engineModeStore.snapshot().isSstp || engineModeStore.snapshot().onChainPlumbing) {
+        if (engineModeStore.snapshot().isTor || engineModeStore.snapshot().isPow || engineModeStore.snapshot().isFoxy || engineModeStore.snapshot().isWireGuard || engineModeStore.snapshot().isGeph || engineModeStore.snapshot().isAmnezia || engineModeStore.snapshot().isOutline || engineModeStore.snapshot().isOpenVpn || engineModeStore.snapshot().isOpera || engineModeStore.snapshot().isFluxcore || engineModeStore.snapshot().isOpenRung || engineModeStore.snapshot().isSstp || engineModeStore.snapshot().isCloudflare || engineModeStore.snapshot().onChainPlumbing) {
             AppLogRepository.info(LogSource.SERVICE, "Profile switch ignored while a dedicated engine is selected")
             return
         }
@@ -2237,6 +2256,51 @@ class UacVpnService : VpnService() {
         AppLogRepository.success(LogSource.SERVICE, "[SSTP] SSTP Proxy active ${sstpCoordinator.activeLabel()}")
     }
 
+    /** Engine 23: Cloudflare (VLESS over HTTPS + WARP) with optional Psiphon/Tor/Chain exit. */
+    private suspend fun connectCloudflareEngine(token: Long, settings: AdvancedSettingsData) {
+        coroutineContext.ensureActive()
+        if (token != generation.get()) throw CancellationException("stale connect generation")
+        activeEngine = EngineMode.CLOUDFLARE
+        cfHealthFailures = 0
+        CfStatusStore.reset()
+        runCatching { torCoordinator.stop() }
+        runCatching { powCoordinator.stop() }
+        runCatching { directCoordinator.stop() }
+        runCatching { foxyCoordinator.stop() }
+        runCatching { wgCoordinator.stop() }
+        runCatching { gephCoordinator.stop() }
+        runCatching { amneziaCoordinator.stop() }
+        runCatching { outlineCoordinator.stop() }
+        runCatching { openVpnCoordinator.stop() }
+        runCatching { operaCoordinator.stop() }
+        runCatching { fluxcoreCoordinator.stop() }
+        runCatching { openRungCoordinator.stop() }
+        runCatching { sstpCoordinator.stop() }
+        runCatching { chainCoordinator.stop() }
+        runCatching { nativeTunEngine.stop() }
+        runCatching { proxyCore.stop() }
+        try {
+            cfCoordinator.connect(settings, sessionTunBackend) { candidateSettings -> establishTun(candidateSettings) }
+        } catch (error: Throwable) {
+            runCatching { cfCoordinator.stop() }
+            throw error
+        }
+        coroutineContext.ensureActive()
+        if (token != generation.get()) throw CancellationException("stale connect generation")
+        resourcesActive = true
+        if (!ConnectionStateStore.markConnected()) {
+            cleanupRoute()
+            resourcesActive = false
+            return
+        }
+        runCatching { updateNotification(connected = true) }
+            .onFailure { Log.w(TAG, "connected notification update failed", it) }
+        startStatsMonitor(token)
+        startHealthMonitor(token)
+        onSessionUp()
+        AppLogRepository.success(LogSource.SERVICE, "[CLOUDFLARE] active ${cfCoordinator.activeLabel()}")
+    }
+
     /** Engine 8: Amnezia (the built-in pool and the user's AmneziaWG configs on the amneziawg-go core) behind the same TUN relay. */
     private suspend fun connectAmneziaEngine(token: Long, settings: AdvancedSettingsData) {
         coroutineContext.ensureActive()
@@ -2487,7 +2551,7 @@ class UacVpnService : VpnService() {
         settings: AdvancedSettingsData,
     ): android.os.ParcelFileDescriptor? {
         val routing = AppRoutingPreferences.snapshot(this)
-        val torRelay = activeEngine.isTor || activeEngine.isFoxy || activeEngine.isWireGuard || activeEngine.isGeph || activeEngine.isAmnezia || activeEngine.isOutline || activeEngine.isOpenVpn || activeEngine.isOpera || activeEngine.isFluxcore || activeEngine.isOpenRung || activeEngine.isSstp || activeEngine.onChainPlumbing
+        val torRelay = activeEngine.isTor || activeEngine.isFoxy || activeEngine.isWireGuard || activeEngine.isGeph || activeEngine.isAmnezia || activeEngine.isOutline || activeEngine.isOpenVpn || activeEngine.isOpera || activeEngine.isFluxcore || activeEngine.isOpenRung || activeEngine.isSstp || activeEngine.isCloudflare || activeEngine.onChainPlumbing
         val dns = if (torRelay) TorTunRelayConfig.MAP_DNS else settings.nativeDns
         AppLogRepository.debug(
             LogSource.TUN,
@@ -2609,6 +2673,7 @@ class UacVpnService : VpnService() {
         runCatching { fluxcoreCoordinator.stop() }
         runCatching { openRungCoordinator.stop() }
         runCatching { sstpCoordinator.stop() }
+        runCatching { cfCoordinator.stop() }
         runCatching { chainCoordinator.stop() }
         nativeTunEngine.stop()
         proxyCore.stop()
@@ -2638,6 +2703,7 @@ class UacVpnService : VpnService() {
         activeEngine.isFluxcore -> fluxcoreCoordinator.tunStats()
         activeEngine.isOpenRung -> openRungCoordinator.tunStats()
         activeEngine.isSstp -> sstpCoordinator.tunStats()
+        activeEngine.isCloudflare -> cfCoordinator.tunStats()
         activeEngine.isAmnezia -> amneziaCoordinator.tunStats()
         activeEngine.isOutline -> outlineCoordinator.tunStats()
         activeEngine.isOpenVpn -> openVpnCoordinator.tunStats()
@@ -2657,6 +2723,7 @@ class UacVpnService : VpnService() {
         activeEngine.isFluxcore -> TunStats.ZERO
         activeEngine.isOpenRung -> TunStats.ZERO
         activeEngine.isSstp -> TunStats.ZERO
+        activeEngine.isCloudflare -> TunStats.ZERO
         activeEngine.isAmnezia -> TunStats.ZERO
         activeEngine.isOutline -> TunStats.ZERO
         activeEngine.isOpenVpn -> TunStats.ZERO
@@ -2677,6 +2744,7 @@ class UacVpnService : VpnService() {
         activeEngine.isFluxcore -> fluxcoreCoordinator.isRunning()
         activeEngine.isOpenRung -> openRungCoordinator.isRunning()
         activeEngine.isSstp -> sstpCoordinator.isRunning()
+        activeEngine.isCloudflare -> cfCoordinator.isRunning()
         activeEngine.isAmnezia -> amneziaCoordinator.isRunning()
         activeEngine.isOutline -> outlineCoordinator.isRunning()
         activeEngine.isOpenVpn -> openVpnCoordinator.isRunning()
@@ -2943,7 +3011,7 @@ class UacVpnService : VpnService() {
 
     private fun maybePrewarm(reason: String) {
         if (!resourcesActive || ConnectionStateStore.state.value != ConnectionState.CONNECTED) return
-        if (activeEngine.isTor || activeEngine.isPow || activeEngine.isDirect || activeEngine.isFoxy || activeEngine.isWireGuard || activeEngine.isGeph || activeEngine.isAmnezia || activeEngine.isOutline || activeEngine.isOpenVpn || activeEngine.isOpera || activeEngine.isFluxcore || activeEngine.isOpenRung || activeEngine.isSstp || activeEngine.onChainPlumbing) return
+        if (activeEngine.isTor || activeEngine.isPow || activeEngine.isDirect || activeEngine.isFoxy || activeEngine.isWireGuard || activeEngine.isGeph || activeEngine.isAmnezia || activeEngine.isOutline || activeEngine.isOpenVpn || activeEngine.isOpera || activeEngine.isFluxcore || activeEngine.isOpenRung || activeEngine.isSstp || activeEngine.isCloudflare || activeEngine.onChainPlumbing) return
         if (!advancedSettingsStore.snapshot().prewarm) return
         val now = android.os.SystemClock.elapsedRealtime()
         if (now - lastPrewarmAt < PREWARM_MIN_GAP_MS) return
@@ -3106,6 +3174,25 @@ class UacVpnService : VpnService() {
                     if (sstpHealthFailures >= 3) {
                         AppLogRepository.warning(LogSource.SERVICE, "[SSTP] 3 failed checks through the tunnel; reconnecting")
                         scheduleRuntimeRecovery(token, "SSTP Proxy watchdog failed", penalizeCandidate = false)
+                        return@launch
+                    }
+                    if (!ok) nextDelayMs = 30_000L
+                    continue
+                }
+                if (activeEngine.isCloudflare) {
+                    if (!activeCoreRunning()) {
+                        AppLogRepository.warning(LogSource.SERVICE, "[CLOUDFLARE] core exited; recovering")
+                        scheduleRuntimeRecovery(token, "Cloudflare exited", penalizeCandidate = false)
+                        return@launch
+                    }
+                    nextDelayMs = FOXY_WATCHDOG_INTERVAL_MS
+                    if (VpnPauseStore.isPaused() || !isScreenInteractive()) continue
+                    val ok = runCatching { cfCoordinator.healthy() }.getOrDefault(false)
+                    if (token != generation.get() || !resourcesActive) return@launch
+                    cfHealthFailures = if (ok) 0 else cfHealthFailures + 1
+                    if (cfHealthFailures >= 3) {
+                        AppLogRepository.warning(LogSource.SERVICE, "[CLOUDFLARE] 3 failed checks; reconnecting")
+                        scheduleRuntimeRecovery(token, "Cloudflare watchdog failed", penalizeCandidate = false)
                         return@launch
                     }
                     if (!ok) nextDelayMs = 30_000L
@@ -3402,6 +3489,7 @@ class UacVpnService : VpnService() {
                         activeEngine.isFluxcore -> connectFluxcoreEngine(recoveryToken, settings)
                         activeEngine.isOpenRung -> connectOpenRungEngine(recoveryToken, settings)
                         activeEngine.isSstp -> connectSstpEngine(recoveryToken, settings)
+                        activeEngine.isCloudflare -> connectCloudflareEngine(recoveryToken, settings)
                         activeEngine.onChainPlumbing -> connectChainEngine(recoveryToken, settings)
                         else -> connectXray(recoveryToken, settings, profile, recovering = true)
                     }
@@ -3546,6 +3634,7 @@ class UacVpnService : VpnService() {
         activeEngine.isFluxcore -> fluxcoreCoordinator.socksPort().takeIf { it > 0 } ?: advancedSettingsStore.snapshot().socksPort
         activeEngine.isOpenRung -> openRungCoordinator.socksPort().takeIf { it > 0 } ?: advancedSettingsStore.snapshot().socksPort
         activeEngine.isSstp -> sstpCoordinator.socksPort().takeIf { it > 0 } ?: advancedSettingsStore.snapshot().socksPort
+        activeEngine.isCloudflare -> cfCoordinator.socksPort().takeIf { it > 0 } ?: advancedSettingsStore.snapshot().socksPort
         activeEngine.isAmnezia -> amneziaCoordinator.socksPort().takeIf { it > 0 } ?: advancedSettingsStore.snapshot().socksPort
         activeEngine.isOutline -> outlineCoordinator.socksPort().takeIf { it > 0 } ?: advancedSettingsStore.snapshot().socksPort
         activeEngine.isOpenVpn -> openVpnCoordinator.socksPort().takeIf { it > 0 } ?: advancedSettingsStore.snapshot().socksPort

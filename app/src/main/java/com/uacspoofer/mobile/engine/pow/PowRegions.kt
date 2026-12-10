@@ -43,6 +43,7 @@ object PowRegions {
         "EE" to "Estonia",
         "GR" to "Greece",
         "HK" to "Hong Kong",
+        "HR" to "Croatia",
         "HU" to "Hungary",
         "IL" to "Israel",
         "IS" to "Iceland",

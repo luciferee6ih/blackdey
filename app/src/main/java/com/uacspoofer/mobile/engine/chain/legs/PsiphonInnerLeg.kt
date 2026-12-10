@@ -30,6 +30,7 @@ internal class PsiphonInnerLeg(
     private val service: VpnService,
     private val outer: ChainOuter,
     private val log: (String) -> Unit,
+    private val preferredRegion: String? = null,
 ) : InnerLeg {
     override val name = "Psiphon"
     @Volatile private var client: PowPsiphonClient? = null
@@ -68,7 +69,7 @@ internal class PsiphonInnerLeg(
         client = next
         val dataDir = service.getDir(DATA_DIR, 0).absolutePath
         val config = ChainInnerConfig.psiphon(
-            PowPsiphonProtocols.buildConfig(socksPort = port, dataDirectory = dataDir, preferredRegion = null, strategy = strategy),
+            PowPsiphonProtocols.buildConfig(socksPort = port, dataDirectory = dataDir, preferredRegion = preferredRegion, strategy = strategy),
             upstreamPort,
         )
         val budgetMs = strategy.timeoutSeconds * 1_000L + START_SLACK_MS
