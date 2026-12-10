@@ -2,6 +2,7 @@ name: Build Fluxcore Binary
 
 on:
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read

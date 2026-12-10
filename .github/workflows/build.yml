@@ -10,11 +10,33 @@ concurrency:
 permissions:
   contents: write
 jobs:
+  fluxcore_binary:
+    uses: ./.github/workflows/fluxcore-binary.yml
+  opera_proxy_binary:
+    uses: ./.github/workflows/opera-proxy-binary.yml
+  openrung_proxy_binary:
+    uses: ./.github/workflows/openrung-proxy-binary.yml
+  sstp_proxy_binary:
+    uses: ./.github/workflows/sstp-proxy-binary.yml
+  proxyharvest_binary:
+    uses: ./.github/workflows/proxyharvest-binary.yml
+  nulldpi_binary:
+    uses: ./.github/workflows/nulldpi-binary.yml
   build:
+    needs: [fluxcore_binary, opera_proxy_binary, openrung_proxy_binary, sstp_proxy_binary, proxyharvest_binary, nulldpi_binary]
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      - name: Add engine binaries built above
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: '*-jniLibs'
+          merge-multiple: true
+          path: app/src/main/jniLibs
+      - run: ls -R app/src/main/jniLibs || true
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

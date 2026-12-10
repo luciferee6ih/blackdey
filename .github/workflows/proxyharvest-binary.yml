@@ -2,6 +2,7 @@ name: Build ProxyHarvest Binary
 
 on:
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
