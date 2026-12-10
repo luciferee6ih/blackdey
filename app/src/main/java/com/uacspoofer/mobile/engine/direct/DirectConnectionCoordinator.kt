@@ -4,8 +4,13 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.VpnService
+import android.net.wifi.WifiManager
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import android.telephony.TelephonyManager
+import com.uacspoofer.mobile.engine.direct.shape.NetworkRecipeMemory
+import com.uacspoofer.mobile.engine.direct.shape.ShapeRecipe
+import com.uacspoofer.mobile.engine.direct.shape.ShapingRelay
 import com.uacspoofer.mobile.engine.pow.PowRegions
 import com.uacspoofer.mobile.logging.AppLogRepository
 import com.uacspoofer.mobile.logging.LogSource
@@ -25,6 +30,8 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.SSLSocketFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -52,8 +59,14 @@ class DirectConnectionCoordinator(private val context: VpnService) {
     private val learner by lazy {
         DirectStrategyLearner(FileStrategyStatsPersistence(File(context.filesDir, "direct-strategy-stats.dat")))
     }
+    private val shapeMemory by lazy {
+        NetworkRecipeMemory(File(context.filesDir, NetworkRecipeMemory.FILE_NAME))
+    }
     private var activeStrategy: DirectStrategy? = null
+    private var activeRecipe: ShapeRecipe? = null
+    private var activeRelay: ShapingRelay? = null
     private var activeNetworkKey: String = "default"
+    private var activeShapeNetworkKey: String = "default"
     private var sessionStartedElapsedMs: Long = 0L
     private var up = 0L
     private var down = 0L
@@ -91,9 +104,11 @@ class DirectConnectionCoordinator(private val context: VpnService) {
         proxyMode: Boolean,
         establishTun: () -> ParcelFileDescriptor?,
         excludedCarrierIp: String?,
+        excludedRecipeIds: Set<String> = emptySet(),
     ): ProbeResult {
         DirectStatusStore.setDnsSelection(null)
         val networkKey = currentNetworkKey()
+        val shapeNetworkKey = currentShapeNetworkKey()
         val strategy = learner.selectStrategy(networkKey)
         val chainedPort = if (settings.wireGuardOverDirect) {
             val detail = if (excludedCarrierIp == null) "Preparing WireGuard over Direct" else "Trying another route"
@@ -102,6 +117,20 @@ class DirectConnectionCoordinator(private val context: VpnService) {
         } else null
         val region = if (chainedPort != null) PowRegions.egressRegion(settings.exitCountryCode) else null
         val selectedExitPort = if (region != null) countryExit.allocatePort() else chainedPort
+        val shapeSelection = if (chainedPort == null) {
+            DirectStatusStore.update(DirectPhase.BUILDING, 15, "Selecting TLS traffic shaping recipe")
+            DirectShapeSelector.selectRecipe(
+                networkKey = shapeNetworkKey,
+                excludedRecipeIds = excludedRecipeIds,
+                prober = { recipe, timeoutMs -> probeShapeRecipe(recipe, timeoutMs) },
+                memory = shapeMemory,
+            ).also { sel ->
+                for (ev in sel.events) {
+                    if (ev.isWarning) AppLogRepository.warning(LogSource.DIRECT, ev.messageFa)
+                    else AppLogRepository.info(LogSource.DIRECT, ev.messageFa)
+                }
+            }
+        } else null
         val dns = if (settings.autoSelectDns) {
             if (chainedPort != null && region != null && selectedExitPort != null) {
                 DirectStatusStore.update(DirectPhase.STARTING, 35, "Connecting selected exit")
@@ -123,7 +152,9 @@ class DirectConnectionCoordinator(private val context: VpnService) {
         synchronized(this) {
             selectedDns = dns
             activeStrategy = strategy
+            activeRecipe = shapeSelection?.recipe
             activeNetworkKey = networkKey
+            activeShapeNetworkKey = shapeNetworkKey
             sessionStartedElapsedMs = SystemClock.elapsedRealtime()
             exitSocksPort = selectedExitPort
             exitCountryCode = region.orEmpty()
@@ -131,11 +162,11 @@ class DirectConnectionCoordinator(private val context: VpnService) {
             if (chainedPort == null) DirectStatusStore.update(DirectPhase.BUILDING, 20, "Building direct TLS routes")
             AppLogRepository.info(
                 LogSource.DIRECT,
-                "Direct: strategy=${strategy.id} adaptive=${settings.adaptiveClientHello} manual=${settings.fragmentEnabled}",
+                "Direct: strategy=${strategy.id} shape=${activeRecipe?.id ?: "none"} adaptive=${settings.adaptiveClientHello} manual=${settings.fragmentEnabled}",
             )
             val detail = when {
                 chainedPort != null -> "WireGuard handshake and data verified via Direct"
-                else -> "Starting Xray with direct outbounds (${strategy.id})"
+                else -> "Starting Xray with direct outbounds (${activeRecipe?.id ?: strategy.id})"
             }
             DirectStatusStore.update(DirectPhase.STARTING, 50, detail)
             val attempt = runCatching { start(strategy, settings, s, proxyMode, noise = true, establishTun) }
@@ -178,6 +209,7 @@ class DirectConnectionCoordinator(private val context: VpnService) {
         }
         if (result.ok) {
             if (chainedPort != null) wireGuard.rememberVerifiedCompatibilityRoute()
+            shapeSelection?.recipe?.let { shapeMemory.recordSuccess(shapeNetworkKey, it.id) }
             if (learner.needsReevaluation(networkKey, strategy.id)) {
                 val proxy = Proxy(Proxy.Type.SOCKS, InetSocketAddress(s.socksAddress, s.socksPort))
                 val throughput = DirectThroughputProber.measure(proxy)
@@ -190,9 +222,63 @@ class DirectConnectionCoordinator(private val context: VpnService) {
             AppLogRepository.success(LogSource.DIRECT, "Direct DNS and HTTPS verified: ${result.detail}")
         } else {
             learner.recordFailure(networkKey, strategy.id)
+            val failedRecipe = shapeSelection?.recipe
+            if (failedRecipe != null) {
+                shapeMemory.recordFailure(shapeNetworkKey, failedRecipe.id)
+                if (shapeSelection.fromMemory && excludedRecipeIds.isEmpty()) {
+                    shapeMemory.recordFailure(shapeNetworkKey, failedRecipe.id)
+                    AppLogRepository.warning(
+                        LogSource.DIRECT,
+                        "روش عبور ${failedRecipe.id} دو بار ناموفق بود؛ انتخاب روش جایگزین",
+                    )
+                    stopConnection(keepTun = true)
+                    return startAndVerify(
+                        settings = settings,
+                        s = s,
+                        proxyMode = proxyMode,
+                        establishTun = establishTun,
+                        excludedCarrierIp = excludedCarrierIp,
+                        excludedRecipeIds = excludedRecipeIds + failedRecipe.id,
+                    )
+                }
+            }
         }
         return result
     }
+
+    private suspend fun probeShapeRecipe(recipe: ShapeRecipe, timeoutMs: Long): ShapeProbeOutcome =
+        withContext(Dispatchers.IO) {
+            val relay = ShapingRelay(
+                recipe = recipe,
+                protect = { sock -> context.protect(sock) || descriptor == null },
+                fixedTarget = InetSocketAddress(SHAPE_PROBE_IP, 443),
+                firstReadTimeoutMs = timeoutMs.toInt(),
+                connectTimeoutMs = timeoutMs.toInt(),
+            )
+            val started = SystemClock.elapsedRealtime()
+            try {
+                val relayPort = relay.start()
+                val raw = Socket()
+                try {
+                    raw.soTimeout = timeoutMs.toInt()
+                    raw.connect(InetSocketAddress("127.0.0.1", relayPort), timeoutMs.toInt())
+                    val ssl = (SSLSocketFactory.getDefault() as SSLSocketFactory)
+                        .createSocket(raw, SHAPE_PROBE_HOST, 443, true) as SSLSocket
+                    ssl.soTimeout = timeoutMs.toInt()
+                    ssl.startHandshake()
+                    val ms = (SystemClock.elapsedRealtime() - started).toInt().coerceAtLeast(1)
+                    runCatching { ssl.close() }
+                    ShapeProbeOutcome(success = true, latencyMs = ms, detail = "TLS OK")
+                } finally {
+                    runCatching { raw.close() }
+                }
+            } catch (t: Throwable) {
+                val msg = t.message?.lineSequence()?.firstOrNull().orEmpty().take(80)
+                ShapeProbeOutcome(success = false, detail = "${t.javaClass.simpleName} $msg".trim())
+            } finally {
+                relay.stop()
+            }
+        }
 
     data class ProbeResult(val ok: Boolean, val detail: String)
 
@@ -273,7 +359,18 @@ class DirectConnectionCoordinator(private val context: VpnService) {
         DomesticDirect.ensure(context)
         DomesticDirect.applyEnabled(NetworkGuardStore.get(context).snapshot().iranDirect)
         stopMasks()
-        val masks = if (exitSocksPort == null && settings.adaptiveClientHello && !VpnPauseStore.isPaused()) {
+        stopRelay()
+        val recipe = activeRecipe
+        val relayPort = if (exitSocksPort == null && !VpnPauseStore.isPaused() && recipe != null && !recipe.mapsCleanlyToXray) {
+            ShapingRelay(
+                recipe = recipe,
+                protect = { sock -> context.protect(sock) || descriptor == null },
+                fixedTarget = null,
+            ).also {
+                activeRelay = it
+            }.start()
+        } else null
+        val masks = if (exitSocksPort == null && settings.adaptiveClientHello && !VpnPauseStore.isPaused() && recipe == null) {
             startMasks(settings.ipv6 || selectedDns?.hasWorkingIpv6 == true)
         } else emptyMap()
         return DirectXrayConfig.build(
@@ -292,6 +389,8 @@ class DirectConnectionCoordinator(private val context: VpnService) {
             hasWorkingIpv6 = selectedDns?.hasWorkingIpv6 ?: settings.ipv6,
             tcpFastOpenSupported = true,
             geoFilesDir = context.filesDir,
+            shapeRecipe = recipe,
+            shapeRelayPort = relayPort,
         ).also { File(context.filesDir, "xray-direct.json").writeText(it) }
     }
 
@@ -346,6 +445,11 @@ class DirectConnectionCoordinator(private val context: VpnService) {
     private fun stopMasks() {
         for (child in maskProcesses) stopProcess(child)
         maskProcesses.clear()
+    }
+
+    private fun stopRelay() {
+        activeRelay?.stop()
+        activeRelay = null
     }
 
     private fun startController(config: String, tun: ParcelFileDescriptor) {
@@ -425,7 +529,7 @@ class DirectConnectionCoordinator(private val context: VpnService) {
         when {
             exitCountryCode.isNotEmpty() -> "WireGuard over Direct · verified exit $exitCountryCode"
             exitSocksPort != null -> "WireGuard over Direct · data verified"
-            else -> "Direct (${activeStrategy?.id ?: "auto"}) · HTTPS reachability verified"
+            else -> "Direct (${activeRecipe?.id ?: activeStrategy?.id ?: "auto"}) · HTTPS reachability verified"
         },
         usingWireGuard = exitSocksPort != null,
         exitCountryCode = exitCountryCode,
@@ -445,6 +549,7 @@ class DirectConnectionCoordinator(private val context: VpnService) {
             exitCountryCode = ""
             selectedDns = null
             activeStrategy = null
+            activeRecipe = null
             sessionStartedElapsedMs = 0L
         }
         try {
@@ -463,6 +568,7 @@ class DirectConnectionCoordinator(private val context: VpnService) {
         }
         stopProcess()
         stopMasks()
+        stopRelay()
         up = 0L
         down = 0L
     }
@@ -513,6 +619,25 @@ class DirectConnectionCoordinator(private val context: VpnService) {
         }
     }.getOrDefault("default")
 
+    @Suppress("DEPRECATION")
+    private fun currentShapeNetworkKey(): String {
+        val transport = currentNetworkKey()
+        val identifier = runCatching {
+            when (transport) {
+                "wifi" -> {
+                    val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+                    wm?.connectionInfo?.ssid?.trim('"')
+                }
+                "cellular" -> {
+                    val tm = context.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
+                    tm?.networkOperatorName
+                }
+                else -> null
+            }
+        }.getOrNull()
+        return NetworkRecipeMemory.buildNetworkKey(transport, identifier)
+    }
+
     private fun waitForProcess(proc: Process, timeoutMs: Long) {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (isAliveCompat(proc) && System.currentTimeMillis() < deadline) {
@@ -529,6 +654,8 @@ class DirectConnectionCoordinator(private val context: VpnService) {
 
     companion object {
         private const val PROBE_TIMEOUT_MS = 4_000
+        private const val SHAPE_PROBE_HOST = "cloudflare-dns.com"
+        private const val SHAPE_PROBE_IP = "104.16.248.249"
         private val PROBE_URLS = listOf(
             "https://m.youtube.com/robots.txt",
             "https://x.com/robots.txt",

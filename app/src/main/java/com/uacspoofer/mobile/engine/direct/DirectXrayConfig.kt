@@ -1,5 +1,6 @@
 package com.uacspoofer.mobile.engine.direct
 
+import com.uacspoofer.mobile.engine.direct.shape.ShapeRecipe
 import com.uacspoofer.mobile.mci.IranDirectRules
 import com.uacspoofer.mobile.settings.DirectDomainWhitelist
 import com.uacspoofer.mobile.vpn.AdaptiveDnsResolver
@@ -63,6 +64,7 @@ internal object DirectXrayConfig {
     const val TAG_UDP = "direct-udp"
     const val TAG_NOISE = "direct-udp-noise"
     const val TAG_WIREGUARD = "direct-wireguard"
+    const val TAG_SHAPE_RELAY = "direct-shape-relay"
     const val ADAPTIVE_PREFIX = "direct-hello-"
     const val PROBE_URL = "https://www.youtube.com/generate_204"
     private const val BALANCER = "direct-clienthello"
@@ -255,6 +257,8 @@ internal object DirectXrayConfig {
         hasWorkingIpv6: Boolean = raw.ipv6,
         tcpFastOpenSupported: Boolean = true,
         geoFilesDir: File? = null,
+        shapeRecipe: ShapeRecipe? = null,
+        shapeRelayPort: Int? = null,
     ): String {
         val s = raw.validated()
         val paused = VpnPauseStore.isPaused()
@@ -266,13 +270,28 @@ internal object DirectXrayConfig {
 
         val strategyUdp = if (noiseAllowed && !paused) strategy.buildUdpOutboundJson(TAG_NOISE, udpSockopt) else null
         val useStrategyTcp = !paused
+        val useShapeRelay = !paused && !chained && shapeRecipe != null && !shapeRecipe.mapsCleanlyToXray && shapeRelayPort != null
+        val useShapeXrayFrag = !paused && !chained && shapeRecipe != null && shapeRecipe.mapsCleanlyToXray
         val outbounds = buildList {
             add("""{"tag":"block","protocol":"blackhole","settings":{}}""")
             add("""{"tag":"dns-out","protocol":"dns","settings":{"rewriteNetwork":"tcp","rules":[{"qType":"1,28","action":"hijack"},{"action":"return","rCode":0}]}}""")
             add("""{"tag":"$TAG_PLAIN","protocol":"freedom","settings":{},"streamSettings":{$sockopt}}""")
             add("""{"tag":"$TAG_UDP","protocol":"freedom","settings":{},"streamSettings":{$udpSockopt}}""")
             if (chained) add("""{"tag":"$TAG_WIREGUARD","protocol":"socks","settings":{"servers":[{"address":"127.0.0.1","port":$wireGuardSocksPort}]}}""")
-            if (useStrategyTcp) add(strategy.buildTcpOutboundJson(TAG_TLS, sockopt))
+            if (useShapeRelay) {
+                add("""{"tag":"$TAG_SHAPE_RELAY","protocol":"socks","settings":{"servers":[{"address":"127.0.0.1","port":$shapeRelayPort}]}}""")
+            }
+            if (useStrategyTcp) {
+                when {
+                    useShapeXrayFrag -> add(
+                        DirectShapeConfig.buildTcpOutboundJson(TAG_TLS, shapeRecipe!!, sockopt, null),
+                    )
+                    useShapeRelay -> add(
+                        DirectShapeConfig.buildTcpOutboundJson(TAG_TLS, shapeRecipe!!, sockopt, TAG_SHAPE_RELAY),
+                    )
+                    else -> add(strategy.buildTcpOutboundJson(TAG_TLS, sockopt))
+                }
+            }
             if (strategyUdp != null) add(strategyUdp)
             if (!paused && !chained && s.adaptiveClientHello) {
                 for ((name, mask) in adaptiveMasks) {
@@ -296,7 +315,7 @@ internal object DirectXrayConfig {
         val hasGeositeIr = GeoFileInspector.hasGeositeCategoryIr(geoFilesDir)
         val hasGeoipIr = GeoFileInspector.hasGeoipIr(geoFilesDir)
         val tlsTag = if (useStrategyTcp) TAG_TLS else TAG_PLAIN
-        val adaptive = s.adaptiveClientHello && !paused && !chained
+        val adaptive = s.adaptiveClientHello && !paused && !chained && shapeRecipe == null
         val tlsRoute = if (adaptive) """"balancerTag":"$BALANCER"""" else """"outboundTag":"$tlsTag""""
         val tcpOther = if (s.tcpFragmentEnabled) TAG_TCP else TAG_PLAIN
         val blockQuic = strategy.blockQuic || (s.blockQuic && strategyUdp == null)
