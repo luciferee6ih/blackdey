@@ -125,19 +125,29 @@ internal val GUIDE: List<GuideSection> = listOf(
 
 /** «راهنما»: quick start first, then engines, configs, troubleshooting and privacy, each as its own section. */
 @Composable
-internal fun GuideTab(onOpen: (Route) -> Unit, onOpenEngines: () -> Unit, contentPadding: PaddingValues) {
+internal fun GuideTab(
+    onOpen: (Route) -> Unit,
+    onOpenEngines: () -> Unit,
+    contentPadding: PaddingValues,
+    onShowTour: () -> Unit = {},
+) {
     val sx = LocalSx.current
     val context = LocalContext.current
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     var open by rememberSaveable { mutableStateOf("") }
-    // Item index of each section header (title row + chips row come first).
+    // Item index of each section header (title row + tour row + lastfail + chips row come first).
     val headerIndex = remember(GUIDE) {
-        var i = 3
+        var i = 4
         GUIDE.associate { s -> (s.key to i).also { i += 1 + s.items.size } }
     }
     LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item(key = "t") { ScreenTitle("راهنما") }
+        item(key = "tour") {
+            SGroup {
+                SRow(Icons.AutoMirrored.Outlined.Send, "نمایش دوباره‌ی آموزش", "مرور سریع امکانات بلک دی", onClick = onShowTour)
+            }
+        }
         item(key = "lastfail") { LastFailureCard(onWhy = { scope.launch { listState.animateScrollToItem(headerIndex["why"] ?: 0) } }) }
         item(key = "chips") {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -73,6 +73,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.uacspoofer.mobile.core.ConnectionState
 import com.uacspoofer.mobile.simorgh.auto.AutoConnector
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
@@ -129,9 +134,20 @@ internal fun SimorghShell(
     }
     val back: () -> Unit = remember { { forward = false; stackRaw = encodeStack(decodeStack(stackRaw).dropLast(1)) } }
     val top = stack.lastOrNull()
+    val rootContext = LocalContext.current
+    var introDone by rememberSaveable { mutableStateOf(false) }
+    var tourDone by remember { mutableStateOf(WelcomeTourPrefs.isDone(rootContext)) }
+
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            com.uacspoofer.mobile.v2free.FreeFeedsManager.syncIfStale(rootContext)
+        }
+    }
 
     SimorghShellTheme {
         val sx = LocalSx.current
+        val shellPrefs by remember(rootContext) { ShellPrefsStore.get(rootContext) }.prefsFlow.collectAsStateWithLifecycle()
         SystemBarsFor(sx.light)
         var backArmed by remember { mutableStateOf(false) }
         BackHandler(enabled = top != null) { back() }
@@ -172,7 +188,7 @@ internal fun SimorghShell(
                     )
                     TAB_ENGINES -> EnginesScreen(onBack = { tab = TAB_HOME }, onOpen = open, contentPadding = content)
                     2 -> SpeedTab(contentPadding = content)
-                    3 -> GuideTab(onOpen = open, onOpenEngines = { tab = TAB_ENGINES }, contentPadding = content)
+                    3 -> GuideTab(onOpen = open, onOpenEngines = { tab = TAB_ENGINES }, contentPadding = content, onShowTour = { tourDone = false })
                     else -> ProfileTab(onOpen = open, onOpenEngines = { tab = TAB_ENGINES }, contentPadding = content)
                 }
             }
@@ -180,7 +196,7 @@ internal fun SimorghShell(
             if (tab != TAB_HOME) {
                 Box(Modifier.fillMaxWidth().height(topInset).background(sx.bgTop).zIndex(2f))
             }
-            BottomNav(tab, { tab = it }, Modifier.align(Alignment.BottomCenter), bottom, navHeight)
+            BottomNav(tab, { tab = it }, shellPrefs.glassStyle, Modifier.align(Alignment.BottomCenter), bottom, navHeight)
             val pageDur = if (sx.anim == AnimLevel.OFF) 0 else 220
             AnimatedContent(
                 targetState = top,
@@ -219,6 +235,19 @@ internal fun SimorghShell(
                     SText("برای خروج، دوباره «بازگشت» را بزنید", size = 13.sp)
                 }
             }
+            if (introDone && !tourDone) {
+                Box(Modifier.fillMaxSize().zIndex(20f)) {
+                    WelcomeTour(onDone = {
+                        WelcomeTourPrefs.markDone(rootContext)
+                        tourDone = true
+                    })
+                }
+            }
+            if (!introDone) {
+                Box(Modifier.fillMaxSize().zIndex(30f)) {
+                    BlackdeyIntro(onDone = { introDone = true })
+                }
+            }
         }
     }
 }
@@ -240,40 +269,160 @@ private fun SystemBarsFor(light: Boolean) {
 }
 
 @Composable
-private fun BottomNav(selected: Int, onSelect: (Int) -> Unit, modifier: Modifier, bottomInset: Dp, height: Dp) {
+private fun BottomNav(
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    glassStyle: GlassStyle,
+    modifier: Modifier,
+    bottomInset: Dp,
+    height: Dp,
+) {
     val sx = LocalSx.current
-    Column(modifier.fillMaxWidth().background(sx.nav)) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(sx.stroke))
-        Row(
-            Modifier.fillMaxWidth().height(height).padding(horizontal = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            NAV.forEachIndexed { i, item ->
-                val on = i == selected
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clickable(interactionSource = null, indication = null) { onSelect(i) }
-                        .semantics { this.selected = on },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
+    val context = LocalContext.current
+    val power = remember(context) { com.uacspoofer.mobile.simorgh.PowerMode.current(context) }
+    val animAllowed = sx.anim == AnimLevel.FULL && power == com.uacspoofer.mobile.simorgh.PowerMode.BALANCED
+    val effectiveGlass = when {
+        glassStyle == GlassStyle.OFF -> GlassStyle.OFF
+        glassStyle == GlassStyle.LIQUID && !animAllowed -> GlassStyle.SOFT
+        else -> glassStyle
+    }
+    val isGlass = effectiveGlass != GlassStyle.OFF
+    val totalHeight = height + bottomInset + 1.dp
+
+    val bgColor = if (isGlass) sx.nav.copy(alpha = 0.72f) else sx.nav
+    val strokeColor = if (isGlass) Color.White.copy(alpha = if (sx.light) 0.55f else 0.16f) else sx.stroke
+
+    Box(
+        modifier
+            .fillMaxWidth()
+            .then(
+                if (isGlass) {
+                    Modifier.shadow(10.dp, RoundedCornerShape(0.dp), ambientColor = Color(0x28000000), spotColor = Color(0x28000000))
+                } else Modifier,
+            ),
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(totalHeight)
+                .then(
+                    if (isGlass && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                        Modifier.graphicsLayer {
+                            renderEffect = android.graphics.RenderEffect.createBlurEffect(
+                                24f, 24f, android.graphics.Shader.TileMode.CLAMP,
+                            ).let { it.asComposeRenderEffect() }
+                        }
+                    } else Modifier,
+                )
+                .background(bgColor),
+        )
+
+        Column(Modifier.fillMaxWidth()) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(strokeColor))
+            Box(Modifier.fillMaxWidth().height(height).padding(horizontal = 6.dp)) {
+                if (effectiveGlass == GlassStyle.LIQUID) {
+                    LiquidNavPill(selected = selected, count = NAV.size, accent = sx.accent, modifier = Modifier.matchParentSize())
+                }
+                Row(
+                    Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(
-                        Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(if (on) sx.accent.copy(alpha = 0.14f) else Color.Transparent)
-                            .padding(horizontal = 18.dp, vertical = 4.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(if (on) item.selectedIcon else item.icon, null, tint = if (on) sx.text else sx.textDim, modifier = Modifier.size(24.dp))
+                    NAV.forEachIndexed { i, item ->
+                        val on = i == selected
+                        Column(
+                            Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clickable(interactionSource = null, indication = null) { onSelect(i) }
+                                .semantics { this.selected = on },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Box(
+                                Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(if (on && effectiveGlass != GlassStyle.LIQUID) sx.accent.copy(alpha = 0.14f) else Color.Transparent)
+                                    .padding(horizontal = 18.dp, vertical = 4.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(if (on) item.selectedIcon else item.icon, null, tint = if (on) sx.text else sx.textDim, modifier = Modifier.size(24.dp))
+                            }
+                            Spacer(Modifier.height(3.dp))
+                            SText(item.label, size = 11.5.sp, weight = if (on) FontWeight.Bold else FontWeight.Medium, color = if (on) sx.text else sx.textDim)
+                        }
                     }
-                    Spacer(Modifier.height(3.dp))
-                    SText(item.label, size = 11.5.sp, weight = if (on) FontWeight.Bold else FontWeight.Medium, color = if (on) sx.text else sx.textDim)
                 }
             }
+            Spacer(Modifier.height(bottomInset))
         }
-        Spacer(Modifier.height(bottomInset))
+    }
+}
+
+@Composable
+private fun LiquidNavPill(selected: Int, count: Int, accent: Color, modifier: Modifier = Modifier) {
+    val isRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    val head = remember { androidx.compose.animation.core.Animatable(selected.toFloat()) }
+    val tail = remember { androidx.compose.animation.core.Animatable(selected.toFloat()) }
+
+    LaunchedEffect(selected) {
+        kotlinx.coroutines.coroutineScope {
+            launch {
+                head.animateTo(
+                    selected.toFloat(),
+                    androidx.compose.animation.core.spring(dampingRatio = 0.72f, stiffness = androidx.compose.animation.core.Spring.StiffnessMedium),
+                )
+            }
+            launch {
+                tail.animateTo(
+                    selected.toFloat(),
+                    androidx.compose.animation.core.spring(dampingRatio = 0.68f, stiffness = androidx.compose.animation.core.Spring.StiffnessLow),
+                )
+            }
+        }
+    }
+
+    androidx.compose.foundation.Canvas(modifier) {
+        val tabW = size.width / count.coerceAtLeast(1)
+        fun xFor(pos: Float): Float {
+            val visual = if (isRtl) (count - 1 - pos) else pos
+            return tabW * (visual + 0.5f)
+        }
+        val x1 = xFor(head.value)
+        val x2 = xFor(tail.value)
+        val leftX = minOf(x1, x2)
+        val rightX = maxOf(x1, x2)
+        val dist = rightX - leftX
+        val cy = size.height * 0.36f
+        val r = 17.dp.toPx()
+        val pillColor = accent.copy(alpha = 0.22f)
+
+        if (dist < 1.5f) {
+            drawRoundRect(
+                color = pillColor,
+                topLeft = androidx.compose.ui.geometry.Offset(leftX - 28.dp.toPx(), cy - r),
+                size = androidx.compose.ui.geometry.Size(56.dp.toPx(), r * 2f),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r),
+            )
+        } else {
+            val stretch = (dist / (tabW * 1.8f)).coerceIn(0f, 1f)
+            val waist = r * (1f - 0.52f * stretch)
+            val midX = (leftX + rightX) * 0.5f
+            val blob = androidx.compose.ui.graphics.Path().apply {
+                moveTo(leftX, cy - r)
+                quadraticTo(midX, cy - waist, rightX, cy - r)
+                arcTo(
+                    androidx.compose.ui.geometry.Rect(rightX - r, cy - r, rightX + r, cy + r),
+                    -90f, 180f, false,
+                )
+                quadraticTo(midX, cy + waist, leftX, cy + r)
+                arcTo(
+                    androidx.compose.ui.geometry.Rect(leftX - r, cy - r, leftX + r, cy + r),
+                    90f, 180f, false,
+                )
+                close()
+            }
+            drawPath(blob, pillColor)
+        }
     }
 }
 

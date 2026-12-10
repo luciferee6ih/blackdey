@@ -12,8 +12,10 @@ enum class ButtonStyle(val fa: String) { SOFT("نرم"), RING("حلقه"), FILLE
 enum class AnimLevel(val fa: String) { FULL("کامل"), REDUCED("کم"), OFF("خاموش") }
 /** Hero look behind the power button. */
 enum class HeroStyle(val fa: String) { ARCS("سه کمان"), SOLID("یک‌رنگ"), MINIMAL("ساده"), IMAGE("عکس") }
+enum class LogoChoice(val fa: String) { SHIELD("سپر"), ROCKET("موشک"), BIRD("سیمرغ"), CUSTOM("سفارشی") }
+enum class GlassStyle(val fa: String) { OFF("خاموش"), SOFT("ملایم"), LIQUID("مایع") }
 enum class HomeCard(val fa: String) {
-    LOCATION("مکان انتخابی"), SHORTCUTS("مکان هوشمند و اخیر"), MAP("نقشه"),
+    LOCATION("مکان انتخابی"), SHORTCUTS("مکان هوشمند و اخیر"), MAP("نقشه"), SPEED("دانلود و آپلود"),
     TIME("زمان محافظت"), ENGINE("موتور اتصال"), USAGE("مصرف داده"), AUTOCONNECT("اتصال خودکار"),
 }
 
@@ -28,6 +30,8 @@ data class ShellPrefs(
     val button: ButtonStyle = ButtonStyle.SOFT,
     val anim: AnimLevel = AnimLevel.FULL,
     val hero: HeroStyle = HeroStyle.ARCS,
+    val logo: LogoChoice = LogoChoice.SHIELD,
+    val glassStyle: GlassStyle = GlassStyle.OFF,
     /** Map pan/pulse. Still capped by the power mode (SAVER: pan only, ULTRA: static). */
     val mapAnim: Boolean = true,
     val cards: List<HomeCard> = HomeCard.entries.toList(),
@@ -88,6 +92,8 @@ class ShellPrefsStore private constructor(context: Context) {
             .putString("button", next.button.name)
             .putString("anim", next.anim.name)
             .putString(KEY_HERO, next.hero.name)
+            .putString(KEY_LOGO, next.logo.name)
+            .putString(KEY_GLASS_STYLE, next.glassStyle.name)
             .putBoolean(KEY_MAP_ANIM, next.mapAnim)
             .putString(KEY_CARDS, next.cards.joinToString(",") { it.name })
             .putString(KEY_HIDDEN, next.hidden.joinToString(",") { it.name })
@@ -109,6 +115,8 @@ class ShellPrefsStore private constructor(context: Context) {
             button = enumOr(prefs.getString("button", null), ButtonStyle.SOFT),
             anim = enumOr(prefs.getString("anim", null), if (lowRam) AnimLevel.REDUCED else AnimLevel.FULL),
             hero = enumOr(prefs.getString(KEY_HERO, null), HeroStyle.ARCS),
+            logo = enumOr(prefs.getString(KEY_LOGO, null), LogoChoice.SHIELD),
+            glassStyle = enumOr(prefs.getString(KEY_GLASS_STYLE, null), GlassStyle.OFF),
             mapAnim = prefs.getBoolean(KEY_MAP_ANIM, true),
             cards = cards,
             hidden = prefs.getString(KEY_HIDDEN, null)?.split(',')?.mapNotNull { n -> HomeCard.entries.firstOrNull { it.name == n } }?.toSet()
@@ -131,6 +139,8 @@ class ShellPrefsStore private constructor(context: Context) {
         private const val KEY_HIDDEN = "hidden2"
         private const val KEY_RADIUS = "radius2"
         private const val KEY_HERO = "hero"
+        private const val KEY_LOGO = "logo"
+        private const val KEY_GLASS_STYLE = "glass_style"
         private const val KEY_MAP_ANIM = "map_anim"
         private val writer = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "shell-prefs").apply { isDaemon = true } }
         @Volatile private var instance: ShellPrefsStore? = null

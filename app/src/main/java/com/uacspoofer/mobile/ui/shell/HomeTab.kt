@@ -164,6 +164,7 @@ private fun HomeCardContent(
         HomeCard.LOCATION -> LocationCard(state, location, onOpenLocations)
         HomeCard.SHORTCUTS -> ShortcutTiles(onConnect)
         HomeCard.MAP -> MapCard(location, listState)
+        HomeCard.SPEED -> SpeedCard()
         HomeCard.TIME -> ProtectedCard()
         HomeCard.ENGINE -> EngineCard(state, location, onOpenEngines)
         HomeCard.USAGE -> UsageCard()

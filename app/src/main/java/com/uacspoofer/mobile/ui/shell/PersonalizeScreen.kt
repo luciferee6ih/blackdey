@@ -69,6 +69,13 @@ fun PersonalizeScreen(onBack: () -> Unit, contentPadding: PaddingValues) {
             if (HeroImageStore.setFromUri(heroContext, uri)) ShellPrefsStore.get(heroContext).update { it.copy(hero = HeroStyle.IMAGE) }
         }
     }
+    val pickLogo = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri != null) heroScope.launch {
+            if (LogoStore.setFromUri(heroContext, uri)) ShellPrefsStore.get(heroContext).update { it.copy(logo = LogoChoice.CUSTOM) }
+        }
+    }
     val context = LocalContext.current
     val sx = LocalSx.current
     val store = remember(context) { ShellPrefsStore.get(context) }
@@ -215,6 +222,57 @@ fun PersonalizeScreen(onBack: () -> Unit, contentPadding: PaddingValues) {
                 SRow(Icons.Outlined.Delete, "حذف عکس", "برگشت به سه کمان") {
                     HeroImageStore.clear(context)
                     store.update { it.copy(hero = HeroStyle.ARCS) }
+                }
+            }
+        }
+        item(key = "logo-t") { SectionTitle("لوگوی برنامه") }
+        item(key = "logo") {
+            val customLogo by LogoStore.image.collectAsStateWithLifecycle()
+            androidx.compose.runtime.LaunchedEffect(p.logo) {
+                if (p.logo == LogoChoice.CUSTOM) LogoStore.ensureLoaded(context)
+            }
+            Row(Modifier.fillMaxWidth().sxCard(sx).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LogoChoice.entries.forEach { choice ->
+                    val on = choice == p.logo
+                    Column(
+                        Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
+                            .background(if (on) sx.accent.copy(alpha = 0.12f) else sx.surfaceHigh.copy(alpha = 0.4f))
+                            .then(if (on) Modifier.border(1.5.dp, sx.accent, RoundedCornerShape(16.dp)) else Modifier)
+                            .sxClick {
+                                if (choice == LogoChoice.CUSTOM && !LogoStore.hasImage(context)) {
+                                    pickLogo.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                } else {
+                                    store.update { it.copy(logo = choice) }
+                                }
+                            }.padding(vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Canvas(Modifier.size(38.dp)) {
+                            drawChosenLogo(choice, customLogo, center, size.minDimension * 0.45f, sx.accent, sx.onAccent)
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        SText(choice.fa, size = 12.sp, color = if (on) sx.accent else sx.textDim)
+                    }
+                }
+            }
+        }
+        if (p.logo == LogoChoice.CUSTOM) item(key = "logo-img") {
+            SGroup {
+                SRow(Icons.Outlined.Image, "انتخاب لوگو از گالری", "تصویر دایره‌ای در شروع برنامه") {
+                    pickLogo.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
+                }
+                RowDivider()
+                SRow(Icons.Outlined.Delete, "حذف لوگوی سفارشی", "برگشت به سپر") {
+                    LogoStore.clear(context)
+                    store.update { it.copy(logo = LogoChoice.SHIELD) }
+                }
+            }
+        }
+        item(key = "glass-t") { SectionTitle("نوار پایین (شیشه‌ای)") }
+        item(key = "glass") {
+            Column(Modifier.fillMaxWidth().sxCard(sx).padding(12.dp)) {
+                SSegmented(GlassStyle.entries, p.glassStyle, { it.fa }) { g ->
+                    store.update { it.copy(glassStyle = g) }
                 }
             }
         }

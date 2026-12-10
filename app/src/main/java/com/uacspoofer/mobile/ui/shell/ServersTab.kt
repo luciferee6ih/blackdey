@@ -520,6 +520,13 @@ internal fun ServersTab(
                             actions = rowActions, onRow = { applyRow(it) },
                         )
                     }
+                    item(key = "free-feeds") {
+                        FreeFeedsGroup(
+                            subs = subs,
+                            onChanged = { changed() },
+                            onToast = { toast = it },
+                        )
+                    }
                 }
                 ServerTab.FAV -> {
                     val list = groups.filter { it.code in favourites && matches(it.code) }
@@ -912,6 +919,95 @@ private fun LooseHeader(count: Int, open: Boolean) {
 }
 
 /** Header of one subscription group: name, count, used/total bar, expiry, refresh and menu. */
+@Composable
+private fun FreeFeedsGroup(
+    subs: List<Subscription>,
+    onChanged: () -> Unit,
+    onToast: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    val sx = LocalSx.current
+    val scope = rememberCoroutineScope()
+    var enabledIds by remember {
+        mutableStateOf(
+            com.uacspoofer.mobile.v2free.FreeConfigFeeds.FEEDS
+                .filter { com.uacspoofer.mobile.v2free.FreeFeedsManager.isEnabled(context, it.id) }
+                .map { it.id }
+                .toSet(),
+        )
+    }
+    var busyFeeds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var refreshingNow by remember { mutableStateOf(false) }
+
+    val subById = remember(subs) { subs.associateBy { it.id } }
+
+    SGroup(
+        title = "سرورهای رایگان (عمومی)",
+        footer = "این سرورها عمومی و ناشناس‌اند؛ برای کارهای حساس استفاده نکنید.",
+    ) {
+        SRow(
+            icon = Icons.Outlined.Refresh,
+            title = if (refreshingNow) "در حال به‌روزرسانی…" else "به‌روزرسانی حالا",
+            subtitle = "دریافت تازه‌ترین کانفیگ‌های فیدهای فعال",
+            onClick = if (!refreshingNow) {
+                {
+                    refreshingNow = true
+                    scope.launch {
+                        val (ok, failed) = com.uacspoofer.mobile.v2free.FreeFeedsManager.refreshEnabledNow(context)
+                        refreshingNow = false
+                        onChanged()
+                        onToast(if (failed == 0) "$ok فید رایگان به‌روز شد" else "$ok فید به‌روز شد، $failed ناموفق")
+                    }
+                }
+            } else null,
+        )
+        com.uacspoofer.mobile.v2free.FreeConfigFeeds.FEEDS.forEach { feed ->
+            RowDivider(inset = 14.dp)
+            val checked = feed.id in enabledIds
+            val busy = feed.id in busyFeeds
+            val subId = com.uacspoofer.mobile.v2free.FreeFeedsManager.subscriptionId(context, feed.id)
+            val sub = subId?.let { subById[it] }
+            val status = when {
+                busy -> "در حال دریافت…"
+                !checked -> "غیرفعال"
+                sub != null && sub.lastError != null -> "خطا در دریافت"
+                sub != null -> "${sub.profileIds.size} کانفیگ · ${timeAgoFa(sub.updatedAt)}"
+                else -> "در انتظار به‌روزرسانی"
+            }
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        SText(feed.name, size = 14.5.sp, weight = FontWeight.SemiBold)
+                        if (feed.iranFocused) STag("ایران")
+                    }
+                    Spacer(Modifier.height(2.dp))
+                    SText(status, size = 12.sp, color = if (sub?.lastError != null) sx.bad else sx.textDim)
+                }
+                Spacer(Modifier.width(8.dp))
+                SToggle(
+                    checked = checked,
+                    enabled = !busy && !refreshingNow,
+                    onChange = { next ->
+                        enabledIds = if (next) enabledIds + feed.id else enabledIds - feed.id
+                        busyFeeds = busyFeeds + feed.id
+                        scope.launch {
+                            val ok = com.uacspoofer.mobile.v2free.FreeFeedsManager.toggleFeed(context, feed, next)
+                            busyFeeds = busyFeeds - feed.id
+                            onChanged()
+                            if (next && !ok) onToast("دریافت ${feed.name} ناموفق بود")
+                        }
+                    },
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun SubscriptionHeader(
     sub: Subscription,
