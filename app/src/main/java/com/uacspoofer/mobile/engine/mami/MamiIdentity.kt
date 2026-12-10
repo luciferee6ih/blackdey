@@ -1,4 +1,4 @@
-// Ported from MLM VPN (github.com/mlmvpn, GPL-3.0), owner's friend project. Modified for Blackdey.
+// Ported from MLM VPN (github.com/mlmvpn, GPL-3.0) Modified.
 package com.uacspoofer.mobile.engine.mami
 
 import android.content.Context
@@ -14,8 +14,7 @@ import java.security.spec.RSAKeyGenParameterSpec
 /**
  * The device's Mami identity: an RSA-3072 keypair generated once and persisted, the public half
  * sent in each catalog request as `recipientPublicKey` (b64url SPKI) so the server can RSA-OAEP-
- * wrap the AES key to it, with `recipientKeyHash` = SHA-256(SPKI) b64url. Ported from the jadx'd
- * MamiIdentity (RSA_BITS=3072, identity.json). The private key unwraps the response in MamiEnvelope.open.
+ * wrap the AES key to it, with `recipientKeyHash` = SHA-256(SPKI) b64url. The private key unwraps the response in MamiEnvelope.open.
  */
 object MamiIdentity {
     private const val PREFS = "mami_identity"

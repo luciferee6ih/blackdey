@@ -1,4 +1,4 @@
-// Ported from MLM VPN (github.com/mlmvpn, GPL-3.0), owner's friend project. Modified for Blackdey.
+// Ported from MLM VPN (github.com/mlmvpn, GPL-3.0) Modified.
 package com.uacspoofer.mobile.engine.mami
 
 import android.util.Base64
@@ -16,7 +16,7 @@ import javax.crypto.spec.PSource
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * The Mami catalog envelope, ported faithfully from the jadx'd MamiEnvelope.
+ * The Mami catalog envelope.
  *
  * Suite: P256-SHA256 + RSA3072-OAEP256 + A256GCM.
  *  - newRequest: a PLAIN JSON body {version, payloadVersion, suite, audience, nonce,
@@ -27,13 +27,13 @@ import javax.crypto.spec.SecretKeySpec
  *    AES-256 key is RSA-3072-OAEP-SHA256-wrapped to the client's RSA public key; the plaintext is
  *    AES-256-GCM (128-bit tag, 12-byte iv, AAD = header bytes).
  *
- * header = join("\n", [YAMYAM-CATALOG-V1, version, suite, keyId, audience, nonce,
+ * header = join("\n", [BLACKDEY-CATALOG-V1, version, suite, keyId, audience, nonce,
  *                      recipientKeyHash, issuedAt, expiresAt, revision]) + "\n"   (latin1)
  * signed = header + (wrappedKey + "\n" + iv + "\n" + ciphertext + "\n")            (latin1)
  */
 object MamiEnvelope {
     const val SUITE = "P256-SHA256+RSA3072-OAEP256+A256GCM"
-    const val HEADER_TAG = "YAMYAM-CATALOG-V1"
+    const val HEADER_TAG = "BLACKDEY-CATALOG-V1"
     const val MAX_PLAINTEXT = 262144
     private const val WINDOW_SEC = 21600L
     private const val ANSWER_WITHIN_NS = 120_000_000_000L

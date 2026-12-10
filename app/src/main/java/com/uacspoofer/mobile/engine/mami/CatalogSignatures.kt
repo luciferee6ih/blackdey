@@ -1,4 +1,4 @@
-// Ported from MLM VPN (github.com/mlmvpn, GPL-3.0), owner's friend project. Modified for Blackdey.
+// Ported from MLM VPN (github.com/mlmvpn, GPL-3.0) Modified.
 package com.uacspoofer.mobile.engine.mami
 
 import java.security.KeyFactory
@@ -8,7 +8,7 @@ import java.security.spec.X509EncodedKeySpec
 /**
  * Verifies a catalog signature with whatever key a source's trustedSigningKeys carries.
  *
- * The descriptor the owner provided carries SPKI keys that decode to EC P-256
+ * Typical descriptors carry SPKI keys that decode to EC P-256
  * (id-ecPublicKey + prime256v1) -- so the primary path is plain JCA ECDSA, which exists on
  * every Android this app runs on. Ed25519 SPKI and raw 32-byte keys are also accepted
  * (through [Ed25519]) so a source that does use Ed25519 keeps working. Signatures are

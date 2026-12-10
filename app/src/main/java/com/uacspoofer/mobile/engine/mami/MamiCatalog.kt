@@ -1,4 +1,4 @@
-// Ported from MLM VPN (github.com/mlmvpn, GPL-3.0), owner's friend project. Modified for Blackdey.
+// Ported from MLM VPN (github.com/mlmvpn, GPL-3.0) Modified.
 package com.uacspoofer.mobile.engine.mami
 
 import android.content.Context

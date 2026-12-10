@@ -1,4 +1,4 @@
-// Ported from MLM VPN (github.com/mlmvpn, GPL-3.0), owner's friend project. Modified for Blackdey.
+// Ported from MLM VPN (github.com/mlmvpn, GPL-3.0) Modified.
 package com.uacspoofer.mobile.engine.mami
 
 import android.content.Context
@@ -10,8 +10,8 @@ import org.json.JSONObject
  *
  * Blackdey build: this engine serves the OWNER'S OWN catalog service. There is no built-in
  * default host, no default source descriptor, and no third-party client impersonation. The
- * owner sets the base URL and the source descriptor (endpoint + signing keys), the same JSON
- * shape the MLM engine used:
+ * owner sets the base URL and the source descriptor (endpoint + signing keys), in this JSON
+ * shape:
  *
  *   {
  *     "endpoint": "/api/v1/catalog",
