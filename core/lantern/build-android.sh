@@ -39,7 +39,7 @@ build_one() { # <abi> <goarch> <goarm> <ndk clang>
         -tags "$TAGS" -ldflags "$LDFLAGS" -o "$out" "$PKG"; then
       local cc="$ndk/toolchains/llvm/prebuilt/$host_tag/bin/$4"
       [[ -x "$cc" ]] || { echo "NDK clang not found: $cc" >&2; exit 1; }
-      GOOS=android GOARCH="$2" GOARM="$3" CGO_ENABLED=1 CC="$cc" go build -trimpath -buildvcs=false \
+      GOOS=android GOARCH="$2" GOARM="$3" CGO_ENABLED=1 CC="$cc" CXX="${cc}++" go build -trimpath -buildvcs=false \
         -tags "$TAGS" -ldflags "$LDFLAGS" -o "$out" "$PKG"
     fi
   )
