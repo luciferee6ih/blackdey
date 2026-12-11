@@ -32,7 +32,7 @@ enum class Route {
     LOCATIONS, SERVERS, PERSONALIZE, SETTINGS, AUTO_SETTINGS,
     // Engine pages
     XRAY_SETTINGS, POW_SETTINGS, TOR_SETTINGS, DIRECT_SETTINGS, FIREFOX, WIREGUARD, PROTON_SIGN_IN,
-    TOR_COUNTRIES, POW_COUNTRIES, FOXY_COUNTRIES, GEPH, GEPH_COUNTRIES, AMNEZIA, OUTLINE, OPENVPN, OPERA, FLUXCORE, OPENRUNG, SSTP, CLOUDFLARE, CHAIN_WARP_PSIPHON, CHAIN_DIRECT_TOR, CHAIN_DIRECT_PSIPHON, DNSTT, DONATED_QUIC, UNBOUNDED, LANTERN, SNOWFLAKE, FLUX, CLEAN_IP, GAME_DNS,
+    TOR_COUNTRIES, POW_COUNTRIES, FOXY_COUNTRIES, GEPH, GEPH_COUNTRIES, AMNEZIA, OUTLINE, OPENVPN, OPERA, FLUXCORE, OPENRUNG, SSTP, CLOUDFLARE, CHAIN_WARP_PSIPHON, CHAIN_DIRECT_TOR, CHAIN_DIRECT_PSIPHON, DNSTT, DONATED_QUIC, UNBOUNDED, LANTERN, V2, SNOWFLAKE, FLUX, CLEAN_IP, GAME_DNS,
     // Configs and tools
     CONFIGS, SHARE, APP_BYPASS, SNI_MAKER, ROUTE_TEST, LIVE_LOGS, BATTERY, DIAGNOSTICS, ENGINE_ADDONS,
     // About
@@ -64,6 +64,7 @@ internal fun settingsRouteFor(choiceMode: EngineMode?): Route = when (choiceMode
     EngineMode.DONATED_QUIC -> Route.DONATED_QUIC
     EngineMode.UNBOUNDED -> Route.UNBOUNDED
     EngineMode.LANTERN -> Route.LANTERN
+    EngineMode.V2 -> Route.V2
     EngineMode.SNOWFLAKE -> Route.SNOWFLAKE
 }
 
@@ -126,6 +127,7 @@ internal fun RouteHost(
             Route.DONATED_QUIC -> ChainPage(EngineMode.DONATED_QUIC, onBack = onBack, onConnect = onConnect)
             Route.UNBOUNDED -> ChainPage(EngineMode.UNBOUNDED, onBack = onBack, onConnect = onConnect)
             Route.LANTERN -> ChainPage(EngineMode.LANTERN, onBack = onBack, onConnect = onConnect)
+            Route.V2 -> ChainPage(EngineMode.V2, onBack = onBack, onConnect = onConnect)
             Route.SNOWFLAKE -> ChainPage(EngineMode.SNOWFLAKE, onBack = onBack, onConnect = onConnect)
             Route.FIREFOX -> FirefoxPage(onBack = onBack, onOpenCountries = { onOpen(Route.FOXY_COUNTRIES) })
             Route.APP_BYPASS -> SplitTunnelPage(onBack = onBack)

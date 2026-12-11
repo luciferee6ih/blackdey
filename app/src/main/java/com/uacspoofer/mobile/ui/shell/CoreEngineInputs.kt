@@ -81,6 +81,7 @@ internal fun CoreItemsEditor(
     title: String,
     footer: String,
     pasteHint: String,
+    showItems: Boolean = true,
     parse: (text: String, fileName: String?) -> CoreParse,
 ) {
     val context = LocalContext.current
@@ -138,7 +139,7 @@ internal fun CoreItemsEditor(
         }
     }
     message?.let { SNote(it) }
-    if (items.isNotEmpty()) {
+    if (showItems && items.isNotEmpty()) {
         SGroup("واردشده‌ها (${items.size})") {
             items.takeLast(MAX_SHOWN).reversed().forEachIndexed { i, item ->
                 if (i > 0) RowDivider(16.dp)

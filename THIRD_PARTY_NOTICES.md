@@ -202,6 +202,24 @@ The manual ClientHello fragmentation presets are adapted from [patterniha/Server
 - License: GPL-3.0, Copyright Brave New Software Project, Inc. and contributors (`third_party/lantern-box-LICENSE.txt`); it builds on sing-box (GPL-3.0 or later) and other Go modules listed in its `go.sum`, each under its own licence. Combined with the app's AGPL-3.0 code under GPL-3.0 section 13
 - Use: runs lantern-box/sing-box JSON configs the user imports. No servers ship with the app; Lantern's own network (accounts and configs from Lantern's API) is not used. Lantern is a name of its owners; this app is not affiliated with or endorsed by Lantern.
 
+## sing-box (V2 engine front core)
+
+- Version: tag `v1.14.8` at `b5576563db0e9cd475f2140d40c269e99dab0085` (https://github.com/SagerNet/sing-box), built unmodified from `./cmd/sing-box` by `core/v2/build-android.sh` in CI (tags `with_gvisor,with_quic,with_wireguard,with_utls,badlinkname,tfogo_checklinkname0`, plus `with_naive_outbound` when the cgo/NDK build with cronet succeeds) as the separate executable `libv2box.so`, shipped in the add-on APK `v2box`; exec'd by the app, not linked into it
+- License: GPL-3.0-or-later, Copyright (C) 2022 by nekohasekai and contributors (`assets/licenses/v2-sing-box-GPL-3.0.txt`); the Go modules it builds on (listed in its `go.sum`, including cronet-go / Chromium's network stack in the NaiveProxy build) each keep their own licence. Combined with the app's AGPL-3.0 code under GPL-3.0 section 13
+- Use: runs the configs and subscriptions the user imports into the V2 engine. No servers ship with the app.
+
+## mihomo (V2 engine helper core)
+
+- Version: tag `v1.19.34` at `0455d0d28c4526937380505153e65a843d8612e8` (https://github.com/MetaCubeX/mihomo), built unmodified from `.` by `core/v2/build-android.sh` in CI as the separate executable `libv2meta.so`, shipped in the optional add-on APK `v2meta`; exec'd, not linked
+- License: GPL-3.0, Copyright MetaCubeX and contributors, based on Clash by Dreamacro (`assets/licenses/v2-mihomo-GPL-3.0.txt`); Go modules in its `go.sum` keep their own licences
+- Use: carries the V2 configs sing-box has no form of (Mieru, ShadowsocksR, Snell, VLESS over XHTTP or with VLESS encryption, AmneziaWG options), each on a loopback SOCKS5 that sing-box dials.
+
+## juicity (V2 engine Juicity client)
+
+- Version: tag `v0.5.0` at `88dbf4f8efc54d70caf319ec79d0b7f12d70faf1` (https://github.com/juicity/juicity), `./cmd/client` built unmodified by `core/v2/build-android.sh` in CI as the separate executable `libv2juicity.so`, shipped in the optional add-on APK `v2juicity`; exec'd, not linked
+- License: AGPL-3.0, Copyright juicity contributors (`assets/licenses/v2-juicity-AGPL-3.0.txt`)
+- Use: runs the user's juicity:// links behind a loopback SOCKS5 for the V2 engine.
+
 ## Unbounded (Lantern Unbounded engine core)
 
 - Version: commit `09069cd520c15b0b49085af9ed8fa16bef2116a3` (https://github.com/getlantern/unbounded, module `github.com/getlantern/broflake`), built unmodified from `./cmd` (standalone consumer, SOCKS5 mode) by `core/unbounded/build-android.sh` in CI as `libunbounded.so`; exec'd, not linked

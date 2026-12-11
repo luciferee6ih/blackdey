@@ -94,6 +94,7 @@ internal fun LazyListScope.coreEngineInputs(mode: EngineMode) {
                 )
             }
         }
+        EngineMode.V2 -> v2EngineInputs()
         else -> Unit
     }
 }

@@ -54,6 +54,7 @@ class ChainEngineProber(context: Context) : EngineProber {
             ChainInner.DNSTT -> DnsttInnerLeg(app, log)
             ChainInner.UNBOUNDED -> UnboundedInnerLeg(app, log)
             ChainInner.DONATED_QUIC -> SingBoxInnerLeg(app, "Hysteria2/TUIC", "libfoxybox.so", { DonatedQuicSource.candidates(app) }, { cfg -> listOf("run", "-c", cfg, "-D", File(cfg).parent.orEmpty(), "--disable-color") }, log)
+            ChainInner.V2 -> com.uacspoofer.mobile.engine.chain.legs.V2InnerLeg(app, log)
             ChainInner.LANTERN -> SingBoxInnerLeg(app, "Lantern", "liblantern.so", { LanternConfigs.candidates(CoreInputStore.get(app).of(EngineMode.LANTERN).items) }, { cfg -> listOf("run", "--config", cfg, "--geo-city-url=", "--geo-isp-url=") }, log)
             ChainInner.PSIPHON, ChainInner.GEPH -> return@withContext null
         }
@@ -80,7 +81,7 @@ class ChainEngineProber(context: Context) : EngineProber {
         /** Engines Smart Auto can race (their legs run without the VPN service). */
         val RACEABLE: Set<EngineMode> = setOf(
             EngineMode.DIRECT_TOR, EngineMode.SNOWFLAKE, EngineMode.LANTERN,
-            EngineMode.UNBOUNDED, EngineMode.DONATED_QUIC, EngineMode.DNSTT,
+            EngineMode.UNBOUNDED, EngineMode.DONATED_QUIC, EngineMode.DNSTT, EngineMode.V2,
         )
 
         fun raceable(context: Context, mode: EngineMode): Boolean {

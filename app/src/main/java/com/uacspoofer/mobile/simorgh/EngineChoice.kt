@@ -24,6 +24,7 @@ enum class EngineChoice(
 ) {
     AUTO("Auto", "انتخاب خودکار سریع‌ترین موتور سالم", null),
     XRAY("Xray", "VLESS، VMess، Trojan، Reality · کانفیگ و اشتراک خودتان", EngineMode.XRAY_CF),
+    V2(EngineMode.V2.label, "کانفیگ خودتان با هر پروتکل: Hysteria2، TUIC، WireGuard، SS، Mieru و…", EngineMode.V2),
     WARP("WARP UAC · WARP", "WireGuard / MASQUE روی شبکه‌ی کلودفلر", EngineMode.UAC_POW, PowEngineSettings.EXIT_WARP),
     PSIPHON("WARP UAC · Psiphon", "بدون کانفیگ، مقاوم در فیلترینگ سنگین", EngineMode.UAC_POW, PowEngineSettings.EXIT_PSIPHON),
     DIRECT("DIRECT UAC", "بدون سرور، عبور مستقیم از فیلتر (DPI)", EngineMode.UAC_DIRECT),
@@ -52,7 +53,7 @@ enum class EngineChoice(
          * a row left out of this array is appended at the end in declaration order.
          */
         val MANUAL_ORDER: List<EngineChoice> = listOf(
-            XRAY, WARP, PSIPHON, DIRECT, TOR, CLOUDFLARE, GEPH, LANTERN_CORE, OPERA, FLUXCORE,
+            XRAY, V2, WARP, PSIPHON, DIRECT, TOR, CLOUDFLARE, GEPH, LANTERN_CORE, OPERA, FLUXCORE,
             OPENRUNG, SSTP, AMNEZIA, OUTLINE, OPENVPN, WIREGUARD, FIREFOX, SNOWFLAKE_CORE,
             UNBOUNDED_CORE, DONATED_QUIC_CORE, DNSTT_CORE,
         )

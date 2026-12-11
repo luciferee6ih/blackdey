@@ -1,0 +1,97 @@
+{
+ "exact": {
+  "افزودن کانفیگ": "Add configs",
+  "لینک‌ها (یکی یا چندتا)، متن اشتراک base64، فایل YAML کلش / mihomo، JSON هستهٔ sing-box یا فایل .conf وایرگارد. هر کانفیگ جدا ذخیره می‌شود و رمزگذاری‌شده روی گوشی می‌ماند.": "Links (one or many), a base64 subscription body, a Clash / mihomo YAML file, sing-box JSON or a WireGuard .conf file. Each config is stored on its own, encrypted on the phone.",
+  "vless://… hysteria2://… tuic://… یا YAML / JSON": "vless://… hysteria2://… tuic://… or YAML / JSON",
+  "نشانی اشتراک‌ها": "Subscription URLs",
+  "https://… (هر خط یک نشانی)": "https://… (one URL per line)",
+  "با دکمهٔ «به‌روزرسانی اشتراک‌ها» پایین فهرست، کانفیگ‌های تازه اضافه می‌شوند.": "“Update subscriptions” under the list adds the new configs.",
+  "هر خط باید با http:// یا https:// شروع شود": "Each line must start with http:// or https://",
+  "کانفیگ و اشتراک خودتان را با هر پروتکلی اجرا می‌کند: VLESS (Reality، XHTTP، gRPC، WS، HTTPUpgrade)، VMess، Trojan، Shadowsocks (و ۲۰۲۲)، ShadowsocksR، Hysteria و Hysteria2، TUIC، WireGuard، AnyTLS، ShadowTLS، NaiveProxy، Mieru، Snell، SSH، SOCKS، HTTP و Juicity. هستهٔ اصلی sing-box است؛ چند پروتکل که sing-box ندارد روی mihomo یا juicity اجرا می‌شوند.": "Runs your own configs and subscriptions in any protocol: VLESS (Reality, XHTTP, gRPC, WS, HTTPUpgrade), VMess, Trojan, Shadowsocks (and 2022), ShadowsocksR, Hysteria and Hysteria2, TUIC, WireGuard, AnyTLS, ShadowTLS, NaiveProxy, Mieru, Snell, SSH, SOCKS, HTTP and Juicity. The main core is sing-box; the few protocols sing-box lacks run on mihomo or juicity.",
+  "افزونه موتورها": "Engine add-ons",
+  "روی هر کانفیگ بزنید تا اول همان امتحان شود (انتخاب خودکار خاموش می‌شود).": "Tap a config to try it first (turns auto-select off).",
+  "در حال تست…": "Testing…",
+  "تست TCP": "TCP test",
+  "تست واقعی": "Real test",
+  "به‌روزرسانی اشتراک‌ها": "Update subscriptions",
+  "دریافت نشد": "Could not fetch",
+  "هستهٔ لازم نصب نیست": "needed core not installed",
+  "اول": "First",
+  "حذف": "Delete",
+  "حذف همه": "Delete all",
+  "اتصال": "Connection",
+  "از اتصال بعدی اعمال می‌شود.": "Applies from the next connect.",
+  "انتخاب خودکار بهترین": "Auto-select the best",
+  "همهٔ کانفیگ‌ها در یک گروه؛ هسته هر چند دقیقه تست می‌کند و سریع‌ترین را نگه می‌دارد": "All configs in one group; the core tests them every few minutes and keeps the fastest",
+  "سایت‌های ایرانی مستقیم (داخل هسته)": "Iranian sites direct (inside the core)",
+  "دامنه‌های .ir و IPهای ایران بدون تونل": ".ir domains and Iranian IPs skip the tunnel",
+  "نویز (WireGuard)": "Noise (WireGuard)",
+  "بسته‌های بی‌معنی پیش از دست‌دادن WireGuard؛ کانفیگ‌های WireGuard روی mihomo اجرا می‌شوند": "Junk packets before the WireGuard handshake; WireGuard configs then run on mihomo",
+  "فرگمنت TLS": "TLS fragment",
+  "تکه‌تکه کردن ClientHello برای عبور از فیلتر SNI؛ روی کانفیگ‌های TLS روی TCP (نه Reality و نه QUIC).": "Splits the ClientHello to get past SNI filtering; on TLS-over-TCP configs (not Reality, not QUIC).",
+  "هر دو": "Both",
+  "خاموش": "Off",
+  "چند اتصال روی یک اتصال (sing-mux) برای VLESS، VMess، Trojan و Shadowsocks؛ سرور هم باید پشتیبانی کند.": "Many connections over one (sing-mux) for VLESS, VMess, Trojan and Shadowsocks; the server must support it too.",
+  "پر کردن بسته‌ها": "Pad packets",
+  "DNS سفارشی": "Custom DNS",
+  "https://1.1.1.1/dns-query · tls://… · 8.8.8.8": "https://1.1.1.1/dns-query · tls://… · 8.8.8.8",
+  "برای پیدا کردن نشانی سرورها و ترافیک مستقیم. خالی: DNS خود گوشی.": "Resolves server addresses and direct traffic. Empty: the phone's own DNS.",
+  "نشانی DNS معتبر نیست": "Not a valid DNS address",
+  "نشانی تست": "Test URL",
+  "برای تست واقعی و انتخاب خودکار. خالی: پیش‌فرض.": "Used by the real test and auto-select. Empty: the default.",
+  "باید با http:// یا https:// شروع شود": "Must start with http:// or https://",
+  "کانفیگ خودتان با هر پروتکل: Hysteria2، TUIC، WireGuard، SS، Mieru و…": "Your own configs, any protocol: Hysteria2, TUIC, WireGuard, SS, Mieru…",
+  "V2: کانفیگ و اشتراک خودتان با هر پروتکل (VLESS، Hysteria2، TUIC، WireGuard، SS، Mieru، Naive و…) روی sing-box": "V2: your own configs and subscriptions in any protocol (VLESS, Hysteria2, TUIC, WireGuard, SS, Mieru, Naive…) on sing-box",
+  "هستهٔ sing-box موتور V2 (لازم)": "sing-box core of the V2 engine (required)",
+  "هستهٔ mihomo موتور V2 برای Mieru، SSR، Snell و VLESS XHTTP (اختیاری)": "mihomo core of the V2 engine for Mieru, SSR, Snell and VLESS XHTTP (optional)",
+  "کلاینت Juicity موتور V2 (اختیاری)": "Juicity client of the V2 engine (optional)",
+  "کانفیگ قابل‌اجرایی پیدا نشد": "No runnable config found",
+  "نشانی اشتراکی ذخیره نشده": "No subscription URL saved"
+ },
+ "patterns": [
+  [
+   "کانفیگ‌ها \\((\\d+)\\)",
+   "Configs ({0})"
+  ],
+  [
+   "تست TCP: (\\d+) از (\\d+) پاسخ داد",
+   "TCP test: {0} of {1} answered"
+  ],
+  [
+   "تست واقعی: (\\d+) از (\\d+) وصل شد",
+   "Real test: {0} of {1} connected"
+  ],
+  [
+   "(\\d+) نشانی",
+   "{0} URLs"
+  ],
+  [
+   "(\\d+) کانفیگ تازه",
+   "{0} new configs"
+  ],
+  [
+   "(\\d+) کانفیگ تازه · (\\d+) اشتراک دریافت نشد",
+   "{0} new configs · {1} subscriptions failed"
+  ],
+  [
+   "کانفیگ قابل‌اجرایی پیدا نشد \\((.*)\\)",
+   "No runnable config found ({0})"
+  ],
+  [
+   "(\\d+) مورد خوانده نشد \\((.*)\\)",
+   "{0} could not be read ({1})"
+  ],
+  [
+   "(\\d+) مورد خوانده نشد",
+   "{0} could not be read"
+  ],
+  [
+   "برای بعضی کانفیگ‌ها افزونهٔ اختیاری «(.*)» لازم است؛ تا نصب نشود آن کانفیگ‌ها کنار گذاشته می‌شوند.",
+   "Some configs need the optional add-on “{0}”; until it is installed they are skipped."
+  ],
+  [
+   "(.*) · هستهٔ لازم نصب نیست",
+   "{0} · needed core not installed"
+  ]
+ ]
+}
