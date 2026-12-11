@@ -84,7 +84,18 @@ class TokenStore(context: Context) {
         return auth.expiresAtEpochSeconds - nowSeconds > CLOCK_SKEW_TOLERANCE_SECONDS
     }
 
-    fun hasStoredSession(): Boolean = loadAuth() != null
+    /** True while the account is stored, also when the encrypted copy cannot be read this moment. */
+    fun hasStoredSession(): Boolean = loadAuth() != null || hasEncryptedSession()
+
+    /** A payload is on disk (read or not). Never decrypts; cheap. */
+    fun hasEncryptedSession(): Boolean = prefs.hasPayload()
+
+    /** Seconds the stored access token stays valid, or 0 when there is none / it is unreadable. */
+    fun accessTokenSecondsLeft(nowSeconds: Long = System.currentTimeMillis() / 1000): Long {
+        val auth = loadAuth() ?: return 0L
+        if (auth.accessToken.isBlank() || auth.expiresAtEpochSeconds <= 0L) return 0L
+        return (auth.expiresAtEpochSeconds - nowSeconds).coerceAtLeast(0L)
+    }
 
     fun clear() {
         clearIfCurrent(null)

@@ -2055,6 +2055,20 @@ async fn hunt_masque_peer(
     Ok(SocketAddr::new(best.ip, best.port))
 }
 
+/// Gateways on the UDP ports other than 1701 that field scans found carrying
+/// connect-ip when 1701 and 443 were dropped. Ordered fastest-seen first.
+fn masque_alt_port_peers() -> Vec<SocketAddr> {
+    let mut out = Vec::new();
+    for port in [8443_u16, 4443, 8095, 500, 4500] {
+        for host in ["162.159.199.2", "162.159.199.1", "162.159.198.2", "162.159.198.1"] {
+            if let Ok(peer) = format!("{host}:{port}").parse::<SocketAddr>() {
+                out.push(peer);
+            }
+        }
+    }
+    out
+}
+
 async fn run_masque(
     mut identity: account::Identity,
     ech: Option<Vec<u8>>,
@@ -2220,8 +2234,27 @@ async fn run_masque(
         .filter_map(|raw| raw.parse::<SocketAddr>().ok())
         .map(|peer| (peer, "known gateway"))
         .collect();
+        // Remembered gateways first. `known` (last working on this network,
+        // the account peer, the endpoint cache) used to be dialled only after
+        // the fixed UDP/1701 list and the TCP/443 edge had both timed out, so
+        // an address that had just carried the session waited ~15 s behind
+        // peers this carrier drops. A device log showed exactly that: every
+        // 1701 peer timed out, the 443 edge answered 400, and the later scan
+        // found 162.159.199.2:8443 in one second.
+        if !prefer_h2 && quick_peer.is_none() && !known.is_empty() {
+            crate::ffi::record_log(format!(
+                "MASQUE: trying {} remembered gateway(s) first",
+                known.len()
+            ));
+            if let PassOutcome::Connected(peer) = dial_masque_pass(&identity, &known, options).await {
+                crate::ffi::record_log(format!("MASQUE accepted {peer}"));
+                quick_peer = Some(peer);
+            }
+        }
         if prefer_h2 {
             crate::ffi::record_log("HTTP/2 selected; not spending the budget on UDP/1701 first");
+        } else if quick_peer.is_some() {
+            crate::ffi::record_log("MASQUE: remembered gateway answered; UDP/1701 pass skipped");
         } else {
         crate::ffi::record_log("MASQUE: dialing known gateways on UDP/1701");
         match dial_masque_pass(&identity, &port_1701, options).await {
@@ -2248,6 +2281,27 @@ async fn run_masque(
                 crate::ffi::record_log("MASQUE: no known gateway accepted UDP/1701");
             }
         }
+        }
+        // Other UDP ports before TCP/443. Carriers that drop UDP/1701 often
+        // still pass 8443/4443/8095/500/4500 on the same gateways, and those
+        // carry QUIC at full speed, while the TCP/443 edge answers 400 or
+        // accepts and then never brings the tunnel up.
+        if quick_peer.is_none() && !prefer_h2 {
+            let alt_ports: Vec<(SocketAddr, &'static str)> = masque_alt_port_peers()
+                .into_iter()
+                .filter(|peer| masque_ip_ok(peer) && !seen.contains(peer))
+                .map(|peer| (peer, "alternate port"))
+                .collect();
+            if !alt_ports.is_empty() {
+                crate::ffi::record_log(format!(
+                    "MASQUE: trying {} gateway(s) on other UDP ports",
+                    alt_ports.len()
+                ));
+                if let PassOutcome::Connected(peer) = dial_masque_pass(&identity, &alt_ports, options).await {
+                    crate::ffi::record_log(format!("MASQUE accepted {peer}"));
+                    quick_peer = Some(peer);
+                }
+            }
         }
         if quick_peer.is_none() && !prefer_h2 {
             crate::ffi::record_log("MASQUE: UDP/1701 did not answer; trying 188.114.97.6 on TCP/443");
@@ -4324,6 +4378,14 @@ fn spawn_masque_cache_refresh(probe: prober::MasqueProbe, cache_path: Option<Str
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn alternate_port_pass_skips_1701_and_443() {
+        let peers = masque_alt_port_peers();
+        assert_eq!(peers.len(), 20);
+        assert!(peers.iter().all(|p| p.port() != 1701 && p.port() != 443));
+        assert_eq!(peers[0], "162.159.199.2:8443".parse::<SocketAddr>().unwrap());
+    }
 
     #[test]
     fn h3_scan_keeps_port_alternatives_and_respects_ip_family() {

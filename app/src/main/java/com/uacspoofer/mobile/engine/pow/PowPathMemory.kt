@@ -60,7 +60,7 @@ internal object PowPathMemory {
     }
 
     fun forget(context: Context, prefs: android.content.SharedPreferences): Int {
-        val scoreboard = PowNetworkScoreboard.clearAll(prefs)
+        val scoreboard = PowNetworkScoreboard.clearAll(prefs) + PowGatewayMemory.clearAll(prefs)
         val editor = prefs.edit()
             .remove("outer_protocol")
             .remove("psiphon_winning_strategy_chained")

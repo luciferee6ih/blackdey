@@ -258,6 +258,13 @@ class UacVpnService : VpnService() {
                 .apply { isDaemon = true }.start()
         }
         GpsSpoofRuntime.attach(this)
+        // Firefox account renewal and Guardian calls fall back to the live tunnel when Mozilla is
+        // filtered on the phone's own network (see FxaRefreshPolicy).
+        com.uacspoofer.mobile.engine.foxy.ControlPlaneHttp.tunnelSocksPort = {
+            if (resourcesActive && ConnectionStateStore.state.value == ConnectionState.CONNECTED) {
+                lanShareUpstreamPort().takeIf { it > 0 }
+            } else null
+        }
         createNotificationChannel()
         nativeTunEngine = XrayNativeTunEngine(this)
         proxyCore = MciXrayCore(this)
@@ -393,6 +400,7 @@ class UacVpnService : VpnService() {
 
     override fun onDestroy() {
         AppLogRepository.info(LogSource.SERVICE, "Connection service stopping")
+        com.uacspoofer.mobile.engine.foxy.ControlPlaneHttp.tunnelSocksPort = { null }
         ConnectRescueStore.hide()
         generation.incrementAndGet()
         connectJob?.cancel()
@@ -2982,7 +2990,7 @@ class UacVpnService : VpnService() {
             var observedIdentity = "${initial.carrierClass}|${initial.networkAsn}|${initial.networkProvider}"
             while (true) {
                 // Screen off: check less often to save battery; screen-on reconnects stay quick.
-                delay(if (isScreenInteractive()) NETWORK_WATCH_INTERVAL_MS else NETWORK_WATCH_SCREEN_OFF_MS)
+                delay(com.uacspoofer.mobile.simorgh.PowerPolicy.networkWatchMs(powerMode(), isScreenInteractive()))
                 if (token != generation.get() || !resourcesActive) return@launch
                 val current = fingerprintResolver.captureAdaptive()
                 if (current.isSameUnderlyingNetwork(initial)) {
@@ -3187,6 +3195,15 @@ class UacVpnService : VpnService() {
      */
     private fun uiWorkWanted(): Boolean = RuntimePolicy.uiWorkWanted(policyInputs())
 
+    private fun powerMode(): com.uacspoofer.mobile.simorgh.PowerMode =
+        runCatching { com.uacspoofer.mobile.simorgh.PowerMode.current(this) }
+            .getOrDefault(com.uacspoofer.mobile.simorgh.PowerMode.BALANCED)
+
+    /** Per-engine health probe interval for the picked battery mode (see PowerPolicy). */
+    private fun engineHealthIntervalMs(): Long = com.uacspoofer.mobile.simorgh.PowerPolicy.healthIntervalMs(powerMode())
+
+    private fun activeHealthProbes(): Boolean = com.uacspoofer.mobile.simorgh.PowerPolicy.activeHealthProbes(powerMode())
+
     private fun startHealthMonitor(token: Long) {
         healthJob?.cancel()
         val job = serviceScope.launch {
@@ -3221,8 +3238,8 @@ class UacVpnService : VpnService() {
                         scheduleRuntimeRecovery(token, "WireGuard core exited", penalizeCandidate = false)
                         return@launch
                     }
-                    nextDelayMs = FOXY_WATCHDOG_INTERVAL_MS
-                    if (VpnPauseStore.isPaused() || !isScreenInteractive()) continue
+                    nextDelayMs = engineHealthIntervalMs()
+                    if (VpnPauseStore.isPaused() || !isScreenInteractive() || !activeHealthProbes()) continue
                     val ok = runCatching { wgCoordinator.healthy() }.getOrDefault(false)
                     if (token != generation.get() || !resourcesActive) return@launch
                     wgHealthFailures = if (ok) 0 else wgHealthFailures + 1
@@ -3240,8 +3257,8 @@ class UacVpnService : VpnService() {
                         scheduleRuntimeRecovery(token, "Geph exited", penalizeCandidate = false)
                         return@launch
                     }
-                    nextDelayMs = FOXY_WATCHDOG_INTERVAL_MS
-                    if (VpnPauseStore.isPaused() || !isScreenInteractive()) continue
+                    nextDelayMs = engineHealthIntervalMs()
+                    if (VpnPauseStore.isPaused() || !isScreenInteractive() || !activeHealthProbes()) continue
                     val ok = runCatching { gephCoordinator.healthy() }.getOrDefault(false)
                     if (token != generation.get() || !resourcesActive) return@launch
                     gephHealthFailures = if (ok) 0 else gephHealthFailures + 1
@@ -3259,8 +3276,8 @@ class UacVpnService : VpnService() {
                         scheduleRuntimeRecovery(token, "Opera Proxy exited", penalizeCandidate = false)
                         return@launch
                     }
-                    nextDelayMs = FOXY_WATCHDOG_INTERVAL_MS
-                    if (VpnPauseStore.isPaused() || !isScreenInteractive()) continue
+                    nextDelayMs = engineHealthIntervalMs()
+                    if (VpnPauseStore.isPaused() || !isScreenInteractive() || !activeHealthProbes()) continue
                     val ok = runCatching { operaCoordinator.healthy() }.getOrDefault(false)
                     if (token != generation.get() || !resourcesActive) return@launch
                     operaHealthFailures = if (ok) 0 else operaHealthFailures + 1
@@ -3278,8 +3295,8 @@ class UacVpnService : VpnService() {
                         scheduleRuntimeRecovery(token, "Fluxcore exited", penalizeCandidate = false)
                         return@launch
                     }
-                    nextDelayMs = FOXY_WATCHDOG_INTERVAL_MS
-                    if (VpnPauseStore.isPaused() || !isScreenInteractive()) continue
+                    nextDelayMs = engineHealthIntervalMs()
+                    if (VpnPauseStore.isPaused() || !isScreenInteractive() || !activeHealthProbes()) continue
                     val ok = runCatching { fluxcoreCoordinator.healthy() }.getOrDefault(false)
                     if (token != generation.get() || !resourcesActive) return@launch
                     fluxcoreHealthFailures = if (ok) 0 else fluxcoreHealthFailures + 1
@@ -3297,8 +3314,8 @@ class UacVpnService : VpnService() {
                         scheduleRuntimeRecovery(token, "OpenRung exited", penalizeCandidate = false)
                         return@launch
                     }
-                    nextDelayMs = FOXY_WATCHDOG_INTERVAL_MS
-                    if (VpnPauseStore.isPaused() || !isScreenInteractive()) continue
+                    nextDelayMs = engineHealthIntervalMs()
+                    if (VpnPauseStore.isPaused() || !isScreenInteractive() || !activeHealthProbes()) continue
                     val ok = runCatching { openRungCoordinator.healthy() }.getOrDefault(false)
                     if (token != generation.get() || !resourcesActive) return@launch
                     openRungHealthFailures = if (ok) 0 else openRungHealthFailures + 1
@@ -3316,8 +3333,8 @@ class UacVpnService : VpnService() {
                         scheduleRuntimeRecovery(token, "SSTP Proxy exited", penalizeCandidate = false)
                         return@launch
                     }
-                    nextDelayMs = FOXY_WATCHDOG_INTERVAL_MS
-                    if (VpnPauseStore.isPaused() || !isScreenInteractive()) continue
+                    nextDelayMs = engineHealthIntervalMs()
+                    if (VpnPauseStore.isPaused() || !isScreenInteractive() || !activeHealthProbes()) continue
                     val ok = runCatching { sstpCoordinator.healthy() }.getOrDefault(false)
                     if (token != generation.get() || !resourcesActive) return@launch
                     sstpHealthFailures = if (ok) 0 else sstpHealthFailures + 1
@@ -3335,8 +3352,8 @@ class UacVpnService : VpnService() {
                         scheduleRuntimeRecovery(token, "Cloudflare exited", penalizeCandidate = false)
                         return@launch
                     }
-                    nextDelayMs = FOXY_WATCHDOG_INTERVAL_MS
-                    if (VpnPauseStore.isPaused() || !isScreenInteractive()) continue
+                    nextDelayMs = engineHealthIntervalMs()
+                    if (VpnPauseStore.isPaused() || !isScreenInteractive() || !activeHealthProbes()) continue
                     val ok = runCatching { cfCoordinator.healthy() }.getOrDefault(false)
                     if (token != generation.get() || !resourcesActive) return@launch
                     cfHealthFailures = if (ok) 0 else cfHealthFailures + 1
@@ -3354,8 +3371,8 @@ class UacVpnService : VpnService() {
                         scheduleRuntimeRecovery(token, "Amnezia exited", penalizeCandidate = false)
                         return@launch
                     }
-                    nextDelayMs = FOXY_WATCHDOG_INTERVAL_MS
-                    if (VpnPauseStore.isPaused() || !isScreenInteractive()) continue
+                    nextDelayMs = engineHealthIntervalMs()
+                    if (VpnPauseStore.isPaused() || !isScreenInteractive() || !activeHealthProbes()) continue
                     val ok = runCatching { amneziaCoordinator.healthy() }.getOrDefault(false)
                     if (token != generation.get() || !resourcesActive) return@launch
                     amneziaHealthFailures = if (ok) 0 else amneziaHealthFailures + 1
@@ -3373,8 +3390,8 @@ class UacVpnService : VpnService() {
                         scheduleRuntimeRecovery(token, "Outline exited", penalizeCandidate = false)
                         return@launch
                     }
-                    nextDelayMs = FOXY_WATCHDOG_INTERVAL_MS
-                    if (VpnPauseStore.isPaused() || !isScreenInteractive()) continue
+                    nextDelayMs = engineHealthIntervalMs()
+                    if (VpnPauseStore.isPaused() || !isScreenInteractive() || !activeHealthProbes()) continue
                     val ok = runCatching { outlineCoordinator.healthy() }.getOrDefault(false)
                     if (token != generation.get() || !resourcesActive) return@launch
                     outlineHealthFailures = if (ok) 0 else outlineHealthFailures + 1
@@ -3392,8 +3409,8 @@ class UacVpnService : VpnService() {
                         scheduleRuntimeRecovery(token, "OpenVPN exited", penalizeCandidate = false)
                         return@launch
                     }
-                    nextDelayMs = FOXY_WATCHDOG_INTERVAL_MS
-                    if (VpnPauseStore.isPaused() || !isScreenInteractive()) continue
+                    nextDelayMs = engineHealthIntervalMs()
+                    if (VpnPauseStore.isPaused() || !isScreenInteractive() || !activeHealthProbes()) continue
                     val ok = runCatching { openVpnCoordinator.healthy() }.getOrDefault(false)
                     if (token != generation.get() || !resourcesActive) return@launch
                     openVpnHealthFailures = if (ok) 0 else openVpnHealthFailures + 1
@@ -3412,8 +3429,8 @@ class UacVpnService : VpnService() {
                         scheduleRuntimeRecovery(token, "${activeEngine.label} exited", penalizeCandidate = false)
                         return@launch
                     }
-                    nextDelayMs = FOXY_WATCHDOG_INTERVAL_MS
-                    if (VpnPauseStore.isPaused() || !isScreenInteractive()) continue
+                    nextDelayMs = engineHealthIntervalMs()
+                    if (VpnPauseStore.isPaused() || !isScreenInteractive() || !activeHealthProbes()) continue
                     val ok = runCatching { chainCoordinator.healthy() }.getOrDefault(false)
                     if (token != generation.get() || !resourcesActive) return@launch
                     chainHealthFailures = if (ok) 0 else chainHealthFailures + 1
@@ -3438,8 +3455,8 @@ class UacVpnService : VpnService() {
                         scheduleRuntimeRecovery(token, "Firefox VPN core exited", penalizeCandidate = false)
                         return@launch
                     }
-                    nextDelayMs = FOXY_WATCHDOG_INTERVAL_MS
-                    if (VpnPauseStore.isPaused() || !isScreenInteractive()) continue
+                    nextDelayMs = engineHealthIntervalMs()
+                    if (VpnPauseStore.isPaused() || !isScreenInteractive() || !activeHealthProbes()) continue
                     val ok = runCatching { foxyCoordinator.healthy() }.getOrDefault(false)
                     if (token != generation.get() || !resourcesActive) return@launch
                     foxyHealthFailures = if (ok) 0 else foxyHealthFailures + 1
@@ -3783,6 +3800,7 @@ class UacVpnService : VpnService() {
     private fun startPoolUpdate() {
         if (poolUpdateJob?.isActive == true) return
         val session = generation.get()
+        if (!com.uacspoofer.mobile.simorgh.PowerPolicy.backgroundRefreshAllowed(powerMode())) return
         poolUpdateJob = serviceScope.launch {
             delay(POOL_UPDATE_DELAY_MS)
             if (session != generation.get() || !resourcesActive ||
@@ -3795,6 +3813,11 @@ class UacVpnService : VpnService() {
             runCatching { com.uacspoofer.mobile.v2free.FreeConfigSources.refreshListIfDue(this@UacVpnService, port) }
             if (session != generation.get() || !resourcesActive) return@launch
             runCatching { com.uacspoofer.mobile.v2free.FreeFeedsManager.syncIfStale(this@UacVpnService) }
+                .onFailure { if (it is CancellationException) throw it }
+            if (session != generation.get() || !resourcesActive) return@launch
+            // Keeps a stored Firefox sign-in renewed through this working session (only when its
+            // token is within hours of expiring; otherwise nothing is sent).
+            runCatching { com.uacspoofer.mobile.engine.foxy.FoxyAccount.get(this@UacVpnService).keepSignInFresh() }
                 .onFailure { if (it is CancellationException) throw it }
         }
     }
@@ -4242,12 +4265,9 @@ class UacVpnService : VpnService() {
         private const val ADAPTIVE_STABILITY_WINDOW_MS = 60_000L
         private const val ADAPTIVE_PROBE_WARMUP_MS = 800L
         private const val TOR_WATCHDOG_INTERVAL_MS = 60_000L
-        private const val FOXY_WATCHDOG_INTERVAL_MS = 60_000L
         private const val POST_CONNECT_HEALTH_DELAY_MS = 8_000L
         private const val PREWARM_MIN_GAP_MS = 60_000L
         private const val PREWARM_TIMEOUT_MS = 4_000
-        private const val NETWORK_WATCH_INTERVAL_MS = 3_000L
-        private const val NETWORK_WATCH_SCREEN_OFF_MS = 12_000L
         private const val NETWORK_CHANGE_CONFIRMATIONS = 2
         private const val AI_ROUTE_SETTLE_MS = 2_500L
         private const val ROUTE_MTU_PROBE_WARMUP_MS = 300L

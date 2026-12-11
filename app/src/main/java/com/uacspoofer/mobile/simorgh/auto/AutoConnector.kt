@@ -121,12 +121,20 @@ object AutoConnector {
         EngineMode.XRAY_CF -> 75_000L
     }
 
-    fun start(context: Context) {
+    /**
+     * [exclude]: engines not to try this time (failover leaves out the engine that just died).
+     * The order is this network's best engine first and its repeatedly failing ones last
+     * ([NetworkEngineBoard]), when network memory is on.
+     */
+    fun start(context: Context, exclude: Set<EngineMode> = emptySet()) {
         val app = context.applicationContext
         if (job?.isActive == true) return
         val store = AutoEngineStore.get(app)
         val netKey = runCatching { PowNetworkScoreboard.networkKey(app) }.getOrNull()
-        val ordered = store.snapshot().plan(netKey)
+        val board = NetworkEngineBoard.Store.get(app)
+        val basePlan = store.snapshot().plan(netKey)
+        val ordered = (if (store.snapshot().networkMemory) NetworkEngineBoard.reorder(basePlan, board.board(netKey), System.currentTimeMillis()) else basePlan)
+            .filterNot { it in exclude }
             // An engine with nothing to run (no WireGuard tunnel added yet) is not an attempt.
             .filterNot { it == EngineMode.WIREGUARD && WgTunnelStore.get(app).snapshot().tunnels.isEmpty() }
             // Firefox VPN needs a signed-in account; without one the attempt fails at once.
@@ -168,7 +176,14 @@ object AutoConnector {
                 com.uacspoofer.mobile.engine.addon.EngineAddons.forMode(mode)
                     .any { !com.uacspoofer.mobile.engine.addon.NativeBins.isAvailable(app, it) }
             }
-            .ifEmpty { listOf(EngineModeStore.get(app).snapshot()) }
+            .ifEmpty {
+                if (exclude.isNotEmpty()) {
+                    log("Auto: no other engine to fail over to")
+                    ConnectionStateStore.markError()
+                    return
+                }
+                listOf(EngineModeStore.get(app).snapshot())
+            }
         job = scope.launch {
             val engines = EngineModeStore.get(app)
             var connected = false
@@ -216,6 +231,7 @@ object AutoConnector {
                             connected = true
                             val latency = runCatching { withContext(Dispatchers.IO) { LivePing.measure(app) } }.getOrNull()
                             store.recordResult(mode, ok = true, latencyMs = latency)
+                            board.record(netKey, mode, ok = true, latencyMs = latency)
                             route?.let { FluxPicker.recordSuccess(app, it, latency) }
                             if (netKey != null && store.snapshot().networkMemory) store.rememberNetwork(netKey, mode)
                             log("Auto: connected with ${mode.id}")
@@ -229,6 +245,7 @@ object AutoConnector {
                         stopAndWait(app)
                     }
                     store.recordResult(mode, ok = false, latencyMs = null)
+                    board.record(netKey, mode, ok = false, latencyMs = null)
                 }
                 ConnectionStateStore.markError()
             } catch (cancelled: CancellationException) {

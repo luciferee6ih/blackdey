@@ -1,0 +1,24 @@
+{
+ "exact": {
+  "تمدید ورود حساب فایرفاکس الان انجام نشد (موزیلا از این شبکه در دسترس نبود). هنوز وارد هستی؛ دوباره امتحان می‌شود.": "Couldn't renew the Firefox account sign-in right now (Mozilla wasn't reachable from this network). You're still signed in; it will be retried.",
+  "حجم Firefox VPN: نامحدود": "Firefox VPN data: unlimited",
+  "حجم رایگان Firefox VPN این دوره تمام شده": "Firefox VPN free data for this period is used up",
+  "کمتر از ۱۰٪ حجم Firefox VPN مانده؛ موتور دیگری را آماده داشته باش.": "Less than 10% of Firefox VPN data left; keep another engine ready.",
+  "سلامت تونل هر دقیقه بررسی می‌شود (فقط وقتی صفحه روشن است)، فهرست‌ها در پس‌زمینه به‌روز می‌شوند و همهٔ انیمیشن‌ها روشن‌اند. با صفحهٔ خاموش هیچ آزمایشی از راه تونل فرستاده نمی‌شود.": "The tunnel is checked every minute (screen on only), lists update in the background and all animations are on. With the screen off, no test is sent through the tunnel.",
+  "سلامت تونل هر سه دقیقه بررسی می‌شود، آمار و سرعت داخل اعلان کندتر به‌روز می‌شوند و انیمیشن‌ها کوتاه‌اند. اتصال همان‌قدر امن است.": "The tunnel is checked every three minutes, stats and the notification speed update more slowly and animations are shorter. The connection is just as safe.",
+  "بدون بررسی دوره‌ای تونل، بدون به‌روزرسانی فهرست‌ها در پس‌زمینه و بدون انیمیشن. اگر موتور از کار بیفتد یا شبکه عوض شود، بلک دی باز هم واکنش نشان می‌دهد. برای سفر یا شارژ کم.": "No periodic tunnel checks, no background list updates and no animations. Blackdey still reacts if the engine stops or the network changes. For travel or low battery.",
+  "این کلیدها حالت مصرف بالا را عوض نمی‌کنند؛ هر کدام فقط همان یک کار را تغییر می‌دهد.": "These switches do not change the power mode above; each one changes only its own item.",
+  "بررسی تونل هر دقیقه با صفحهٔ روشن، همهٔ انیمیشن‌ها": "Tunnel check every minute with the screen on, all animations",
+  "بررسی تونل هر ۳ دقیقه، آمار و اعلان کندتر، انیمیشن کم": "Tunnel check every 3 minutes, slower stats and notification, fewer animations",
+  "بدون بررسی دوره‌ای و انیمیشن؛ فقط با قطع موتور یا تغییر شبکه": "No periodic checks or animations; reacts only when the engine stops or the network changes",
+  "رفتن خودکار به موتور بعدی": "Switch to the next engine automatically",
+  "اگر موتور فعلی وسط کار از کار بیفتد و دوباره وصل نشود، بی‌صدا بهترین موتور بعدی برای همین شبکه امتحان می‌شود": "If the current engine stops mid-session and does not reconnect, the next best engine for this network is tried quietly",
+  "بهترین موتور هر وای‌فای یا اپراتور (موفقیت، سرعت و تازگی) اول امتحان می‌شود و موتوری که آنجا پشت‌سرهم شکست خورده آخر می‌رود": "The best engine for each Wi-Fi or carrier (success, speed and recency) is tried first; one that keeps failing there goes last"
+ },
+ "patterns": [
+  [
+   "^حجم باقی‌ماندهٔ Firefox VPN: (.*)$",
+   "Firefox VPN data left: {0}"
+  ]
+ ]
+}

@@ -45,6 +45,8 @@ object SimorghRuntime {
     @Volatile private var started = false
     private var healthJob: Job? = null
     private val reconnectPolicy = com.uacspoofer.mobile.core.ReconnectPolicy()
+    private val failoverTracker = com.uacspoofer.mobile.simorgh.auto.FailoverTracker()
+    @Volatile private var ownRecovery = false
     private val networkTracker = com.uacspoofer.mobile.core.UnderlyingNetworkTracker()
 
     fun start(context: Context) {
@@ -76,6 +78,12 @@ object SimorghRuntime {
             launch {
                 var previous = ConnectionStateStore.state.value
                 ConnectionStateStore.state.collect { state ->
+                    // The running engine died on its own: quietly try the next best one.
+                    if (failoverTracker.onState(state, AutoConnector.running(), ownRecovery)) {
+                        val dead = ActiveEngineStore.engine.value
+                            ?: com.uacspoofer.mobile.engine.EngineModeStore.get(app).snapshot()
+                        launch { failover(app, dead, "engine stopped") }
+                    }
                     if (state == ConnectionState.CONNECTED && previous != ConnectionState.CONNECTED) {
                         protectedTime.sessionStarted()
                         ExitIpChecker.clearTunnelResult()
@@ -139,6 +147,11 @@ object SimorghRuntime {
                         if (store.snapshot().networkMemory) {
                             val key = runCatching { PowNetworkScoreboard.networkKey(app) }.getOrNull() ?: return@collect
                             store.rememberNetwork(key, engine)
+                            // Auto records its own wins (with latency); manual connects count here.
+                            if (!AutoConnector.running()) {
+                                com.uacspoofer.mobile.simorgh.auto.NetworkEngineBoard.Store.get(app)
+                                    .record(key, engine, ok = true, latencyMs = null)
+                            }
                         }
                     }
                 }
@@ -200,12 +213,8 @@ object SimorghRuntime {
             var failures = 0
             while (isActive && ConnectionStateStore.state.value == ConnectionState.CONNECTED) {
                 val mode = PowerMode.current(app)
-                val interval = when (mode) {
-                    PowerMode.BALANCED -> 60_000L
-                    PowerMode.SAVER -> 180_000L
-                    PowerMode.ULTRA -> Long.MAX_VALUE
-                }
-                if (interval == Long.MAX_VALUE) return@launch
+                if (!PowerPolicy.activeHealthProbes(mode)) return@launch
+                val interval = PowerPolicy.healthIntervalMs(mode)
                 if (!AutoEngineStore.get(app).snapshot().autoReconnect || !interactive(app)) {
                     delay(interval)
                     continue
@@ -229,6 +238,15 @@ object SimorghRuntime {
     }
 
     private suspend fun reconnect(app: Context, reason: String) {
+        ownRecovery = true
+        try {
+            reconnectInner(app, reason)
+        } finally {
+            ownRecovery = false
+        }
+    }
+
+    private suspend fun reconnectInner(app: Context, reason: String) {
         val now = System.currentTimeMillis()
         val verdict = reconnectPolicy.check(now, ConnectionStateStore.connectedSinceMs.value)
         if (verdict != com.uacspoofer.mobile.core.ReconnectPolicy.Verdict.ALLOW) {
@@ -261,6 +279,56 @@ object SimorghRuntime {
             ConnectionStateStore.state.first { it == ConnectionState.CONNECTED || it == ConnectionState.ERROR || it == ConnectionState.DISCONNECTED }
         }
         reconnectPolicy.recordOutcome(outcome == ConnectionState.CONNECTED)
+        if (outcome != ConnectionState.CONNECTED) {
+            val dead = ActiveEngineStore.engine.value ?: com.uacspoofer.mobile.engine.EngineModeStore.get(app).snapshot()
+            failover(app, dead, "reconnect on the same engine failed")
+        }
+    }
+
+    /**
+     * Mid-session failover: the engine that was carrying the session is gone and its own
+     * recovery did not bring it back. Auto's list (best engine for this network first, the dead
+     * one left out) is walked once, quietly. Bounded by [reconnectPolicy]'s window cap, so a dead
+     * network cannot loop engines; the failure counts toward its backoff like any reconnect.
+     */
+    private suspend fun failover(app: Context, dead: com.uacspoofer.mobile.engine.EngineMode, reason: String) {
+        val settings = AutoEngineStore.get(app).snapshot()
+        val now = System.currentTimeMillis()
+        val permitted = runCatching { VpnService.prepare(app) }.getOrNull() == null
+        if (!com.uacspoofer.mobile.simorgh.auto.FailoverPolicy.shouldFailover(
+                enabled = settings.failover,
+                autoRunning = AutoConnector.running(),
+                underLimit = reconnectPolicy.underLimit(now),
+                vpnPermission = permitted,
+            )
+        ) {
+            runCatching { AppLogRepository.info(LogSource.SERVICE, "Auto-failover skipped after ${dead.id} ($reason)") }
+            return
+        }
+        reconnectPolicy.recordAttempt(now)
+        runCatching { AppLogRepository.warning(LogSource.SERVICE, "Auto-failover: ${dead.id} $reason; trying the next best engine") }
+        val key = runCatching { PowNetworkScoreboard.networkKey(app) }.getOrNull()
+        com.uacspoofer.mobile.simorgh.auto.NetworkEngineBoard.Store.get(app).record(key, dead, ok = false, latencyMs = null)
+        withContext(Dispatchers.IO) { com.uacspoofer.mobile.vpn.HevGate.awaitIdle(8_000L) }
+        ownRecovery = true
+        try {
+            withContext(Dispatchers.Main) { AutoConnector.start(app, exclude = setOf(dead)) }
+            delay(500L)
+            val outcome = withTimeoutOrNull(12 * 60_000L) {
+                // Auto walks several engines; wait for it to finish, then read where it landed.
+                while (AutoConnector.running()) delay(1_000L)
+                ConnectionStateStore.state.value
+            }
+            reconnectPolicy.recordOutcome(outcome == ConnectionState.CONNECTED)
+            runCatching {
+                AppLogRepository.info(
+                    LogSource.SERVICE,
+                    "Auto-failover ${if (outcome == ConnectionState.CONNECTED) "connected with ${ActiveEngineStore.engine.value?.id}" else "found no working engine"}",
+                )
+            }
+        } finally {
+            ownRecovery = false
+        }
     }
 
     private fun registerNetworkCallback(app: Context) {
