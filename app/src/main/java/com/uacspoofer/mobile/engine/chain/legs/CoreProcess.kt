@@ -1,5 +1,6 @@
 package com.uacspoofer.mobile.engine.chain.legs
 
+import com.uacspoofer.mobile.runtime.startTracked
 import com.uacspoofer.mobile.engine.addon.NativeBins
 
 import android.content.Context
@@ -88,7 +89,7 @@ internal class CoreProcess private constructor(private val process: Process, pri
                             put("GOGC", "50")
                             putAll(env)
                         }
-                    }.start()
+                    }.startTracked(name, context)
                 }
                 val p = started.getOrNull()
                 if (p == null) {

@@ -1,5 +1,6 @@
 package com.uacspoofer.mobile.engine.sstp
 
+import com.uacspoofer.mobile.runtime.startTracked
 import com.uacspoofer.mobile.engine.addon.NativeBins
 
 import android.content.Context
@@ -84,7 +85,7 @@ internal class SstpProcess private constructor(
                 ProcessBuilder(listOf(bin.absolutePath) + args)
                     .directory(work)
                     .redirectErrorStream(true)
-                    .start()
+                    .startTracked("sstp")
             }
             val reader = Thread {
                 runCatching {

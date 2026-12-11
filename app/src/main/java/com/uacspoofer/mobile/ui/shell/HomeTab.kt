@@ -305,10 +305,15 @@ private fun ConnectStep(location: CurrentLocation) {
         else -> 0 to ""
     }
     var seconds by remember { androidx.compose.runtime.mutableIntStateOf(0) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            kotlinx.coroutines.delay(1_000L)
-            seconds += 1
+    val stepLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(stepLifecycle) {
+        // Counts elapsed time from a fixed start, but only wakes while the app is shown.
+        val startedAt = android.os.SystemClock.elapsedRealtime() - seconds * 1_000L
+        stepLifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            while (true) {
+                seconds = ((android.os.SystemClock.elapsedRealtime() - startedAt) / 1_000L).toInt()
+                kotlinx.coroutines.delay(1_000L)
+            }
         }
     }
     val text = buildString {

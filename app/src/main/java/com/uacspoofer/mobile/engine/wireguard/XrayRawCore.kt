@@ -1,5 +1,6 @@
 package com.uacspoofer.mobile.engine.wireguard
 
+import com.uacspoofer.mobile.runtime.startTracked
 import android.content.Context
 import com.uacspoofer.mobile.logging.AppLogRepository
 import com.uacspoofer.mobile.logging.LogSource
@@ -42,7 +43,7 @@ internal class XrayRawCore(context: Context, private val tag: String) {
                 .directory(app.filesDir)
                 .redirectErrorStream(true)
                 .also { it.environment()["XRAY_LOCATION_ASSET"] = app.filesDir.absolutePath }
-                .start()
+                .startTracked("xray-raw", app)
         } catch (error: Throwable) {
             config.delete()
             throw error

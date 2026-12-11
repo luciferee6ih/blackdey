@@ -1,5 +1,6 @@
 package com.uacspoofer.mobile.engine.openvpn
 
+import com.uacspoofer.mobile.runtime.startTracked
 import com.uacspoofer.mobile.engine.addon.NativeBins
 
 import android.content.Context
@@ -151,7 +152,7 @@ internal class OpenVpnCore private constructor(private val process: Process) {
                             // Small heap target: the core is a long-running background process.
                             put("GOGC", "50")
                         }
-                    }.start()
+                    }.startTracked("openvpn", context)
                 }
                 if (result.isSuccess) {
                     started = result.getOrThrow()

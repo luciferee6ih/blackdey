@@ -1,5 +1,6 @@
 package com.uacspoofer.mobile.engine.foxy.arman
 
+import com.uacspoofer.mobile.runtime.startTracked
 import com.uacspoofer.mobile.engine.addon.NativeBins
 
 import android.content.Context
@@ -122,7 +123,7 @@ internal class ArmanCore(context: Context) {
                         pb.environment()["HOME"] = dataDir.absolutePath
                         pb.environment()["TMPDIR"] = appContext.cacheDir.absolutePath
                     }
-                    .start()
+                    .startTracked("arman", appContext)
             }
             if (result.isSuccess) {
                 started = result.getOrThrow()

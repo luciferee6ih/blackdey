@@ -1,5 +1,6 @@
 package com.uacspoofer.mobile.engine.openrung
 
+import com.uacspoofer.mobile.runtime.startTracked
 import com.uacspoofer.mobile.engine.addon.NativeBins
 
 import android.content.Context
@@ -81,7 +82,7 @@ internal class OpenRungProcess private constructor(
             val proc = ProcessBuilder(listOf(bin.absolutePath) + args)
                 .directory(dir)
                 .redirectErrorStream(false)
-                .start()
+                .startTracked("openrung-list")
             try {
                 val stdout = proc.inputStream.bufferedReader().use { it.readText() }
                 val finished = proc.waitFor(30, TimeUnit.SECONDS)
@@ -167,7 +168,7 @@ internal class OpenRungProcess private constructor(
             pb.environment()["OPENRUNG_STATE_DIR"] = dir.absolutePath
             pb.environment()["TMPDIR"] = File(dir, "tmp").apply { mkdirs() }.absolutePath
 
-            val proc = withContext(Dispatchers.IO) { pb.start() }
+            val proc = withContext(Dispatchers.IO) { pb.startTracked("openrung") }
             val reader = Thread {
                 runCatching {
                     proc.inputStream.bufferedReader().useLines { lines ->

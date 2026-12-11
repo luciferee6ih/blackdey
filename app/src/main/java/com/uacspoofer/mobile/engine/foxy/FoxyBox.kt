@@ -1,5 +1,6 @@
 package com.uacspoofer.mobile.engine.foxy
 
+import com.uacspoofer.mobile.runtime.startTracked
 import com.uacspoofer.mobile.engine.addon.NativeBins
 
 import android.content.Context
@@ -62,7 +63,7 @@ internal class FoxyBox(context: Context) {
                 ProcessBuilder(argv).directory(workDir).redirectErrorStream(true).also {
                     it.environment()["HOME"] = workDir.absolutePath
                     it.environment()["TMPDIR"] = appContext.cacheDir.absolutePath
-                }.start()
+                }.startTracked("foxybox", appContext)
             }
             if (result.isSuccess) {
                 started = result.getOrThrow()

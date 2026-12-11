@@ -1,5 +1,6 @@
 package com.uacspoofer.mobile.engine.chain.legs
 
+import com.uacspoofer.mobile.runtime.startTracked
 import android.content.Context
 import android.os.SystemClock
 import com.uacspoofer.mobile.engine.chain.OuterLeg
@@ -40,7 +41,7 @@ internal class DirectOuterLeg(
         val file = File(context.filesDir, "xray-chain-direct.json").apply { writeText(config) }
         log("fragmenting=${settings.fragmentEnabled} adaptive=${settings.adaptiveClientHello}")
         val p = ProcessBuilder(binary.absolutePath, "run", "-config", file.absolutePath)
-            .directory(context.filesDir).redirectErrorStream(true).start()
+            .directory(context.filesDir).redirectErrorStream(true).startTracked("xray-chain-direct", context)
         process = p
         val tail = ArrayDeque<String>()
         Thread({

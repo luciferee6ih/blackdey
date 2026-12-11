@@ -807,14 +807,22 @@ private fun buildGroups(context: Context, rows: List<FastRow>, engineFilter: Str
 }
 
 internal fun decodeQr(context: Context, uri: Uri): String? = runCatching {
-    val opts = BitmapFactory.Options().apply { inSampleSize = 1 }
+    // Read the size first and decode a camera photo at a power-of-two sample: a 12 MP picture
+    // decoded at full size is ~48 MB of RAM just to find a QR code.
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+    val opts = BitmapFactory.Options().apply {
+        inSampleSize = com.uacspoofer.mobile.runtime.BitmapBudget.sampleSize(bounds.outWidth, bounds.outHeight, 1600)
+    }
     val bitmap = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) } ?: return null
     val scaled = if (bitmap.width > 1600 || bitmap.height > 1600) {
         val f = 1600f / maxOf(bitmap.width, bitmap.height)
         android.graphics.Bitmap.createScaledBitmap(bitmap, (bitmap.width * f).toInt(), (bitmap.height * f).toInt(), true)
+            .also { if (it !== bitmap) bitmap.recycle() }
     } else bitmap
     val pixels = IntArray(scaled.width * scaled.height)
     scaled.getPixels(pixels, 0, scaled.width, 0, 0, scaled.width, scaled.height)
+    scaled.recycle()
     val source = com.google.zxing.RGBLuminanceSource(scaled.width, scaled.height, pixels)
     val hints = mapOf(com.google.zxing.DecodeHintType.TRY_HARDER to true)
     val reader = com.google.zxing.MultiFormatReader()

@@ -1,5 +1,6 @@
 package com.uacspoofer.mobile.tools
 
+import com.uacspoofer.mobile.runtime.startTracked
 import com.uacspoofer.mobile.engine.addon.NativeBins
 
 import android.content.Context
@@ -55,7 +56,7 @@ internal object ProxyHarvestRunner {
         val proc = ProcessBuilder(listOf(bin.absolutePath) + args)
             .directory(context.applicationContext.cacheDir)
             .redirectErrorStream(true)
-            .start()
+            .startTracked("harvest", context)
 
         try {
             withTimeout(MAX_RUN_MS) {

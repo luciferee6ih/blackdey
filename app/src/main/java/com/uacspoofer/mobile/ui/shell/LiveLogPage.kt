@@ -1,5 +1,6 @@
 package com.uacspoofer.mobile.ui.shell
 
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -64,14 +65,30 @@ import com.uacspoofer.mobile.ui.LogExportSheet
 internal fun LiveLogPage(onBack: () -> Unit) {
     val sx = LocalSx.current
     // Full DEBUG detail only while someone is reading it (AppLogRepository.viewerOpen).
-    androidx.compose.runtime.DisposableEffect(Unit) {
-        AppLogRepository.viewerOpen = true
-        onDispose { AppLogRepository.viewerOpen = false }
+    // Tied to the lifecycle, not just composition: with the log page left open and the app in the
+    // background, the page stays composed but nobody reads it, so full DEBUG capture and the
+    // 500 ms flush stop until the app is shown again.
+    val logLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    androidx.compose.runtime.DisposableEffect(logLifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                androidx.lifecycle.Lifecycle.Event.ON_START -> AppLogRepository.viewerOpen = true
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> AppLogRepository.viewerOpen = false
+                else -> Unit
+            }
+        }
+        logLifecycle.addObserver(observer)
+        onDispose {
+            logLifecycle.removeObserver(observer)
+            AppLogRepository.viewerOpen = false
+        }
     }
-    LaunchedEffect(Unit) {
-        while (true) {
-            kotlinx.coroutines.delay(500)
-            AppLogRepository.flushIfDirty()
+    LaunchedEffect(logLifecycle) {
+        logLifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            while (true) {
+                kotlinx.coroutines.delay(500)
+                AppLogRepository.flushIfDirty()
+            }
         }
     }
     val logs by AppLogRepository.entries.collectAsStateWithLifecycle()

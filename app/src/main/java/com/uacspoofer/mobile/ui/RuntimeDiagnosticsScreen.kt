@@ -50,6 +50,7 @@ import com.uacspoofer.mobile.ui.theme.UacColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.withContext
 
 @Composable
@@ -59,18 +60,26 @@ internal fun RuntimeDiagnosticsScreen(onClose: () -> Unit) {
     var snapshot by remember { mutableStateOf<RuntimeSnapshot?>(null) }
     var leak by remember { mutableStateOf(LeakSignal.WATCHING) }
     var history by remember { mutableStateOf<List<Float>>(emptyList()) }
+    // Debug builds: live count of background loops and native cores, to verify that nothing
+    // runs while disconnected and only the tunnel runs with the app closed.
+    var work by remember { mutableStateOf("") }
     val accent = UacColors.DisconnectedBlue
     val baseTextStyle = LocalTextStyle.current
     val localizedTextStyle = homeLocalizedFont()?.let { baseTextStyle.copy(fontFamily = it) } ?: baseTextStyle
     BackHandler(onBack = onClose)
 
-    LaunchedEffect(sampler) {
+    val diagLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(sampler, diagLifecycle) {
+        // Sampling /proc only while the screen is actually shown.
+        diagLifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
         while (isActive) {
             val next = withContext(Dispatchers.Default) { sampler.capture() }
             snapshot = next
             leak = sampler.leakSignal()
             history = sampler.javaHistoryMb()
+            if (com.uacspoofer.mobile.BuildConfig.DEBUG) work = com.uacspoofer.mobile.runtime.ActiveWork.summary()
             delay(RuntimeDiagnosticsSampler.SAMPLE_INTERVAL_MS)
+        }
         }
     }
 
@@ -94,6 +103,17 @@ internal fun RuntimeDiagnosticsScreen(onClose: () -> Unit) {
                 }
                 item {
                     LeakSourceCard(snapshot = snapshot, accent = accent)
+                }
+                if (com.uacspoofer.mobile.BuildConfig.DEBUG) {
+                    item {
+                        MetricCard(
+                            title = homeText("Background work (debug)", "کارهای پس‌زمینه (دیباگ)"),
+                            value = work.substringBefore(" [").ifBlank { "—" },
+                            detail = work,
+                            icon = Icons.Outlined.Speed,
+                            accent = accent,
+                        )
+                    }
                 }
                 item {
                     MetricCard(

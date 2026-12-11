@@ -1,5 +1,6 @@
 package com.uacspoofer.mobile.engine.outline
 
+import com.uacspoofer.mobile.runtime.startTracked
 import com.uacspoofer.mobile.engine.addon.NativeBins
 
 import android.content.Context
@@ -172,7 +173,7 @@ internal class OutlineCore private constructor(
                             // Small heap target: the core is a long-running background process.
                             put("GOGC", "50")
                         }
-                    }.start()
+                    }.startTracked("outline", context)
                 }
                 if (result.isSuccess) {
                     started = result.getOrThrow()

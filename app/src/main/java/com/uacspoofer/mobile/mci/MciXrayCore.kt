@@ -1,5 +1,6 @@
 package com.uacspoofer.mobile.mci
 
+import com.uacspoofer.mobile.runtime.startTracked
 import android.content.Context
 import android.os.Build
 import android.os.SystemClock
@@ -102,7 +103,7 @@ class MciXrayCore(
             config.absolutePath,
         ).directory(context.filesDir)
             .redirectErrorStream(true)
-            .start()
+            .startTracked("xray", context)
         val coreStartupMs = SystemClock.elapsedRealtime() - coreStarted
         process = started
         badOutboundTag = null

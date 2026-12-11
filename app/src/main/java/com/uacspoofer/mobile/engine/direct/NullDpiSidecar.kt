@@ -1,5 +1,6 @@
 package com.uacspoofer.mobile.engine.direct
 
+import com.uacspoofer.mobile.runtime.startTracked
 import com.uacspoofer.mobile.engine.addon.NativeBins
 
 import android.content.Context
@@ -85,7 +86,7 @@ internal class NullDpiSidecar private constructor(
             pb.environment()["TMPDIR"] = File(work, "tmp").apply { mkdirs() }.absolutePath
 
             AppLogRepository.info(LogSource.PROXY, "$LOG_TAG starting on 127.0.0.1:$port (strategy=${settings.strategy})")
-            val proc = withContext(Dispatchers.IO) { pb.start() }
+            val proc = withContext(Dispatchers.IO) { pb.startTracked("nulldpi", context) }
             val reader = Thread {
                 runCatching {
                     proc.inputStream.bufferedReader().useLines { lines ->
