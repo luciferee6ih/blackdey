@@ -3,13 +3,19 @@ package com.uacspoofer.mobile.ui.shell
 import android.app.ActivityManager
 import android.content.Context
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -17,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -26,10 +33,11 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.IntOffset
@@ -37,19 +45,112 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.uacspoofer.mobile.simorgh.PowerMode
+import com.uacspoofer.mobile.R
 import kotlin.math.PI
-import kotlin.math.atan2
+import kotlin.math.abs
 import kotlin.math.cos
-import kotlin.math.pow
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sin
-import kotlin.random.Random
-import kotlinx.coroutines.delay
+import kotlin.math.sqrt
 
-private data class Star(val xNorm: Float, val yNorm: Float, val depth: Int, val radiusPx: Float, val alpha: Float)
+/**
+ * The splash's timeline ("globe + shield ring", 5 s): the intro of 2.2 s, then the globe keeps
+ * turning slowly, the ring breathes and the glow behind the mark pulses until 4.6 s, then
+ * everything fades out by 5.0 s. Lengths are fractions of the screen width (designed at 1080 px).
+ * Pure: SplashTimelineTest checks it.
+ */
+internal object SplashTimeline {
+    const val INTRO_MS = 2200f
+    const val HOLD_END_MS = 4600f
+    const val TOTAL_MS = 5000f
+    /** Low / off: the final frame fades in and out, nothing moves. */
+    const val REDUCED_MS = 700f
 
+    /** The intro is the 0.95 s design stretched to [INTRO_MS]. */
+    private const val DESIGN_INTRO_MS = 949f
+
+    private val Emphasized: Easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+    private val EmphDecel: Easing = CubicBezierEasing(0.20f, 0f, 0f, 1f)
+
+    @Immutable
+    data class Frame(
+        val globeAlpha: Float,
+        val globeScale: Float,
+        /** Globe turn, radians. */
+        val globePhase: Float,
+        /** Ring sweep, degrees from 12 o'clock, clockwise. */
+        val ringSweep: Float,
+        val ringAlpha: Float,
+        val markScale: Float,
+        /** Vertical offset of the mark, fraction of the width (negative = up). */
+        val markLift: Float,
+        val markAlpha: Float,
+        val glowAlpha: Float,
+        val wordAlpha: Float,
+        /** Vertical offset of the wordmark, fraction of the width. */
+        val wordLift: Float,
+        /** Whole-screen fade-out 0..1. */
+        val exit: Float,
+    )
+
+    private fun seg(t: Float, start: Float, dur: Float, easing: Easing): Float = motionSeg(t, start, dur, easing)
+    private fun lerp(a: Float, b: Float, u: Float) = a + (b - a) * u
+
+    fun frame(tMs: Float): Frame {
+        val t = tMs.coerceIn(0f, TOTAL_MS)
+        val tb = min(t, INTRO_MS) * DESIGN_INTRO_MS / INTRO_MS
+        val hold = t >= INTRO_MS
+        val holdS = (t - INTRO_MS) / 1000f
+        val gw = seg(tb, 0f, 500f, LinearOutSlowInEasing) * (1f - 0.4f * seg(tb, 600f, 400f, FastOutSlowInEasing))
+        val breathe = if (hold) 0.12f * sin(holdS * 2f * PI.toFloat() / 1.6f) else 0f
+        val pulse = if (hold) 0.10f * (0.5f - 0.5f * cos(holdS * 2f * PI.toFloat() / 1.6f)) else 0f
+        val u = seg(tb, 180f, 620f, Emphasized)
+        val ua = seg(tb, 180f, 380f, LinearOutSlowInEasing)
+        val w = seg(tb, 520f, 400f, LinearOutSlowInEasing)
+        return Frame(
+            globeAlpha = gw * 0.55f,
+            globeScale = lerp(0.94f, 1f, seg(tb, 0f, 800f, EmphDecel)),
+            globePhase = 0.6f + t / 1000f * 0.45f,
+            ringSweep = seg(tb, 60f, 640f, FastOutSlowInEasing) * 360f,
+            ringAlpha = (1f - 0.45f * seg(tb, 720f, 250f, FastOutSlowInEasing) + breathe).coerceIn(0f, 1f),
+            markScale = lerp(1.14f, 1f, u),
+            markLift = lerp(-30f, 0f, u) / 1080f,
+            markAlpha = ua,
+            glowAlpha = min(1f, 0.35f * ua * (1f - 0.3f * seg(tb, 700f, 300f, FastOutSlowInEasing)) + pulse),
+            wordAlpha = w,
+            wordLift = lerp(20f, 0f, w) / 1080f,
+            exit = seg(t, HOLD_END_MS, TOTAL_MS - HOLD_END_MS, FastOutLinearInEasing),
+        )
+    }
+
+    /** Low / off: the settled frame, faded in (150 ms) and out (last 250 ms). */
+    fun reduced(tMs: Float): Frame {
+        val settled = frame(INTRO_MS)
+        val t = tMs.coerceIn(0f, REDUCED_MS)
+        val fadeIn = (t / 150f).coerceIn(0f, 1f)
+        val fadeOut = ((t - (REDUCED_MS - 250f)) / 250f).coerceIn(0f, 1f)
+        return settled.copy(exit = 1f - fadeIn * (1f - fadeOut))
+    }
+}
+
+private val SplashBg = Color(0xFF0B0F14)
+private val SplashLift = Color(0xFF141A22)
+private val Crimson = Color(0xFFD92B3A)
+private val CrimsonDeep = Color(0xFF9E1B26)
+private val CrimsonHead = Color(0xFFF05A64)
+private val GlobeLine = Color(0xFFAABED7)
+
+/**
+ * Start animation: globe + shield ring around the chosen logo (the tulip by default, or the
+ * splash logo picked in Personalize, drawn in the centre), the wordmark under the ring.
+ * Full: 5 s ([SplashTimeline]); tap anywhere to skip. Low / off, a low-RAM phone, or the app going
+ * to the background: a short static fade (or an immediate end). Draw-phase only: one progress
+ * value read in the draw lambda, no recomposition per frame.
+ * [frozenAtMs] draws one moment and never ends (screenshots).
+ */
 @Composable
-fun BlackdeyIntro(onDone: () -> Unit) {
+fun BlackdeyIntro(onDone: () -> Unit, frozenAtMs: Float? = null) {
     val context = LocalContext.current
     val sx = LocalSx.current
     val prefs by remember(context) { ShellPrefsStore.get(context) }.prefsFlow.collectAsStateWithLifecycle()
@@ -57,62 +158,42 @@ fun BlackdeyIntro(onDone: () -> Unit) {
     LaunchedEffect(prefs.logo) {
         if (prefs.logo == LogoChoice.CUSTOM) LogoStore.ensureLoaded(context)
     }
-    val iconArt = rememberAppIconBitmap(prefs.logo.iconFor(prefs.appIcon), 288)
-    val logoImage = if (prefs.logo == LogoChoice.CUSTOM) customLogo ?: iconArt else iconArt
+    val chosenIcon = prefs.logo.iconFor(prefs.appIcon)
+    val custom = if (prefs.logo == LogoChoice.CUSTOM) customLogo else null
+    // The tulip is drawn as the bare mark (no launcher-icon tile), like the approved splash.
+    val tulip = custom == null && chosenIcon == AppIcon.DEFAULT
+    val iconArt = rememberAppIconBitmap(chosenIcon, 288)
+    val logoImage = custom ?: iconArt
+    val mark: ImageBitmap? = remember(context) {
+        runCatching { ImageBitmap.imageResource(context.resources, R.drawable.brand_splash_mark) }.getOrNull()
+    }
 
     val lowRam = remember(context) { isLowRamDevice(context) }
-    val power = remember(context) { PowerMode.current(context) }
-    val reduced = sx.anim == AnimLevel.OFF || power != PowerMode.BALANCED || lowRam
+    // A frozen moment (screenshots) always shows the full timeline.
+    val reduced = frozenAtMs == null && (sx.anim != AnimLevel.FULL || lowRam)
+    val active = LocalMotionActive.current
 
-    val progress = remember { Animatable(0f) }
+    val clock = remember { Animatable(frozenAtMs ?: 0f) }
     val finished = remember { booleanArrayOf(false) }
     fun finishOnce() {
+        if (frozenAtMs != null) return
         if (!finished[0]) {
             finished[0] = true
             onDone()
         }
     }
-
+    // Leaving the app during the splash ends it: nothing keeps drawing in the background.
+    LaunchedEffect(active) { if (!active && frozenAtMs == null) finishOnce() }
     LaunchedEffect(reduced) {
-        if (reduced) {
-            progress.snapTo(0.75f)
-            delay(400L)
-            finishOnce()
-        } else {
-            progress.animateTo(1f, tween(durationMillis = 2800, easing = LinearEasing))
-            finishOnce()
-        }
+        if (frozenAtMs != null) return@LaunchedEffect
+        val total = if (reduced) SplashTimeline.REDUCED_MS else SplashTimeline.TOTAL_MS
+        clock.animateTo(total, tween(total.toInt(), easing = LinearEasing))
+        finishOnce()
     }
 
     val measurer = rememberTextMeasurer()
-    val titleLayout = remember(sx.textScale) {
-        measurer.measure(
-            "بلک دی",
-            style = TextStyle(fontFamily = Vazir, fontSize = 32.sp, fontWeight = FontWeight.Bold, color = Color(0xFFEEF3F4)),
-        )
-    }
-    val subLayout = remember(sx.textScale) {
-        measurer.measure(
-            "اینترنت آزاد، اتصال امن",
-            style = TextStyle(fontFamily = Vazir, fontSize = 14.sp, fontWeight = FontWeight.Normal, color = Color(0xFF9AABB2)),
-        )
-    }
-    val stars = remember {
-        val rng = Random(42)
-        List(120) {
-            Star(
-                xNorm = rng.nextFloat(),
-                yNorm = rng.nextFloat(),
-                depth = rng.nextInt(1, 4),
-                radiusPx = 1.0f + rng.nextFloat() * 1.8f,
-                alpha = 0.35f + rng.nextFloat() * 0.65f,
-            )
-        }
-    }
-    val flameSeed = remember {
-        val rng = Random(9)
-        List(20) { floatArrayOf(rng.nextFloat(), (rng.nextFloat() - 0.5f) * 2f, 0.5f + rng.nextFloat() * 0.8f) }
-    }
+    val latin = remember { measurer.measure("Blackdey", TextStyle(fontFamily = FontFamily.Default, fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp, color = Color(0xFFF5F7FA))) }
+    val persian = remember { measurer.measure("بلک دی", TextStyle(fontFamily = Vazir, fontSize = 19.sp, fontWeight = FontWeight.Medium, color = Crimson)) }
 
     Box(
         Modifier
@@ -121,191 +202,94 @@ fun BlackdeyIntro(onDone: () -> Unit) {
             .drawWithCache {
                 val w = size.width
                 val h = size.height
-                val cx = w * 0.5f
-                val cy = h * 0.43f
-                val logoDiameter = w * 0.36f
-                val logoR = logoDiameter * 0.5f
-                val spaceTop = lerp(sx.bgTop, Color(0xFF04070B), 0.88f)
-                val spaceBot = lerp(sx.bgBottom, Color(0xFF0A1118), 0.92f)
-                val bgBrush = Brush.verticalGradient(listOf(spaceTop, spaceBot))
-                val targetY = (w * 0.578f).coerceAtLeast(150.dp.toPx())
-                val targetR = (w * 0.29f).coerceIn(104.dp.toPx(), 132.dp.toPx()) * 0.5f
-                val rocketRadius = logoR * 1.22f
-
+                val cx = w / 2f
+                val cy = h * 0.4417f
+                val ringR = w * 0.435f
+                val ringC = Offset(cx, cy + w * 20f / 1080f)
+                val bg = Brush.radialGradient(listOf(SplashLift, SplashBg), center = Offset(cx, cy), radius = max(w, h) * 0.75f)
+                val line = max(1f, w * 2f / 1080f)
+                val ringStroke = w * 7f / 1080f
+                val glowR = w * 0.40f
+                val glowBrush = Brush.radialGradient(
+                    0f to Crimson.copy(alpha = 0.85f), 0.45f to Crimson.copy(alpha = 0.35f), 1f to Color.Transparent,
+                    center = Offset(cx, cy), radius = glowR,
+                )
+                val markSide = w * 0.74f
+                val logoR = w * 0.25f
+                val wordTop = max(h * 0.70f, ringC.y + ringR + 36.dp.toPx())
                 onDrawBehind {
-                    val p = progress.value
-                    val t = p * 2.8f
-                    val exitK = if (reduced) 0f else easeInOut(seg(t, 2.2f, 2.8f))
-                    val starFade = if (reduced) 0f else (1f - exitK)
-
-                    drawRect(bgBrush, alpha = 1f - exitK)
-                    if (exitK > 0f) drawRect(sx.bgTop.copy(alpha = exitK))
-
-                    if (!reduced && starFade > 0.01f) {
-                        val warp = seg(t, 0.05f, 0.6f) * (1f - seg(t, 1.3f, 2.0f))
-                        stars.forEach { st ->
-                            val speed = st.depth * 0.28f
-                            val drift = (st.yNorm + t * speed * 0.14f) % 1f
-                            val sxPos = st.xNorm * w
-                            val syPos = drift * h
-                            val col = Color.White.copy(alpha = st.alpha * starFade)
-                            if (warp > 0.05f) {
-                                val streak = (6f + st.depth * 9f) * warp
-                                drawLine(col, Offset(sxPos, syPos - streak), Offset(sxPos, syPos), strokeWidth = st.radiusPx)
-                            } else {
-                                drawCircle(col, st.radiusPx, Offset(sxPos, syPos))
+                    val t = clock.value
+                    val f = if (reduced) SplashTimeline.reduced(t) else SplashTimeline.frame(t)
+                    val screen = 1f - f.exit
+                    if (screen <= 0.001f) return@onDrawBehind
+                    drawRect(bg, alpha = screen)
+                    // Globe: meridians turn (only their width changes), three parallels, outline.
+                    if (f.globeAlpha > 0.005f) {
+                        val r = ringR * f.globeScale
+                        val ga = f.globeAlpha * screen
+                        for (k in 0 until 4) {
+                            val rx = abs(cos(f.globePhase + k * PI.toFloat() / 4f)) * r
+                            if (rx > 2f) {
+                                drawOval(GlobeLine.copy(alpha = ga * 55f / 255f), Offset(ringC.x - rx, ringC.y - r), Size(rx * 2f, r * 2f), style = Stroke(line))
                             }
                         }
-                    }
-
-                    if (!reduced && t in 0.3f..1.55f) {
-                        val rk = seg(t, 0.3f, 1.4f)
-                        val trailFade = 1f - seg(t, 1.35f, 1.55f)
-                        val samples = 28
-                        val trail = Path()
-                        var lastPos = Offset.Zero
-                        var prevPos = Offset.Zero
-                        for (i in 0..samples) {
-                            val u = rk * (i.toFloat() / samples)
-                            val pos = rocketPos(u, w, h, cx, cy, rocketRadius)
-                            if (i == 0) trail.moveTo(pos.x, pos.y) else trail.lineTo(pos.x, pos.y)
-                            if (i == samples - 1) prevPos = pos
-                            if (i == samples) lastPos = pos
+                        for (lat in floatArrayOf(-0.5f, 0f, 0.5f)) {
+                            val yy = ringC.y + lat * r
+                            val hw = sqrt(1f - lat * lat) * r
+                            val hh = hw * 0.12f
+                            drawOval(GlobeLine.copy(alpha = ga * 45f / 255f), Offset(ringC.x - hw, yy - hh), Size(hw * 2f, hh * 2f), style = Stroke(line))
                         }
-                        drawPath(
-                            trail,
-                            color = sx.accent.copy(alpha = 0.55f * trailFade),
-                            style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round),
+                        drawCircle(GlobeLine.copy(alpha = ga * 80f / 255f), r, ringC, style = Stroke(line))
+                    }
+                    // Shield ring: sweeps in clockwise from 12 o'clock, dim tail, bright head.
+                    if (f.ringSweep > 1f) {
+                        // Tail-to-head gradient along the drawn part only.
+                        val ringBrush = Brush.sweepGradient(
+                            0f to CrimsonDeep.copy(alpha = 0.15f),
+                            (f.ringSweep / 360f).coerceIn(0.01f, 1f) to CrimsonHead,
+                            center = ringC,
                         )
-                        val angleDeg = Math.toDegrees(atan2((lastPos.y - prevPos.y).toDouble(), (lastPos.x - prevPos.x).toDouble())).toFloat() + 90f
-                        val backAngle = Math.toRadians((angleDeg + 90f).toDouble())
-                        flameSeed.forEach { f ->
-                            val life = (f[0] + t * 4f) % 1f
-                            val dist = life * 24.dp.toPx()
-                            val spread = f[1] * 6.dp.toPx() * life
-                            val fx = lastPos.x + cos(backAngle).toFloat() * dist - sin(backAngle).toFloat() * spread
-                            val fy = lastPos.y + sin(backAngle).toFloat() * dist + cos(backAngle).toFloat() * spread
-                            val fc = lerp(sx.accent, Color(0xFFFFB74D), life)
-                            drawCircle(fc.copy(alpha = (1f - life) * 0.85f * trailFade), (3.5f * f[2] * (1f - life)).dp.toPx(), Offset(fx, fy))
-                        }
-                        drawRocketVector(lastPos, angleDeg, 14.dp.toPx(), Color.White.copy(alpha = trailFade), sx.accent.copy(alpha = trailFade))
-                    }
-
-                    val logoIn = if (reduced) 1f else seg(t, 1.2f, 1.7f)
-                    if (logoIn > 0f) {
-                        val pop = if (reduced) 1f else overshootScale(logoIn)
-                        val curCenter = Offset(cx, cy + (targetY - cy) * exitK)
-                        val curRadius = (logoR * pop) * (1f - exitK) + targetR * exitK
-                        val logoAlpha = (1f - seg(exitK, 0.7f, 1f)).coerceIn(0f, 1f)
-
-                        val ringAlpha = (0.38f * logoIn * (1f - exitK)).coerceIn(0f, 1f)
-                        if (ringAlpha > 0.01f) {
-                            drawCircle(
-                                Brush.radialGradient(
-                                    listOf(sx.accent.copy(alpha = ringAlpha), sx.accent.copy(alpha = 0f)),
-                                    center = curCenter,
-                                    radius = curRadius * 1.65f,
-                                ),
-                                radius = curRadius * 1.65f,
-                                center = curCenter,
-                            )
-                            drawCircle(
-                                sx.accent.copy(alpha = 0.75f * (1f - exitK)),
-                                radius = curRadius * 1.15f,
-                                center = curCenter,
-                                style = Stroke(width = 2.5.dp.toPx()),
+                        rotate(-90f, ringC) {
+                            drawArc(
+                                ringBrush, 0f, f.ringSweep, false,
+                                topLeft = Offset(ringC.x - ringR, ringC.y - ringR), size = Size(ringR * 2f, ringR * 2f),
+                                alpha = f.ringAlpha * screen,
+                                style = Stroke(ringStroke, cap = StrokeCap.Round),
                             )
                         }
-
-                        drawChosenLogo(
-                            image = logoImage,
-                            center = curCenter,
-                            radius = curRadius,
-                            accent = sx.accent.copy(alpha = logoAlpha),
-                            onAccent = sx.onAccent.copy(alpha = logoAlpha),
-                            alpha = logoAlpha,
-                        )
-
-                        if (!reduced && t in 1.45f..1.85f) {
-                            val sw = seg(t, 1.45f, 1.85f)
-                            val sxOff = -curRadius + sw * curRadius * 2f
-                            clipPath(Path().apply { addOval(Rect(curCenter.x - curRadius, curCenter.y - curRadius, curCenter.x + curRadius, curCenter.y + curRadius)) }) {
-                                drawLine(
-                                    Color.White.copy(alpha = 0.45f * sin(sw * PI).toFloat()),
-                                    Offset(curCenter.x + sxOff - curRadius * 0.4f, curCenter.y - curRadius),
-                                    Offset(curCenter.x + sxOff + curRadius * 0.4f, curCenter.y + curRadius),
-                                    strokeWidth = curRadius * 0.35f,
-                                )
-                            }
+                    }
+                    // Glow behind the mark (a soft disc stands in for the blurred silhouette, so it
+                    // is drawn a little stronger to read as the same halo).
+                    if (f.glowAlpha > 0.005f) {
+                        val gs = f.markScale * 1.05f
+                        drawCircle(glowBrush, glowR * gs, Offset(cx, cy), alpha = (f.glowAlpha * 1.9f * screen).coerceIn(0f, 1f))
+                    }
+                    // The chosen logo.
+                    if (f.markAlpha > 0.005f) {
+                        val my = cy + f.markLift * w
+                        val a = f.markAlpha * screen
+                        if (tulip && mark != null) {
+                            val side = markSide * f.markScale
+                            drawImage(
+                                mark,
+                                dstOffset = IntOffset((cx - side / 2f).toInt(), (my - side / 2f).toInt()),
+                                dstSize = IntSize(side.toInt().coerceAtLeast(1), side.toInt().coerceAtLeast(1)),
+                                alpha = a,
+                            )
+                        } else {
+                            drawChosenLogo(logoImage, Offset(cx, my), logoR * f.markScale, sx.accent, sx.onAccent, alpha = a)
                         }
                     }
-
-                    val wm = if (reduced) 1f else easeOut(seg(t, 1.6f, 2.0f)) * (1f - exitK)
-                    if (wm > 0.01f) {
-                        val titleY = cy + logoR + 28.dp.toPx() + (1f - wm) * 14.dp.toPx()
-                        drawText(
-                            titleLayout,
-                            topLeft = Offset(cx - titleLayout.size.width / 2f, titleY),
-                            alpha = wm,
-                        )
-                        val sub = if (reduced) 1f else easeOut(seg(t, 1.75f, 2.15f)) * (1f - exitK)
-                        if (sub > 0.01f) {
-                            drawText(
-                                subLayout,
-                                topLeft = Offset(cx - subLayout.size.width / 2f, titleY + titleLayout.size.height + 6.dp.toPx()),
-                                alpha = sub,
-                            )
-                        }
+                    // Wordmark under the ring.
+                    if (f.wordAlpha > 0.005f) {
+                        val dy = f.wordLift * w
+                        val a = f.wordAlpha * screen
+                        drawText(latin, topLeft = Offset(cx - latin.size.width / 2f, wordTop + dy), alpha = a)
+                        drawText(persian, topLeft = Offset(cx - persian.size.width / 2f, wordTop + dy + latin.size.height + 2.dp.toPx()), alpha = a)
                     }
                 }
             },
     )
-}
-
-private fun rocketPos(u: Float, w: Float, h: Float, cx: Float, cy: Float, r: Float): Offset {
-    return if (u < 0.45f) {
-        val k = easeInOut(u / 0.45f)
-        val p0 = Offset(w * 0.1f, h * 0.88f)
-        val p1 = Offset(w * 0.25f, cy + r * 0.8f)
-        val p2 = Offset(cx + r, cy)
-        val inv = 1f - k
-        Offset(
-            inv * inv * p0.x + 2 * inv * k * p1.x + k * k * p2.x,
-            inv * inv * p0.y + 2 * inv * k * p1.y + k * k * p2.y,
-        )
-    } else {
-        val k = (u - 0.45f) / 0.55f
-        val angle = k * 2f * PI.toFloat()
-        Offset(cx + cos(angle) * r, cy + sin(angle) * r)
-    }
-}
-
-private fun DrawScope.drawRocketVector(pos: Offset, deg: Float, sizePx: Float, body: Color, fin: Color) {
-    rotate(deg, pivot = pos) {
-        val nose = Path().apply {
-            moveTo(pos.x, pos.y - sizePx)
-            cubicTo(pos.x + sizePx * 0.48f, pos.y - sizePx * 0.3f, pos.x + sizePx * 0.42f, pos.y + sizePx * 0.55f, pos.x + sizePx * 0.28f, pos.y + sizePx * 0.72f)
-            lineTo(pos.x - sizePx * 0.28f, pos.y + sizePx * 0.72f)
-            cubicTo(pos.x - sizePx * 0.42f, pos.y + sizePx * 0.55f, pos.x - sizePx * 0.48f, pos.y - sizePx * 0.3f, pos.x, pos.y - sizePx)
-            close()
-        }
-        val leftFin = Path().apply {
-            moveTo(pos.x - sizePx * 0.34f, pos.y + sizePx * 0.25f)
-            lineTo(pos.x - sizePx * 0.72f, pos.y + sizePx * 0.82f)
-            lineTo(pos.x - sizePx * 0.28f, pos.y + sizePx * 0.68f)
-            close()
-        }
-        val rightFin = Path().apply {
-            moveTo(pos.x + sizePx * 0.34f, pos.y + sizePx * 0.25f)
-            lineTo(pos.x + sizePx * 0.72f, pos.y + sizePx * 0.82f)
-            lineTo(pos.x + sizePx * 0.28f, pos.y + sizePx * 0.68f)
-            close()
-        }
-        drawPath(leftFin, fin)
-        drawPath(rightFin, fin)
-        drawPath(nose, body)
-        drawCircle(fin, sizePx * 0.16f, Offset(pos.x, pos.y - sizePx * 0.18f))
-    }
 }
 
 internal fun DrawScope.drawChosenLogo(
@@ -340,25 +324,17 @@ internal fun DrawScope.drawChosenLogo(
         cubicTo(center.x - u * 0.46f, center.y + u * 0.78f, center.x - u * 0.9f, center.y + u * 0.22f, center.x - u * 0.9f, center.y - u * 0.72f)
         close()
     }
-    drawPath(shield, accent)
+    drawPath(shield, accent, alpha = alpha)
     val check = Path().apply {
         moveTo(center.x - u * 0.36f, center.y + u * 0.04f)
         lineTo(center.x - u * 0.08f, center.y + u * 0.34f)
         lineTo(center.x + u * 0.40f, center.y - u * 0.26f)
     }
-    drawPath(check, onAccent, style = Stroke(width = u * 0.20f, cap = StrokeCap.Round))
-}
-
-private fun seg(t: Float, a: Float, b: Float): Float = ((t - a) / (b - a)).coerceIn(0f, 1f)
-private fun easeOut(x: Float): Float = 1f - (1f - x).pow(3)
-private fun easeInOut(x: Float): Float = x * x * (3f - 2f * x)
-private fun overshootScale(x: Float): Float = if (x < 0.7f) {
-    0.4f + (1.08f - 0.4f) * easeOut(x / 0.7f)
-} else {
-    1.08f - 0.08f * easeInOut((x - 0.7f) / 0.3f)
+    drawPath(check, onAccent, alpha = alpha, style = Stroke(width = u * 0.20f, cap = StrokeCap.Round))
 }
 
 private fun isLowRamDevice(context: Context): Boolean = runCatching {
     val am = context.getSystemService(ActivityManager::class.java)
-    am?.isLowRamDevice == true || (am?.memoryClass ?: 256) <= 192
+    // Only real low-memory phones: the splash is a few vector strokes and one small bitmap.
+    am?.isLowRamDevice == true || (am?.memoryClass ?: 256) < 128
 }.getOrDefault(false)

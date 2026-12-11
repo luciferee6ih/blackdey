@@ -248,13 +248,40 @@ fun WorldMapCanvas(
         val cx = remember { Animatable(target.cx) }
         val cy = remember { Animatable(target.cy) }
         val scale = remember { Animatable(target.scale) }
+        // Landing ripple on the exit dot after each country change (FULL only).
+        val landing = remember { Animatable(1f) }
         LaunchedEffect(target, motion) {
-            if (motion != MapMotion.STATIC) {
-                val spec = tween<Float>(720, easing = FastOutSlowInEasing)
+            val from = Camera(cx.value, cy.value, scale.value)
+            val moved = abs(from.cx - target.cx) * target.scale > 1f || abs(from.cy - target.cy) * target.scale > 1f ||
+                abs(from.scale - target.scale) > target.scale * 0.001f
+            if (motion != MapMotion.STATIC && moved) {
+                // Geographic transition: the camera flies to the new country. It pulls back a
+                // little at mid-flight in proportion to the distance (so a jump across the world
+                // reads as travel, a neighbour as a short pan), then settles in.
+                val dist = kotlin.math.hypot((target.cx - from.cx).toDouble(), (target.cy - from.cy).toDouble()).toFloat()
+                val span = w / max(from.scale, target.scale)
+                val dip = if (motion == MapMotion.FULL) (dist / span * 0.35f).coerceIn(0f, 0.45f) else 0f
+                val dur = if (motion == MapMotion.FULL) (520 + (dip * 500).toInt()).coerceAtMost(760) else 420
+                val pan = tween<Float>(dur, easing = Motion.Camera)
+                // Zoom: geometric middle of the two scales, pulled back by the dip.
+                val midScale = kotlin.math.sqrt(from.scale * target.scale) * (1f - dip)
+                val zoom = if (dip > 0.01f) {
+                    androidx.compose.animation.core.keyframes {
+                        durationMillis = dur
+                        from.scale at 0 using androidx.compose.animation.core.FastOutSlowInEasing
+                        midScale at dur / 2 using androidx.compose.animation.core.FastOutSlowInEasing
+                    }
+                } else {
+                    pan
+                }
                 kotlinx.coroutines.coroutineScope {
-                    launch { cx.animateTo(target.cx, spec) }
-                    launch { cy.animateTo(target.cy, spec) }
-                    launch { scale.animateTo(target.scale, spec) }
+                    launch { cx.animateTo(target.cx, pan) }
+                    launch { cy.animateTo(target.cy, pan) }
+                    launch { scale.animateTo(target.scale, zoom) }
+                }
+                if (motion == MapMotion.FULL && view.connected) {
+                    landing.snapTo(0f)
+                    launch { landing.animateTo(1f, tween(550, easing = Motion.Settle)) }
                 }
             }
             // Always land exactly on the camera, so the settled bitmap is the frame drawn.
@@ -298,7 +325,7 @@ fun WorldMapCanvas(
             }
         }
         if (view.connected) {
-            ExitMarker(map, view, cx, cy, scale, pulse = motion == MapMotion.FULL && active, color = dotColor, line = sx.accent)
+            ExitMarker(map, view, cx, cy, scale, pulse = motion == MapMotion.FULL && active && LocalMotionActive.current, color = dotColor, line = sx.accent, landing = landing)
         }
     }
 }
@@ -332,6 +359,7 @@ private fun ExitMarker(
     pulse: Boolean,
     color: Color,
     line: Color,
+    landing: Animatable<Float, AnimationVector1D>,
 ) {
     val server = map.countries[view.focus]?.label ?: return
     val me = map.countries[view.home]?.label?.takeIf { view.home != view.focus }
@@ -366,6 +394,11 @@ private fun ExitMarker(
                     val p = pulseState.value
                     val r = 13f * density
                     drawCircle(color.copy(alpha = 0.22f * (1f - p)), r * (1f + 1.2f * p), sv)
+                    val l = landing.value
+                    if (l < 1f) {
+                        // One calm wave as the camera lands on the new country.
+                        drawCircle(color.copy(alpha = 0.5f * (1f - l)), r * (0.6f + 2.4f * l), sv, style = Stroke(width = 2.5f * density))
+                    }
                     drawCircle(color.copy(alpha = 0.45f), r * 0.62f, sv)
                     drawCircle(color, r * 0.36f, sv)
                 }
@@ -423,7 +456,7 @@ private fun rasterise(
 private fun cameraFor(map: WorldMapData, view: MapView, w: Float, h: Float): Camera {
     val focus = map.countries[view.focus]
     val rect = focus?.home ?: Rect(0.20f, -1.10f, 1.15f, -0.45f) // Europe / Middle East fallback
-    val minSpan = 0.55f // ~30 degrees of longitude: neighbours stay visible, like ExpressVPN
+    val minSpan = 0.55f // ~30 degrees of longitude: neighbours stay visible
     val spanX = max(rect.width * 1.6f, minSpan)
     val spanY = max(rect.height * 1.6f, minSpan * 0.5f)
     val scale = min(w / spanX, h / spanY)

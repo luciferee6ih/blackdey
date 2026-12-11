@@ -53,14 +53,14 @@ class SocksProfileTest {
     }
 
     @Test
-    fun parsesBase64CredentialsAsWrittenByV2rayN() {
+    fun parsesBase64CredentialsAsWrittenByCommonClients() {
         // "alice:s3cr3t" in UTF-8 base64 is "YWxpY2U6czNjcjN0"
-        val profile = ProfileUriParser.parse("socks://YWxpY2U6czNjcjN0@proxy.example.com:1080#V2rayN", id = "socks-4")
+        val profile = ProfileUriParser.parse("socks://YWxpY2U6czNjcjN0@proxy.example.com:1080#Shared", id = "socks-4")
         assertEquals(ProxyProtocol.SOCKS, profile.protocol)
         assertEquals("alice:s3cr3t", profile.credential)
         assertEquals("proxy.example.com", profile.serverHost)
         assertEquals(1080, profile.serverPort)
-        assertEquals("V2rayN", profile.name)
+        assertEquals("Shared", profile.name)
     }
 
     @Test

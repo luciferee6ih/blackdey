@@ -199,7 +199,7 @@ class ShellPrefsStore private constructor(context: Context) {
     private fun isLight(skin: Skin): Boolean = skin == Skin.LIGHT
 
     companion object {
-        // 1.1 (ExpressVPN layout) keys: the old skin/cards/radius defaults do not carry over.
+        // 1.1 layout keys: the old skin/cards/radius defaults do not carry over.
         private const val KEY_SKIN = "skin2"
         private const val KEY_CARDS = "cards2"
         private const val KEY_HIDDEN = "hidden2"

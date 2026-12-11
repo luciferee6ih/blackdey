@@ -5,7 +5,7 @@ import java.util.TimeZone
 
 /**
  * Usage and expiry that panels write into config names when they do not send the
- * `subscription-userinfo` header (Marzban/3x-ui/Hiddify templates, Persian and English):
+ * `subscription-userinfo` header (Marzban/3x-ui panel templates, Persian and English):
  * "حجم باقیمانده: 12.5 GB", "📊 3.2 GB / 50 GB", "Remaining: 800 MB", "⏳ 25 روز",
  * "Expire: 2026-12-01", "انقضا: 1405/09/10". Only what is written is reported; null otherwise.
  */

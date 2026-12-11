@@ -199,7 +199,7 @@ internal fun ClassicNavBar(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        Icon(if (on) tab.selectedIcon else tab.icon, null, tint = tint, modifier = Modifier.size(22.dp))
+                        Icon(if (on) tab.selectedIcon else tab.icon, null, tint = tint, modifier = Modifier.size(22.dp).selectPop(on))
                         Spacer(Modifier.height(2.dp))
                         SText(
                             tab.label, size = 11.sp,

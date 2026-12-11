@@ -96,7 +96,7 @@ private const val TAB_HOME = 0
 private const val TAB_ENGINES = 1
 
 /**
- * App shell, ExpressVPN layout: five tabs (VPN, engines, speed test, guide, profile) with a
+ * App shell: five tabs (VPN, engines, speed test, guide, profile) with a
  * flat bottom bar. Only the visible tab is composed; the others keep their state in a
  * SaveableStateHolder. Every other screen (location picker, settings, engine settings, tools,
  * support) opens as a full-screen page on a back stack over the tabs.
@@ -185,16 +185,22 @@ internal fun SimorghShell(
         val backdrop = if (liveBlur) rememberNavBackdrop() else null
         Box(Modifier.fillMaxSize().sxBackdrop(sx)) {
             val holder = rememberSaveableStateHolder()
-            // Tab change: the new tab fades in while rising a little; the old one fades out.
-            val tabDur = when (sx.anim) { AnimLevel.FULL -> 240; AnimLevel.REDUCED -> 160; AnimLevel.OFF -> 0 }
+            // Tab change: the new tab slides in 16 dp from the side of the tab it came from (mirrored
+            // in RTL) and fades in; the old one fades out. REDUCED: a short fade; OFF: instant.
+            val tabDur = when (sx.anim) { AnimLevel.FULL -> 260; AnimLevel.REDUCED -> 160; AnimLevel.OFF -> 0 }
+            val slidePx = with(androidx.compose.ui.platform.LocalDensity.current) { 16.dp.roundToPx() }
+            val rtlSign = if (androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl) -1 else 1
             AnimatedContent(
                 targetState = tab,
                 transitionSpec = {
                     if (tabDur == 0) {
                         androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
+                    } else if (sx.anim != AnimLevel.FULL) {
+                        fadeIn(tween(tabDur)) togetherWith fadeOut(tween(tabDur / 2))
                     } else {
-                        (fadeIn(tween(tabDur, delayMillis = tabDur / 4)) +
-                            androidx.compose.animation.slideInVertically(tween(tabDur, delayMillis = tabDur / 4)) { it / 28 }) togetherWith
+                        val dir = if (targetState > initialState) 1 else -1
+                        (fadeIn(tween(tabDur, delayMillis = 40, easing = Motion.EmphasizedDecel)) +
+                            slideInHorizontally(tween(tabDur, easing = Motion.EmphasizedDecel)) { dir * rtlSign * slidePx }) togetherWith
                             fadeOut(tween(tabDur / 2))
                     }
                 },
@@ -386,6 +392,7 @@ private fun BottomNav(
                         ) {
                             Box(
                                 Modifier
+                                    .selectPop(on)
                                     .clip(RoundedCornerShape(50))
                                     .background(if (on) sx.accent.copy(alpha = 0.14f) else Color.Transparent)
                                     .padding(horizontal = 18.dp, vertical = 4.dp),

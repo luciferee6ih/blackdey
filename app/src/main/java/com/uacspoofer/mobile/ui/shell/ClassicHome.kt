@@ -307,21 +307,17 @@ private fun ClassicPowerButton(state: ConnectionState, size: Dp, onClick: () -> 
         if (pressed && sx.anim != AnimLevel.OFF) 0.93f else 1f,
         spring(dampingRatio = 0.6f, stiffness = if (pressed) 1500f else 450f), label = "c2-press",
     )
-    val pop = remember { Animatable(1f) }
+    val motion = rememberPowerMotion(state)
     val last = remember { arrayOf(state) }
     LaunchedEffect(state) {
         val was = last[0]
         last[0] = state
-        if (sx.anim != AnimLevel.OFF && was != state && connected) {
-            pop.snapTo(0.9f)
-            pop.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = 380f))
-        }
         if (was != state && connected) runCatching {
             view.performHapticFeedback(if (android.os.Build.VERSION.SDK_INT >= 30) android.view.HapticFeedbackConstants.CONFIRM else android.view.HapticFeedbackConstants.LONG_PRESS)
         }
     }
     Box(
-        Modifier.size(size + 16.dp),
+        Modifier.size(size + 16.dp).powerAura(motion, stateTarget, discRadiusFraction = size / (size + 16.dp) / 2f),
         contentAlignment = Alignment.Center,
     ) {
         if (busy) ClassicSweep(Modifier.size(size + 14.dp), stateColor, sx.anim)
@@ -334,7 +330,7 @@ private fun ClassicPowerButton(state: ConnectionState, size: Dp, onClick: () -> 
         Box(
             Modifier
                 .size(size)
-                .graphicsLayer { val s = press * pop.value; scaleX = s; scaleY = s }
+                .graphicsLayer { val s = press * motion.scale(); scaleX = s; scaleY = s; translationX = motion.shakeX(density) }
                 .then(decorated)
                 .semantics {
                     role = Role.Button
@@ -365,7 +361,7 @@ private fun ClassicPowerButton(state: ConnectionState, size: Dp, onClick: () -> 
 /** The only running animation on this home: one arc with a fading tail round the button, while connecting. */
 @Composable
 private fun ClassicSweep(modifier: Modifier, color: Color, anim: AnimLevel) {
-    val angle: State<Float> = if (anim == AnimLevel.OFF) {
+    val angle: State<Float> = if (anim == AnimLevel.OFF || !LocalMotionActive.current) {
         remember { mutableStateOf(0f) }
     } else {
         rememberInfiniteTransition(label = "c2-sweep").animateFloat(

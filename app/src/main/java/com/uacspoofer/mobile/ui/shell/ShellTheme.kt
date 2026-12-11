@@ -95,7 +95,7 @@ data class SxColors(
     val anim: AnimLevel,
     /** Bottom bar and other chrome. */
     val nav: Color = surface,
-    /** Map sea / land / borders (ExpressVPN-style flat map). */
+    /** Map sea / land / borders (flat map). */
     val mapSea: Color = Color(0xFFD3E3E0),
     val mapLand: Color = Color.White,
     val mapBorder: Color = Color(0xFFD3E3E0),
@@ -149,7 +149,7 @@ private fun monoColors(p: ShellPrefs, anim: AnimLevel): SxColors = darkColors(p.
     accent = Color(0xFFEDEDED), onAccent = Color.Black, good = Color(0xFFDADADA), warn = Color(0xFFBDBDBD), bad = Color(0xFF9E9E9E),
 )
 
-/** Theme for the shell: ExpressVPN-style palette (light default), RTL, animation budget from settings + power mode. */
+/** Theme for the shell: palette (light default), RTL, animation budget from settings + power mode. */
 @Composable
 fun SimorghShellTheme(content: @Composable () -> Unit) {
     val context = LocalContext.current
@@ -163,6 +163,9 @@ fun SimorghShellTheme(content: @Composable () -> Unit) {
     // animation off. Read again whenever the app comes back to the front.
     val lifecycleState by androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val resumed = lifecycleState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+    // Looping motion runs only while the app is in front with the screen on (STARTED); the
+    // screen going off or the app going to the background stops every loop at once.
+    val motionActive = lifecycleState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
     val systemNoAnim = remember(context, resumed) { systemAnimationsOff(context) }
     val anim = if (systemNoAnim) AnimLevel.OFF else animLevelFor(power, prefs.anim)
     val colors = remember(prefs, systemDark, anim) {
@@ -186,6 +189,7 @@ fun SimorghShellTheme(content: @Composable () -> Unit) {
         androidx.compose.runtime.key(english) {
             CompositionLocalProvider(
                 LocalSx provides colors,
+                LocalMotionActive provides motionActive,
                 LocalLayoutDirection provides com.uacspoofer.mobile.ui.i18n.I18n.dir,
                 com.uacspoofer.mobile.ui.LocalHomePersian provides !english,
                 content = content,
@@ -265,9 +269,14 @@ fun SText(
     latin: Boolean = false,
 ) {
     val sx = LocalSx.current
+    val english = com.uacspoofer.mobile.ui.i18n.I18n.english
     val shown = com.uacspoofer.mobile.ui.i18n.I18n.tr(text)
+    // Persian UI: protocol names keep Latin digits ("SOCKS5", not "SOCKS۵") and ".ir" keeps its dot.
+    val styled = remember(shown, latin, english) {
+        if (latin || english) androidx.compose.ui.text.AnnotatedString(shown) else shellPersianText(shown)
+    }
     Text(
-        text = shown,
+        text = styled,
         modifier = modifier,
         style = TextStyle(
             fontFamily = if (latin || com.uacspoofer.mobile.ui.i18n.I18n.english) FontFamily.Default else Vazir,
@@ -393,6 +402,7 @@ fun SChip(text: String, modifier: Modifier = Modifier, selected: Boolean = false
     val tint = color ?: if (selected) sx.accent else sx.textDim
     Row(
         modifier
+            .selectPop(selected)
             .clip(RoundedCornerShape(12.dp))
             .background(if (selected) sx.accent.copy(alpha = 0.18f) else (color?.copy(alpha = 0.12f) ?: sx.surfaceHigh.copy(alpha = 0.7f)))
             .then(if (onClick != null) Modifier.sxClick(onClick) else Modifier)
@@ -414,6 +424,8 @@ fun SToggle(checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = tr
         checked = checked,
         onCheckedChange = onChange,
         enabled = enabled,
+        // Springy answer when turned on (FULL only); the thumb's own slide is Material's.
+        modifier = Modifier.selectPop(checked),
         colors = SwitchDefaults.colors(
             checkedThumbColor = Color.White, checkedTrackColor = sx.accent, checkedBorderColor = sx.accent,
             uncheckedThumbColor = sx.textDim, uncheckedTrackColor = sx.surfaceHigh, uncheckedBorderColor = sx.stroke,

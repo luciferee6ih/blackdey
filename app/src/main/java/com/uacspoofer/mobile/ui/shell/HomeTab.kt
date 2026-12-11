@@ -98,7 +98,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
- * Home, ExpressVPN layout: hero with three arcs and the power button, the status line, the
+ * Home: hero with three arcs and the power button, the status line, the
  * selected location, smart/recent shortcuts, the map with the exit IP, protection time and
  * the engine in use. Every card collects only what it shows, so a ticking value (the session
  * clock, a ping) recomposes one Text, never the list. Nothing here updates every second
@@ -259,6 +259,13 @@ private fun HomeHero(
 @Composable
 internal fun StatusLine(state: ConnectionState, location: CurrentLocation) {
     val sx = LocalSx.current
+    // The label swaps calmly: the old one fades up 4 dp, the new one rises 4 dp into place.
+    androidx.compose.animation.AnimatedContent(
+        targetState = state,
+        transitionSpec = { statusSwap(sx.anim) },
+        contentAlignment = Alignment.Center,
+        label = "status",
+    ) { state ->
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 52.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         when (state) {
             ConnectionState.CONNECTED -> {
@@ -293,6 +300,7 @@ internal fun StatusLine(state: ConnectionState, location: CurrentLocation) {
                 SText("محافظت نشده", size = 19.sp, weight = FontWeight.SemiBold, color = if (sx.light) Color(0xFF9A3B36) else sx.bad)
             }
         }
+    }
     }
 }
 

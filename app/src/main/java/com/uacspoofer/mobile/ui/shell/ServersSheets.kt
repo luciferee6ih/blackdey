@@ -79,7 +79,7 @@ internal fun ConfigActionsSheet(row: FastRow, actions: ConfigActions, onDismiss:
         dragHandle = { Box(Modifier.padding(top = 10.dp, bottom = 6.dp).size(width = 40.dp, height = 4.dp).clip(CircleShape).background(sx.textFaint.copy(alpha = 0.5f))) },
     ) {
         CompositionLocalProvider(LocalLayoutDirection provides com.uacspoofer.mobile.ui.i18n.I18n.dir) {
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
+            Column(Modifier.fillMaxWidth().sheetEnter().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
                     ConfigFlag(row.countryCode, 28.dp)
                     Spacer(Modifier.width(12.dp))

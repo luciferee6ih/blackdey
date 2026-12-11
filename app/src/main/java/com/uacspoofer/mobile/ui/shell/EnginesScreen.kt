@@ -70,7 +70,7 @@ private fun EngineChoice.icon(): androidx.compose.ui.graphics.vector.ImageVector
 }
 
 /**
- * «موتورها», like ExpressVPN's protocol screen and Proton's protocol list: Auto on top, then
+ * «موتورها»: Auto on top, then
  * one radio card per engine with its real name. The gear on each row opens that engine's own
  * settings page; the Auto card opens the Auto order and options.
  */
@@ -113,6 +113,7 @@ internal fun EnginesScreen(onBack: () -> Unit, onOpen: (Route) -> Unit, contentP
     }
 
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val clock = rememberEnterClock()
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
             Modifier.fillMaxSize().tourScrollHost(TourIds.HOST_ENGINES, listState),
@@ -121,7 +122,7 @@ internal fun EnginesScreen(onBack: () -> Unit, onOpen: (Route) -> Unit, contentP
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item(key = "head", contentType = "head") {
-                Column(Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().enterStagger(0, clock)) {
                     ScreenTitle("موتورها")
                     SText(
                         "موتور، راهی است که بلک دی از فیلتر عبور می‌کند. اگر مطمئن نیستید Auto را نگه دارید.",
@@ -131,17 +132,17 @@ internal fun EnginesScreen(onBack: () -> Unit, onOpen: (Route) -> Unit, contentP
                 }
             }
             item(key = "auto", contentType = "auto") {
-                AutoCard(
+                Box(Modifier.enterStagger(1, clock)) { AutoCard(
                     selected = selected == EngineChoice.AUTO,
                     chain = auto.order.filter { it in auto.included }.joinToString("  →  ") { it.fa },
                     running = connected && auto.enabled,
                     onPick = { pick(EngineChoice.AUTO) },
                     onSettings = { onOpen(Route.AUTO_SETTINGS) },
-                )
+                ) }
             }
             item(key = "list-h", contentType = "header") { SectionTitle("انتخاب دستی") }
             item(key = "list", contentType = "list") {
-                Column(Modifier.fillMaxWidth().sxCard(sx)) {
+                Column(Modifier.fillMaxWidth().enterStagger(2, clock).sxCard(sx)) {
                     val manual = EngineChoice.manual()
                     manual.forEachIndexed { i, choice ->
                         if (i > 0) RowDivider(56.dp)

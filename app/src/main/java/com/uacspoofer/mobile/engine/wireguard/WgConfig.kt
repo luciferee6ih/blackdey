@@ -151,7 +151,7 @@ object WgConfigParser {
 
     /**
      * `wireguard://<privateKey>@host:port?publickey=..&address=..&mtu=..&reserved=1,2,3&presharedkey=..#name`
-     * (v2rayN / Hiddify / sing-box share form). `wg://` is accepted as an alias.
+     * (the common sing-box share form). `wg://` is accepted as an alias.
      */
     fun parseLink(link: String, source: WgSource = WgSource.OWN, now: Long = System.currentTimeMillis()): WgTunnel {
         val normalized = link.trim().replaceFirst(Regex("(?i)^wg://"), "wireguard://")

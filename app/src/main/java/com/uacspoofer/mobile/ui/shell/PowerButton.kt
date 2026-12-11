@@ -80,12 +80,8 @@ fun HeroArcs(state: ConnectionState, modifier: Modifier = Modifier) {
     val outer = c.outer
     val middle = c.middle
     val inner = c.inner
-    val ripple: State<Float> = if (state == ConnectionState.CONNECTING && sx.anim == AnimLevel.FULL) {
-        rememberInfiniteTransition(label = "hero-ripple")
-            .animateFloat(0f, 1f, infiniteRepeatable(tween(1800, easing = LinearEasing), RepeatMode.Restart), label = "r")
-    } else {
-        remember { mutableStateOf(-1f) }
-    }
+    // Connecting: a soft ring ripples out of the arcs (FULL only, stops in the background).
+    val ripple: State<Float> = rememberMotionLoop(enabled = state == ConnectionState.CONNECTING, periodMs = 1800, rest = -1f, label = "hero-ripple")
     val rippleColor = if (sx.light) Color.White else sx.accent
     val pageBg = sx.bgTop
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -174,7 +170,7 @@ fun PowerButton(state: ConnectionState, diameter: Dp, onClick: () -> Unit, modif
     val style = sx.button
     val connected = state == ConnectionState.CONNECTED
     val baseDisc = if (sx.light) Color.White else Color(0xFF24414C)
-    // SOFT: white/slate disc (ExpressVPN). FILLED: accent disc once connected.
+    // SOFT: white/slate disc. FILLED: accent disc once connected.
     // RING: hollow disc with a state-coloured ring. PLAIN: flat disc, no shadow.
     val discTarget = when {
         style == ButtonStyle.FILLED && connected -> sx.accent
@@ -183,33 +179,16 @@ fun PowerButton(state: ConnectionState, diameter: Dp, onClick: () -> Unit, modif
     }
     val glyphTarget = if (style == ButtonStyle.FILLED && connected) sx.onAccent else iconTarget
     // State morph: colours cross-fade quickly (short enough that the button never shows a
-    // stale state), and the disc pops once when the tunnel comes up.
+    // stale state).
     val morph: androidx.compose.animation.core.AnimationSpec<Color> =
         if (sx.anim == AnimLevel.OFF) androidx.compose.animation.core.snap() else tween(240)
     val disc by androidx.compose.animation.animateColorAsState(discTarget, morph, label = "disc")
     val glyph by androidx.compose.animation.animateColorAsState(glyphTarget, morph, label = "glyph")
     val iconColor by androidx.compose.animation.animateColorAsState(iconTarget, morph, label = "ringColor")
-    val pop = remember { androidx.compose.animation.core.Animatable(1f) }
-    val lastState = remember { arrayOf(state) }
-    LaunchedEffect(state) {
-        val was = lastState[0]
-        lastState[0] = state
-        if (sx.anim != AnimLevel.OFF && was != state && (state == ConnectionState.CONNECTED || state == ConnectionState.DISCONNECTED)) {
-            pop.snapTo(if (state == ConnectionState.CONNECTED) 0.9f else 0.96f)
-            pop.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.45f, stiffness = 380f))
-        }
-    }
-    // Connecting: the disc breathes. Only composed while connecting with full animations, so
-    // nothing runs when idle, connected, or with animations reduced or off.
-    val breathe: State<Float> = if (busy && sx.anim == AnimLevel.FULL) {
-        rememberInfiniteTransition(label = "power-breathe").animateFloat(
-            1f, 0.955f,
-            infiniteRepeatable(tween(850, easing = androidx.compose.animation.core.FastOutSlowInEasing), RepeatMode.Reverse),
-            label = "b",
-        )
-    } else {
-        remember { mutableStateOf(1f) }
-    }
+    // Calm state motion: breathing + glow while connecting, a confident settle and one wave on
+    // connect, a gentle shake on failure (PowerMotion).
+    val motion = rememberPowerMotion(state)
+    val auraColor = if (state == ConnectionState.ERROR) sx.bad else sx.accent
     val ring = diameter + 14.dp
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
@@ -222,6 +201,7 @@ fun PowerButton(state: ConnectionState, diameter: Dp, onClick: () -> Unit, modif
     Box(
         modifier
             .size(ring)
+            .powerAura(motion, auraColor, discRadiusFraction = diameter / ring / 2f)
             .clip(CircleShape)
             .semantics {
                 role = Role.Button
@@ -249,9 +229,10 @@ fun PowerButton(state: ConnectionState, diameter: Dp, onClick: () -> Unit, modif
             Modifier
                 .size(diameter)
                 .graphicsLayer {
-                    val s = pop.value * breathe.value * press
+                    val s = motion.scale() * press
                     scaleX = s
                     scaleY = s
+                    translationX = motion.shakeX(density)
                 }
                 .shadow(if (style == ButtonStyle.PLAIN || style == ButtonStyle.RING) 0.dp else 10.dp, CircleShape, clip = true)
                 .background(disc)
@@ -284,21 +265,34 @@ private fun tick(view: View, constant: Int) {
     runCatching { view.performHapticFeedback(constant) }
 }
 
+/**
+ * The ring round the button while busy. FULL: one rotating layer whose arc breathes between 55 deg
+ * and 250 deg (never a jump); REDUCED: a slower rotating fixed arc; OFF: a still, clearly partial
+ * arc. Nothing runs when the app is in the background.
+ */
 @Composable
-private fun BusyRing(size: Dp, color: Color, anim: AnimLevel) {
-    // OFF: a still, clearly partial ring. Otherwise one rotating layer (no recomposition).
-    val rotation: State<Float> = if (anim == AnimLevel.OFF) {
+internal fun BusyRing(size: Dp, color: Color, anim: AnimLevel) {
+    val active = LocalMotionActive.current
+    val spin: State<Float> = if (anim == AnimLevel.OFF || !active) {
         remember { mutableStateOf(0f) }
     } else {
         rememberInfiniteTransition(label = "power-busy").animateFloat(
-            0f, 360f, infiniteRepeatable(tween(if (anim == AnimLevel.REDUCED) 2200 else 1200, easing = LinearEasing)), label = "spin",
+            0f, 360f, infiniteRepeatable(tween(if (anim == AnimLevel.REDUCED) 2400 else 1800, easing = LinearEasing)), label = "spin",
         )
     }
-    Canvas(Modifier.size(size).graphicsLayer { rotationZ = rotation.value }) {
+    val arc = rememberMotionLoop(enabled = true, periodMs = 1400, easing = androidx.compose.animation.core.FastOutSlowInEasing, reverse = true, rest = 0.3f, label = "power-arc")
+    Canvas(Modifier.size(size).graphicsLayer { rotationZ = spin.value }) {
         val stroke = 3.dp.toPx()
+        val sweep = 55f + 195f * arc.value
+        drawArc(
+            color = color.copy(alpha = 0.16f),
+            startAngle = 0f, sweepAngle = 360f, useCenter = false,
+            topLeft = Offset(stroke / 2, stroke / 2), size = Size(this.size.width - stroke, this.size.height - stroke),
+            style = Stroke(stroke),
+        )
         drawArc(
             color = color,
-            startAngle = -90f, sweepAngle = 110f, useCenter = false,
+            startAngle = -90f - sweep / 2f, sweepAngle = sweep, useCenter = false,
             topLeft = Offset(stroke / 2, stroke / 2), size = Size(this.size.width - stroke, this.size.height - stroke),
             style = Stroke(stroke, cap = StrokeCap.Round),
         )

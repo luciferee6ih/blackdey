@@ -248,7 +248,7 @@ internal object SubscriptionManager {
     private const val TIMEOUT_MS = 15_000
     private const val MAX_REDIRECTS = 5
     private const val MAX_BODY_BYTES = 8 * 1024 * 1024
-    // Panels such as Marzban and 3x-ui return the plain base64 link list for v2rayNG clients.
+    // Panels such as Marzban and 3x-ui return the plain base64 link list for this client User-Agent.
     private const val USER_AGENT = "v2rayNG/1.9.0"
 }
 
