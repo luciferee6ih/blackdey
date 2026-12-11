@@ -123,7 +123,7 @@ fun PersonalizeScreen(onBack: () -> Unit, contentPadding: PaddingValues) {
         }
 
         // ---- design
-        item(key = "design-t") { SectionTitle("رابط کاربری") }
+        item(key = "design-t") { SectionTitle("طراحی") }
         item(key = "design") {
             Row(Modifier.fillMaxWidth().tourTarget(TourIds.DESIGN_PICKER).enterStagger(1, enter), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 UiDesign.entries.forEach { d ->

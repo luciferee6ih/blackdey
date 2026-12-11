@@ -147,12 +147,7 @@ internal fun SimorghShell(
         )
     }
 
-    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    LaunchedEffect(lifecycleOwner) {
-        lifecycleOwner.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
-            com.uacspoofer.mobile.v2free.FreeFeedsManager.syncIfStale(rootContext)
-        }
-    }
+    // Free feeds and pools refresh from the VPN service after a connect (throttled), not here.
 
     SimorghShellTheme {
         val sx = LocalSx.current
@@ -337,14 +332,7 @@ private fun BottomNav(
     height: Dp,
 ) {
     val sx = LocalSx.current
-    val context = LocalContext.current
-    val power = remember(context) { com.uacspoofer.mobile.simorgh.PowerMode.current(context) }
-    val animAllowed = sx.anim == AnimLevel.FULL && power == com.uacspoofer.mobile.simorgh.PowerMode.BALANCED
-    val effectiveGlass = when {
-        glassStyle == GlassStyle.OFF -> GlassStyle.OFF
-        glassStyle == GlassStyle.LIQUID && !animAllowed -> GlassStyle.SOFT
-        else -> glassStyle
-    }
+    val effectiveGlass = glassStyle
     val isGlass = effectiveGlass != GlassStyle.OFF
     val totalHeight = height + bottomInset + 1.dp
 
@@ -380,9 +368,6 @@ private fun BottomNav(
         Column(Modifier.fillMaxWidth()) {
             Box(Modifier.fillMaxWidth().height(1.dp).background(strokeColor))
             Box(Modifier.fillMaxWidth().height(height).padding(horizontal = 6.dp)) {
-                if (effectiveGlass == GlassStyle.LIQUID) {
-                    LiquidNavPill(selected = selected, count = NAV.size, accent = sx.accent, modifier = Modifier.matchParentSize())
-                }
                 Row(
                     Modifier.fillMaxSize(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -402,7 +387,7 @@ private fun BottomNav(
                             Box(
                                 Modifier
                                     .clip(RoundedCornerShape(50))
-                                    .background(if (on && effectiveGlass != GlassStyle.LIQUID) sx.accent.copy(alpha = 0.14f) else Color.Transparent)
+                                    .background(if (on) sx.accent.copy(alpha = 0.14f) else Color.Transparent)
                                     .padding(horizontal = 18.dp, vertical = 4.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -419,73 +404,6 @@ private fun BottomNav(
     }
 }
 
-@Composable
-private fun LiquidNavPill(selected: Int, count: Int, accent: Color, modifier: Modifier = Modifier) {
-    val isRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
-    val head = remember { androidx.compose.animation.core.Animatable(selected.toFloat()) }
-    val tail = remember { androidx.compose.animation.core.Animatable(selected.toFloat()) }
-
-    LaunchedEffect(selected) {
-        kotlinx.coroutines.coroutineScope {
-            launch {
-                head.animateTo(
-                    selected.toFloat(),
-                    androidx.compose.animation.core.spring(dampingRatio = 0.72f, stiffness = androidx.compose.animation.core.Spring.StiffnessMedium),
-                )
-            }
-            launch {
-                tail.animateTo(
-                    selected.toFloat(),
-                    androidx.compose.animation.core.spring(dampingRatio = 0.68f, stiffness = androidx.compose.animation.core.Spring.StiffnessLow),
-                )
-            }
-        }
-    }
-
-    androidx.compose.foundation.Canvas(modifier) {
-        val tabW = size.width / count.coerceAtLeast(1)
-        fun xFor(pos: Float): Float {
-            val visual = if (isRtl) (count - 1 - pos) else pos
-            return tabW * (visual + 0.5f)
-        }
-        val x1 = xFor(head.value)
-        val x2 = xFor(tail.value)
-        val leftX = minOf(x1, x2)
-        val rightX = maxOf(x1, x2)
-        val dist = rightX - leftX
-        val cy = size.height * 0.36f
-        val r = 17.dp.toPx()
-        val pillColor = accent.copy(alpha = 0.22f)
-
-        if (dist < 1.5f) {
-            drawRoundRect(
-                color = pillColor,
-                topLeft = androidx.compose.ui.geometry.Offset(leftX - 28.dp.toPx(), cy - r),
-                size = androidx.compose.ui.geometry.Size(56.dp.toPx(), r * 2f),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r),
-            )
-        } else {
-            val stretch = (dist / (tabW * 1.8f)).coerceIn(0f, 1f)
-            val waist = r * (1f - 0.52f * stretch)
-            val midX = (leftX + rightX) * 0.5f
-            val blob = androidx.compose.ui.graphics.Path().apply {
-                moveTo(leftX, cy - r)
-                quadraticTo(midX, cy - waist, rightX, cy - r)
-                arcTo(
-                    androidx.compose.ui.geometry.Rect(rightX - r, cy - r, rightX + r, cy + r),
-                    -90f, 180f, false,
-                )
-                quadraticTo(midX, cy + waist, leftX, cy + r)
-                arcTo(
-                    androidx.compose.ui.geometry.Rect(leftX - r, cy - r, leftX + r, cy + r),
-                    90f, 180f, false,
-                )
-                close()
-            }
-            drawPath(blob, pillColor)
-        }
-    }
-}
 
 /**
  * Smooth theme switch: when the page colour changes (skin, design or accent), the old page colour

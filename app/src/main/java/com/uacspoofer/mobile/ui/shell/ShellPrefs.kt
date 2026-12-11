@@ -14,11 +14,11 @@ enum class AnimLevel(val fa: String) { FULL("کامل"), REDUCED("کم"), OFF("�
 enum class HeroStyle(val fa: String) { ARCS("سه کمان"), SOLID("یک‌رنگ"), MINIMAL("ساده"), IMAGE("عکس") }
 enum class LogoChoice(val fa: String) { SHIELD("سپر"), ROCKET("موشک"), BIRD("سیمرغ"), CUSTOM("سفارشی") }
 /**
- * The two app designs: the default Blackdey UI and «رابط کاربری ۲», the old app's layout (dome and
+ * The two app designs: «طراحی ۱» (the default Blackdey UI) and «طراحی ۲», the old app's layout (dome and
  * power ring, floating glass tab bar, engine cubes). Older saved values (Aurora, Liquid Glass) read
  * as the default.
  */
-enum class UiDesign(val fa: String) { BLACKDEY("رابط کاربری پیش‌فرض"), CLASSIC("رابط کاربری ۲") }
+enum class UiDesign(val fa: String) { BLACKDEY("طراحی ۱"), CLASSIC("طراحی ۲") }
 
 /**
  * Launcher icon. Each one is an activity-alias in the manifest; only the chosen alias is enabled.
@@ -30,7 +30,8 @@ enum class AppIcon(val fa: String, val alias: String) {
     MIDNIGHT("نیمه‌شب", ".ui.LauncherMidnight"),
     MONO("تک‌رنگ", ".ui.LauncherMono"),
 }
-enum class GlassStyle(val fa: String) { OFF("خاموش"), SOFT("ملایم"), LIQUID("مایع") }
+/** Bottom bar of design 1: flat or frosted. (The liquid-glass pill was removed for now; a saved value reads as frosted.) */
+enum class GlassStyle(val fa: String) { OFF("خاموش"), SOFT("ملایم") }
 /** Home cards in their default order. The small ones pair up two to a row (see homeRows). */
 enum class HomeCard(val fa: String) {
     LOCATION("مکان انتخابی"), SHORTCUTS("مکان هوشمند و اخیر"), MAP("نقشه"), SPEED("دانلود و آپلود"),
@@ -141,7 +142,7 @@ class ShellPrefsStore private constructor(context: Context) {
             anim = enumOr(prefs.getString("anim", null), if (lowRam) AnimLevel.REDUCED else AnimLevel.FULL),
             hero = enumOr(prefs.getString(KEY_HERO, null), HeroStyle.ARCS),
             logo = enumOr(prefs.getString(KEY_LOGO, null), LogoChoice.SHIELD),
-            glassStyle = enumOr(prefs.getString(KEY_GLASS_STYLE, null), GlassStyle.OFF),
+            glassStyle = prefs.getString(KEY_GLASS_STYLE, null).let { if (it == "LIQUID") GlassStyle.SOFT else enumOr(it, GlassStyle.OFF) },
             design = enumOr(prefs.getString("ui_design", null), UiDesign.BLACKDEY),
             mapAnim = prefs.getBoolean(KEY_MAP_ANIM, true),
             cards = cards,

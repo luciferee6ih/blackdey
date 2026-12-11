@@ -75,5 +75,5 @@ class AddonPageShots {
     @Test fun addonsBlackdeyEn() = shot(Route.ENGINE_ADDONS, UiDesign.BLACKDEY, true, "Engine add-ons", "page-addons-blackdey-en")
     @Test fun addonsClassicEn() = shot(Route.ENGINE_ADDONS, UiDesign.CLASSIC, true, "Engine add-ons", "page-addons-classic-en")
     @Test fun addonsRowsEn() = shot(Route.ENGINE_ADDONS, UiDesign.BLACKDEY, true, "Not installed", "page-addons-rows-en")
-    @Test fun personalizeDesignsFa() = shot(Route.PERSONALIZE, UiDesign.CLASSIC, false, "رابط کاربری ۲", "page-personalize-classic-fa")
+    @Test fun personalizeDesignsFa() = shot(Route.PERSONALIZE, UiDesign.CLASSIC, false, "طراحی ۲", "page-personalize-classic-fa")
 }
