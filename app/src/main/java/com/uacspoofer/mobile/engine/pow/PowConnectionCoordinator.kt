@@ -283,7 +283,7 @@ class PowConnectionCoordinator(
                     null
                 } else {
                     AetherNative.attach(service)
-                    raiseOuterLeg(
+                    raiseRememberedGateway() ?: raiseOuterLeg(
                         scanMode = PowCoreConfig.normalizeScanMode(currentSettings.scanMode),
                     )
                 }
@@ -881,10 +881,11 @@ class PowConnectionCoordinator(
         retune: Boolean = false,
         chainPort: Int = PowCoreConfig.CHAIN_SOCKS_PORT,
         forcedPeer: String? = null,
+        onlyProtocol: String? = null,
     ): String? {
         val mci = PowCoreConfig.usesMciFirewall(appContext, currentSettings)
         val plan = PowCoreConfig.outerPlan(currentSettings, mci)
-        val ladder = plan.protocols
+        val ladder = plan.protocols.let { all -> if (onlyProtocol == null) all else all.filter { it == onlyProtocol } }
         val auto = ladder.size > 1 && !plan.fixedOrder
         val remembered = store.rememberedOuterProtocol()
         val ordered = when {
@@ -1010,6 +1011,7 @@ class PowConnectionCoordinator(
                 wonTransport = if (protocol == "masque") plan.masqueTransport else ""
                 wonIp = PowCoreConfig.ipScanFor(currentSettings, plan, protocol)
                 outerCommitted = true
+                if (protocol == "masque") rememberGatewayWin(wonTransport)
                 AppLogRepository.success(LogSource.POW, "$label is carrying the outer leg")
                 return label
             }
@@ -1017,6 +1019,9 @@ class PowConnectionCoordinator(
             AppLogRepository.warning(LogSource.POW, "$label did not come up in ${budget / 1000}s")
             if (smartSni != null) PowCoreConfig.invalidateSmartSni(appContext)
             stopOuterLeg()
+            // A forced (remembered) gateway that missed is not the end of
+            // MASQUE: the caller falls back to the normal scan.
+            if (protocol == "masque" && forcedPeer != null) return null
             if (protocol == "masque") {
                 AppLogRepository.warning(
                     LogSource.POW,
@@ -1027,6 +1032,44 @@ class PowConnectionCoordinator(
             }
         }
         return null
+    }
+
+    /**
+     * One short (12 s) try on the MASQUE gateway that last carried a session on
+     * this network, before the cold path (UDP/1701 list, TCP/443 edge, port
+     * scan) that costs ~35 s on carriers that drop 1701. Null means "not tried
+     * or did not come up"; the caller then runs the normal ladder.
+     */
+    private suspend fun raiseRememberedGateway(): String? {
+        val mci = PowCoreConfig.usesMciFirewall(appContext, currentSettings)
+        val plan = PowCoreConfig.outerPlan(currentSettings, mci)
+        if (!PowGatewayMemory.eligible(plan.protocols, plan.masqueTransport, currentSettings.linkRecipe)) return null
+        val pick = store.rememberedGateway(plan.masqueTransport) ?: return null
+        AppLogRepository.info(
+            LogSource.POW,
+            "Trying the gateway that last worked on this network first: ${pick.peer} (${pick.transport.ifBlank { "auto" }})",
+        )
+        val won = raiseOuterLeg(silent = true, forcedPeer = pick.peer, onlyProtocol = "masque")
+        if (won == null) {
+            store.saveGatewayMiss()
+            if (!stopRequested.get()) {
+                AppLogRepository.info(LogSource.POW, "Remembered gateway did not answer; running the normal search")
+            }
+        }
+        return won
+    }
+
+    private suspend fun rememberGatewayWin(transport: String) {
+        repeat(3) {
+            val peer = runCatching {
+                PowPathMemory.parseTomlPeer(PowCoreConfig.lastconnPath(appContext).readText())
+            }.getOrNull()
+            if (peer != null) {
+                store.saveGatewayWin(peer, transport)
+                return
+            }
+            delay(300)
+        }
     }
 
     private fun rememberConnectedMode() {
@@ -2277,6 +2320,10 @@ class PowConnectionCoordinator(
             delay(interval)
             if (stopRequested.get() || retuning.get()) continue
             if (!innerReady) continue
+            // Screen off: no active probe. Each one woke the phone's radio (several seconds of
+            // high-power state) every 30 s on an idle connection; the passive watch already
+            // skipped them. Engine death is still caught by the process and network watchers.
+            if (!com.uacspoofer.mobile.simorgh.PowerPolicy.qualityProbeAllowed(isScreenOn())) continue
             // Adaptive obfuscation check
             val elapsedStable = SystemClock.elapsedRealtime() - lastStableAt
             PowAdaptiveObfuscation.shouldDisableFragmentation(appContext, elapsedStable)

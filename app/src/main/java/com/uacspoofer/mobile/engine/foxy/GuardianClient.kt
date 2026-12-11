@@ -38,6 +38,8 @@ data class ProxyPass(
     val quotaMax: Long? = null,
     val quotaRemaining: Long? = null,
     val quotaReset: Long? = null,
+    /** Allowance read from the same response's headers, when Mozilla sent them. */
+    val usage: FoxyQuota? = null,
 ) {
     override fun toString() = "ProxyPass(expiresAtEpochSeconds=$expiresAtEpochSeconds)"
 }
@@ -69,8 +71,9 @@ class GuardianClient(
                                     quotaMax = resp.header("X-Quota-Limit")?.trim()?.toLongOrNull()
                                         ?: resp.header("Quota-Limit")?.trim()?.toLongOrNull(),
                                     quotaRemaining = 0L,
-                                    quotaReset = resp.header("X-Quota-Reset")?.trim()?.toLongOrNull()
-                                        ?: resp.header("Quota-Reset")?.trim()?.toLongOrNull(),
+                                    quotaReset = FoxyQuota.parseReset(
+                                        resp.header("X-Quota-Reset") ?: resp.header("Quota-Reset"),
+                                    ),
                                 )
                             } else {
                                 throw GuardianHttpError(
@@ -104,11 +107,40 @@ class GuardianClient(
                             ?: resp.header("Quota-Limit")?.trim()?.toLongOrNull(),
                         quotaRemaining = resp.header("X-Quota-Remaining")?.trim()?.toLongOrNull()
                             ?: resp.header("Quota-Remaining")?.trim()?.toLongOrNull(),
-                        quotaReset = resp.header("X-Quota-Reset")?.trim()?.toLongOrNull()
-                            ?: resp.header("Quota-Reset")?.trim()?.toLongOrNull(),
+                        quotaReset = FoxyQuota.parseReset(
+                            resp.header("X-Quota-Reset") ?: resp.header("Quota-Reset"),
+                        ),
+                        usage = FoxyQuota.fromHeaders({ name -> resp.header(name) }, System.currentTimeMillis()),
                     )
                 }
             }
+        }
+
+    /**
+     * The allowance only, without minting a pass: a HEAD on the token endpoint, which answers
+     * with the same quota headers (what Firefox itself does to show usage). Null when Mozilla
+     * sent no usable headers or the request failed; never throws except on cancellation.
+     */
+    suspend fun fetchProxyUsage(endpoint: String, accessToken: String): FoxyQuota? =
+        try {
+            withTimeout(30_000L) {
+                withContext(Dispatchers.IO) {
+                    val url =
+                        if (endpoint == GUARDIAN_ENDPOINT_DEFAULT || endpoint.isBlank()) {
+                            FoxyRemoteConfig.current.endpoints.guardian.token
+                        } else {
+                            "${endpoint.trimEnd('/')}/api/v1/fpn/token"
+                        }
+                    authorizedRequest("HEAD", url, accessToken).use { resp ->
+                        if (resp.code != 200 && resp.code != 429) null
+                        else FoxyQuota.fromHeaders({ name -> resp.header(name) }, System.currentTimeMillis())
+                    }
+                }
+            }
+        } catch (cancellation: CancellationException) {
+            if (cancellation is kotlinx.coroutines.TimeoutCancellationException) null else throw cancellation
+        } catch (_: Exception) {
+            null
         }
 
     suspend fun fetchUserInfo(endpoint: String, accessToken: String): Entitlement =
@@ -240,9 +272,23 @@ class GuardianClient(
             }
             builder.header("Authorization", "Bearer $accessToken")
             if (method == "POST") builder.post(ByteArray(0).toRequestBody(null))
+            if (method == "HEAD") builder.head()
             return builder.build()
         }
-        var response = ControlPlaneHttp.client.newCall(buildRequest()).awaitResponse()
+        // The phone's own network first; when Mozilla is unreachable there (filtered), the same
+        // request through the tunnel Blackdey has up, so a pass can still be minted and renewed.
+        var http = ControlPlaneHttp.client
+        var response = try {
+            http.newCall(buildRequest()).awaitResponse()
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (network: java.io.IOException) {
+            val tunnel = ControlPlaneHttp.viaTunnel() ?: throw network
+            AppLogger.w(TAG, "Guardian unreachable on the phone network; retrying through the tunnel")
+            MozillaReach.invalidate()
+            http = tunnel
+            tunnel.newCall(buildRequest()).awaitResponse()
+        }
         var attempts = 1
         while (response.code == 406 && attempts < 5) {
             val challengedBody = response.use { it.body?.readBoundedText().orEmpty() }
@@ -260,7 +306,7 @@ class GuardianClient(
                     406,
                 )
             }
-            response = ControlPlaneHttp.client.newCall(buildRequest()).awaitResponse()
+            response = http.newCall(buildRequest()).awaitResponse()
             attempts++
         }
         if (response.code == 406) {

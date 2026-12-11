@@ -129,6 +129,20 @@ class FoxyAccount private constructor(context: Context) {
         mutable.value = mutable.value.copy(state = FoxyAccountState.SIGNED_IN, email = email.ifBlank { mutable.value.email })
     }
 
+    /**
+     * Renews the access token ahead of time while a tunnel is up, so a sign-in does not lapse on a
+     * filtered network between Firefox VPN sessions. Does nothing unless the token is within
+     * [FxaRefreshPolicy.KEEP_ALIVE_AHEAD_SECONDS] of expiring. Never signs out on a network error.
+     */
+    suspend fun keepSignInFresh(): Boolean = withContext(Dispatchers.IO) {
+        if (!hasStoredSession()) return@withContext false
+        val left = runCatching { tokenStore.accessTokenSecondsLeft() }.getOrDefault(0L)
+        if (!FxaRefreshPolicy.keepAliveDue(left)) return@withContext false
+        val renewed = withTimeoutOrNull(60_000L) { auth.refreshAccessToken() } != null
+        AppLogger.i("FoxyAccount", "keep-alive renewal ${if (renewed) "done" else "skipped (will retry next session)"}")
+        renewed
+    }
+
     fun publishQuota(remaining: Long?, max: Long?) {
         mutable.value = mutable.value.copy(quotaRemaining = remaining, quotaMax = max)
     }
@@ -148,6 +162,7 @@ class FoxyAccount private constructor(context: Context) {
             }
         }
         runCatching { tokenStore.clear() }
+        runCatching { FoxyQuotaStore.clear(appContext) }
         runCatching { profilePrefs.edit().clear().commit() }
         ControlPlaneHttp.cookieJar.clear()
         withContext(Dispatchers.Main) {
@@ -198,6 +213,7 @@ object FoxyErrors {
             error is FastlyBlockedException -> "سد ضدربات موزیلا درخواست را رد کرد (۴۰۶). شبکه را عوض کن (وای‌فای / دیتا) و دوباره امتحان کن."
             error is TokenInvalidError -> "موزیلا اجازه‌ی VPN را به این حساب نداد. ممکن است در کشور تو یا برای این حساب فعال نباشد."
             error is FxaRefreshFailure && error.permanent -> "نشست حساب منقضی شده. دوباره وارد شو."
+            error is FxaRefreshFailure -> "تمدید ورود حساب فایرفاکس الان انجام نشد (موزیلا از این شبکه در دسترس نبود). هنوز وارد هستی؛ دوباره امتحان می‌شود."
             error is FxaApiError && (error.errno == 183 || error.errno == 105) -> "کد تأیید ایمیل درست نیست یا منقضی شده. کد تازه را از ایمیلت وارد کن (یا «ارسال دوباره‌ی کد» را بزن)."
             error is FxaApiError && error.errno == 114 -> "تلاش زیاد بود؛ موزیلا موقتاً ورود را محدود کرده. چند دقیقه بعد دوباره امتحان کن."
             error is FxaApiError && error.isUnconfirmedSession -> "ورود هنوز تأیید نشده. کد ارسال‌شده به ایمیلت را در صفحه وارد کن."

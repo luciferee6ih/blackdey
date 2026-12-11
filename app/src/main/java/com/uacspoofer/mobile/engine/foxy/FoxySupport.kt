@@ -194,6 +194,21 @@ class SimpleCookieJar : CookieJar {
 object ControlPlaneHttp {
     val cookieJar = SimpleCookieJar()
 
+    /**
+     * Loopback SOCKS5 port of the tunnel Blackdey has up right now (any engine), or null.
+     * Set by the VPN service. Control-plane calls that fail on the phone's own network (filtered
+     * Mozilla hosts) are retried through it, so a sign-in is renewed through the working route.
+     */
+    @Volatile var tunnelSocksPort: () -> Int? = { null }
+
+    /** [client] through the tunnel's SOCKS5 (names resolved on the far side), or null when no tunnel is up. */
+    fun viaTunnel(base: OkHttpClient = client): OkHttpClient? {
+        val port = runCatching { tunnelSocksPort() }.getOrNull()?.takeIf { it in 1..65535 } ?: return null
+        return base.newBuilder()
+            .proxy(java.net.Proxy(java.net.Proxy.Type.SOCKS, java.net.InetSocketAddress("127.0.0.1", port)))
+            .build()
+    }
+
     val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .protocols(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1))
@@ -232,6 +247,12 @@ internal class SecurePreferences(
     }
 
     fun edit() = Editor()
+
+    /**
+     * Whether an encrypted payload is on disk, without decrypting it. A payload that is present
+     * but cannot be read right now (Keystore busy or locked after a reboot) is still a session.
+     */
+    fun hasPayload(): Boolean = runCatching { prefs.contains(PAYLOAD) }.getOrDefault(false)
 
     inner class Editor {
         private val changes = mutableMapOf<String, Any?>()

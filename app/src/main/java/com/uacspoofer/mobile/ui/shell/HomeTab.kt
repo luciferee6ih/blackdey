@@ -261,12 +261,16 @@ internal fun StatusLine(state: ConnectionState, location: CurrentLocation) {
     val sx = LocalSx.current
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 52.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         when (state) {
-            ConnectionState.CONNECTED -> Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.Lock, null, tint = sx.text, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                SText("محافظت شده", size = 19.sp, weight = FontWeight.SemiBold)
-                SText("  |  ", size = 19.sp, color = sx.textDim)
-                SessionClock()
+            ConnectionState.CONNECTED -> {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.Lock, null, tint = sx.text, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    SText("محافظت شده", size = 19.sp, weight = FontWeight.SemiBold)
+                    SText("  |  ", size = 19.sp, color = sx.textDim)
+                    SessionClock()
+                }
+                // Remaining Firefox VPN data (Mozilla's own quota headers), with a warning under 10%.
+                if (location.engine.isFoxy) FoxyQuotaLine()
             }
             ConnectionState.CONNECTING -> {
                 SText("در حال اتصال…", size = 19.sp, weight = FontWeight.SemiBold)

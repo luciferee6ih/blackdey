@@ -293,13 +293,15 @@ internal fun AutoSettingsPage(onBack: () -> Unit) {
         }
         item(key = "opts") {
             SGroup("گزینه‌ها") {
-                SToggleRow(Icons.Outlined.Wifi, "حافظه‌ی موتور برای هر شبکه", "موتوری که روی هر وای‌فای یا شبکه‌ی موبایل وصل شده، اول امتحان می‌شود", auto.networkMemory) { on -> store.update { it.copy(networkMemory = on) } }
+                SToggleRow(Icons.Outlined.Wifi, "حافظه‌ی موتور برای هر شبکه", "بهترین موتور هر وای‌فای یا اپراتور (موفقیت، سرعت و تازگی) اول امتحان می‌شود و موتوری که آنجا پشت‌سرهم شکست خورده آخر می‌رود", auto.networkMemory) { on -> store.update { it.copy(networkMemory = on) } }
                 RowDivider()
                 SToggleRow(Icons.Outlined.AutoAwesome, "Smart Auto: مسابقه‌ی موتورها", "موتورهای قابل مسابقه هم‌زمان (حداکثر ۳ تا) امتحان می‌شوند و اولین موتوری که تست خروج را رد کند اول وصل می‌شود", auto.smartRace) { on -> store.update { it.copy(smartRace = on) } }
                 RowDivider()
                 SToggleRow(Icons.Outlined.Layers, "یادگیری ترتیب", "ترتیب موتورها بر اساس موفقیت و تأخیر روی همین گوشی کم‌کم مرتب می‌شود", auto.learnOrder) { on -> store.update { it.copy(learnOrder = on) } }
                 RowDivider()
                 SToggleRow(Icons.Outlined.Autorenew, "اتصال مجدد خودکار", "اگر تست واقعی تونل چند بار پشت‌سرهم شکست بخورد، دوباره وصل می‌شود", auto.autoReconnect) { on -> store.update { it.copy(autoReconnect = on) } }
+                RowDivider()
+                SToggleRow(Icons.Outlined.Autorenew, "رفتن خودکار به موتور بعدی", "اگر موتور فعلی وسط کار از کار بیفتد و دوباره وصل نشود، بی‌صدا بهترین موتور بعدی برای همین شبکه امتحان می‌شود", auto.failover) { on -> store.update { it.copy(failover = on) } }
                 RowDivider()
                 ExitRotationToggle()
             }

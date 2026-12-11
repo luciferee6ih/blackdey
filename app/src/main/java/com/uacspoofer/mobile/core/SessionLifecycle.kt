@@ -59,6 +59,17 @@ class ReconnectPolicy(
         return Verdict.ALLOW
     }
 
+    /**
+     * Whether one more attempt fits the window cap, ignoring the backoff gap. Used for the
+     * failover that directly follows a failed same-engine reconnect: it is the next step of that
+     * one recovery, not a new one, but it still counts against [maxPerWindow].
+     */
+    @Synchronized
+    fun underLimit(nowMs: Long): Boolean {
+        while (times.isNotEmpty() && nowMs - times.first() > windowMs) times.removeFirst()
+        return times.size < maxPerWindow
+    }
+
     @Synchronized
     fun recordAttempt(nowMs: Long) {
         times.addLast(nowMs)

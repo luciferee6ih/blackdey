@@ -156,6 +156,24 @@ class PowEngineStore private constructor(context: Context) {
         return prefs.getString(KEY_OUTER_PROTOCOL, null)?.trim()?.lowercase()?.takeIf { it in PowCoreConfig.OUTER_LADDER }
     }
 
+    /** The MASQUE gateway that last worked on this network, if still worth a first try. */
+    internal fun rememberedGateway(transport: String, nowMs: Long = System.currentTimeMillis()): PowGatewayPick? =
+        PowGatewayMemory.usable(
+            PowGatewayMemory.load(prefs, PowNetworkScoreboard.networkKey(appContext)),
+            transport,
+            nowMs,
+        )
+
+    fun saveGatewayWin(peer: String, transport: String, nowMs: Long = System.currentTimeMillis()) {
+        val pick = PowGatewayMemory.afterSuccess(peer, transport, nowMs) ?: return
+        PowGatewayMemory.save(prefs, PowNetworkScoreboard.networkKey(appContext), pick)
+    }
+
+    fun saveGatewayMiss() {
+        val key = PowNetworkScoreboard.networkKey(appContext)
+        PowGatewayMemory.save(prefs, key, PowGatewayMemory.afterFailure(PowGatewayMemory.load(prefs, key)))
+    }
+
     fun saveOuterProtocol(protocol: String) {
         val clean = protocol.trim().lowercase()
         if (clean !in PowCoreConfig.OUTER_LADDER) return

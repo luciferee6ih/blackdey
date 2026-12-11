@@ -17,6 +17,7 @@ import kotlinx.coroutines.withTimeout
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
@@ -30,7 +31,13 @@ enum class SessionStatus {
     UNREACHABLE,
 }
 
-class FxaApiError(message: String, val errno: Int?, val statusCode: Int?) : Exception(message)
+class FxaApiError(
+    message: String,
+    val errno: Int?,
+    val statusCode: Int?,
+    /** False when the error body was not Mozilla's JSON (a block page, a proxy error). */
+    val fromJson: Boolean = true,
+) : Exception(message)
 
 val FxaApiError.isUnconfirmedSession: Boolean
     get() =
@@ -155,7 +162,12 @@ class FxaAuthRepository(
     private suspend fun restoreSessionInternal(): SessionStatus {
         val epoch = tokenStore.sessionEpoch
         val stored =
-            runCatching { tokenStore.loadAuth() }.getOrNull() ?: return SessionStatus.NEEDS_LOGIN
+            runCatching { tokenStore.loadAuth() }.getOrNull()
+                ?: return if (tokenStore.hasEncryptedSession()) {
+                    // Stored but unreadable this moment (Keystore locked/busy): not a sign-out.
+                    AppLogger.w(TAG, "stored session could not be read right now; staying signed in")
+                    SessionStatus.UNREACHABLE
+                } else SessionStatus.NEEDS_LOGIN
         if (stored.refreshToken == null && !tokenStore.hasValidAccessToken()) {
             return if (tokenStore.clearIfCurrent(epoch)) SessionStatus.NEEDS_LOGIN
             else if (tokenStore.hasValidAccessToken()) SessionStatus.ACTIVE
@@ -202,7 +214,8 @@ class FxaAuthRepository(
                         }
                         throw FxaRefreshFailure("Not signed in", permanent = true)
                     }
-            if (!force && tokenStore.hasValidAccessToken()) return@withLock current
+            val secondsLeft = tokenStore.accessTokenSecondsLeft()
+            if (!FxaRefreshPolicy.needsRefresh(secondsLeft, force)) return@withLock current
 
             val refreshToken =
                 current.refreshToken
@@ -221,29 +234,14 @@ class FxaAuthRepository(
 
             val tokenData =
                 try {
-                    FirefoxAccountHeaders.refresh(client)
-                    val primaryUrl = FoxyRemoteConfig.current.endpoints.controlPlane.oauthToken
-                    val fallbackUrl = resolveOAuthFallback(primaryUrl)
-                    executeFxaRequest(
-                        fullUrl = primaryUrl,
-                        jsonBody = body,
-                        fallbackUrl = fallbackUrl,
-                        isOAuth = true,
-                    )
-                } catch (rejected: FxaApiError) {
-                    throw FxaRefreshFailure(
-                        rejected.message ?: "FxA rejected the refresh token",
-                        permanent = rejected.isPermanentRefreshRejection(),
-                        cause = rejected,
-                    )
-                } catch (cancellation: CancellationException) {
-                    throw cancellation
-                } catch (transport: Exception) {
-                    throw FxaRefreshFailure(
-                        transport.message ?: "Could not reach the Firefox Accounts server",
-                        permanent = false,
-                        cause = transport,
-                    )
+                    refreshWithRetry(body)
+                } catch (failure: FxaRefreshFailure) {
+                    // A token that still works is kept when renewal ahead of expiry fails.
+                    if (!failure.permanent && !force && FxaRefreshPolicy.stillUsable(tokenStore.accessTokenSecondsLeft())) {
+                        AppLogger.w(TAG, "early token renewal failed; the current token is still valid", failure)
+                        return@withLock current
+                    }
+                    throw failure
                 }
 
             val accessToken =
@@ -263,6 +261,56 @@ class FxaAuthRepository(
             tokenStore.saveAuthIfCurrent(renewed, epoch)
             renewed
         }
+
+    /**
+     * One renewal: up to three rounds (backoff [FxaRefreshPolicy.BACKOFF_MS]), each on the phone's
+     * network first, then through the running tunnel when one is up. A revoked token ends it at
+     * once; any other failure is a network failure and never signs the account out.
+     */
+    private suspend fun refreshWithRetry(body: JSONObject): JSONObject {
+        val primaryUrl = FoxyRemoteConfig.current.endpoints.controlPlane.oauthToken
+        val fallbackUrl = resolveOAuthFallback(primaryUrl)
+        var last: Exception? = null
+        for (round in FxaRefreshPolicy.BACKOFF_MS.indices) {
+            val wait = FxaRefreshPolicy.BACKOFF_MS[round]
+            if (wait > 0) delay(wait)
+            val routes = listOfNotNull(client to "phone network", ControlPlaneHttp.viaTunnel(client)?.let { it to "tunnel" })
+            for ((http, route) in routes) {
+                try {
+                    FirefoxAccountHeaders.refresh(http)
+                    val data = executeFxaRequest(
+                        fullUrl = primaryUrl,
+                        jsonBody = body,
+                        fallbackUrl = fallbackUrl,
+                        isOAuth = true,
+                        http = http,
+                    )
+                    if (round > 0 || route != "phone network") AppLogger.i(TAG, "token renewed via $route (round ${round + 1})")
+                    return data
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (rejected: FxaApiError) {
+                    if (FxaRefreshPolicy.isRevoked(rejected.statusCode, rejected.errno, rejected.message, rejected.fromJson)) {
+                        throw FxaRefreshFailure(
+                            rejected.message ?: "FxA rejected the refresh token",
+                            permanent = true,
+                            cause = rejected,
+                        )
+                    }
+                    last = rejected
+                } catch (transport: Exception) {
+                    last = transport
+                }
+                AppLogger.w(TAG, "token renewal via $route failed: ${last?.javaClass?.simpleName}")
+                if (route == "phone network") MozillaReach.invalidate()
+            }
+        }
+        throw FxaRefreshFailure(
+            last?.message ?: "Could not reach the Firefox Accounts server",
+            permanent = false,
+            cause = last,
+        )
+    }
 
     suspend fun currentAccessToken(): String? =
         withContext(Dispatchers.IO) {
@@ -287,12 +335,6 @@ class FxaAuthRepository(
             null
         }
 
-    private fun FxaApiError.isPermanentRefreshRejection(): Boolean {
-        return errno == 108 || (statusCode == 400 && (
-            message?.contains("invalid_grant", ignoreCase = true) == true ||
-            message?.contains("invalid token", ignoreCase = true) == true
-        ))
-    }
 
     private fun resolveOAuthFallback(primaryUrl: String): String {
         val configured = FoxyRemoteConfig.current.endpoints.controlPlane.oauthFallback
@@ -356,6 +398,15 @@ class FxaAuthRepository(
         } catch (_: Exception) {
             tokenData = null
         }
+        if (tokenData != null && tokenData.optString("refresh_token").isBlank()) {
+            // Without a refresh token the sign-in silently ends when this access token expires
+            // (hours later). The code flow also asks for offline access; prefer what it returns.
+            AppLogger.w(TAG, "sign-in: direct exchange returned no refresh token; trying the code flow")
+            val withRefresh = runCatching { exchangeSessionWithOAuthCode(sessionToken) }
+                .onFailure { if (it is CancellationException) throw it }
+                .getOrNull()
+            if (withRefresh != null && withRefresh.optString("refresh_token").isNotBlank()) tokenData = withRefresh
+        }
         if (tokenData == null) {
             for (attempt in 0 until 10) {
                 coroutineContext.ensureActive()
@@ -380,6 +431,9 @@ class FxaAuthRepository(
             data.optString("access_token").takeIf { it.isNotBlank() }
                 ?: error("Firefox Accounts returned no access token")
         val refreshToken = data.optString("refresh_token", "").ifBlank { null }
+        if (refreshToken == null) {
+            AppLogger.w(TAG, "sign-in: Mozilla gave no refresh token; the sign-in ends when the access token expires")
+        }
         tokenStore.completeLoginIfCurrent(
             RuntimeAuth(
                 accessToken = accessToken,
@@ -493,6 +547,7 @@ class FxaAuthRepository(
         sessionToken: String? = null,
         fallbackUrl: String? = null,
         isOAuth: Boolean = false,
+        http: OkHttpClient = client,
     ): JSONObject =
         withTimeout(120_000L) {
             withContext(Dispatchers.IO) {
@@ -517,14 +572,14 @@ class FxaAuthRepository(
                     return builder.build()
                 }
 
-                var response: Response = client.newCall(buildRequest(currentUrl)).awaitResponse()
+                var response: Response = http.newCall(buildRequest(currentUrl)).awaitResponse()
 
                 if (response.code == 406 && fallbackUrl != null) {
                     val candidateFallback = fallbackUrl.toHttpUrl()
                     val fallbackReq = buildRequest(candidateFallback)
                     val fallbackResp =
                         try {
-                            client.newCall(fallbackReq).awaitResponse()
+                            http.newCall(fallbackReq).awaitResponse()
                         } catch (cancellation: CancellationException) {
                             throw cancellation
                         } catch (_: Exception) {
@@ -537,7 +592,10 @@ class FxaAuthRepository(
                             currentUrl = candidateFallback
                         } else if (fallbackResp.code == 400) {
                             val fbText = fallbackResp.body?.readBoundedText().orEmpty()
-                            val isInvalid = fbText.contains("108") || fbText.contains("invalid_grant", ignoreCase = true)
+                            // Only Mozilla's JSON answer counts (a block page can contain "108").
+                            val fbJson = runCatching { JSONObject(fbText) }.getOrNull()
+                            val isInvalid = fbJson != null && (fbJson.optInt("errno", 0) == 108 ||
+                                fbJson.optString("error").equals("invalid_grant", ignoreCase = true))
                             if (isInvalid) {
                                 response.close()
                                 response = fallbackResp
@@ -570,7 +628,7 @@ class FxaAuthRepository(
                         FoxyRemoteConfig.triggerRefresh()
                         throw FastlyBlockedException(FRIENDLY_406_MESSAGE, solveFailure)
                     }
-                    response = client.newCall(buildRequest(currentUrl)).awaitResponse()
+                    response = http.newCall(buildRequest(currentUrl)).awaitResponse()
                     attempts++
                 }
 
@@ -581,12 +639,8 @@ class FxaAuthRepository(
                             FoxyRemoteConfig.triggerRefresh()
                             throw FastlyBlockedException(FRIENDLY_406_MESSAGE)
                         }
-                        val errorBody =
-                            try {
-                                JSONObject(text)
-                            } catch (e: Exception) {
-                                JSONObject()
-                            }
+                        val parsed = runCatching { JSONObject(text) }.getOrNull()
+                        val errorBody = parsed ?: JSONObject()
                         val errno = if (errorBody.has("errno")) errorBody.optInt("errno") else null
                         val message =
                             when {
@@ -597,7 +651,7 @@ class FxaAuthRepository(
                                 text.isEmpty() -> "HTTP ${resp.code}"
                                 else -> text.take(200)
                             }
-                        throw FxaApiError(message, errno, resp.code)
+                        throw FxaApiError(message, errno, resp.code, fromJson = parsed != null)
                     }
                     if (text.isEmpty()) JSONObject() else JSONObject(text)
                 }

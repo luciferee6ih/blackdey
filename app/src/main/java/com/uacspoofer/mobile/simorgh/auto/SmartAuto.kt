@@ -167,4 +167,16 @@ object AutoAttemptOrder {
         val (slow, fast) = rest.partition { it in SLOW_START }
         return head + fast + slow
     }
+
+    /**
+     * The full in-order plan: [fastFirst], then engines that keep failing on this network
+     * ([NetworkEngineBoard.demoteFailing]) go to the very back. The head is kept as it is.
+     * [headProven] is true for a race winner, the remembered engine, or this network's best.
+     */
+    fun plan(raced: List<EngineMode>, headProven: Boolean, board: Map<EngineMode, NetEngineStat>): List<EngineMode> {
+        val quick = fastFirst(raced, keepHead = headProven)
+        if (quick.size < 2 || board.isEmpty()) return quick
+        val head = if (headProven) listOf(quick.first()) else emptyList()
+        return head + NetworkEngineBoard.demoteFailing(quick.drop(head.size), board)
+    }
 }

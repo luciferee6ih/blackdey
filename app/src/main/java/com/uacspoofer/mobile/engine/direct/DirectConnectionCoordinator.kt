@@ -109,16 +109,33 @@ class DirectConnectionCoordinator(private val context: VpnService) {
         val settings = DirectEngineStore.get(context).snapshot()
         val s = advanced.validated()
         stop()
-        verifyDirectStartup(
-            start = { skipIp -> startAndVerify(settings, s, proxyMode, establishTun, skipIp) },
-            selectedCarrier = { if (settings.wireGuardOverDirect) wireGuard.selectedCarrierIp() else null },
-            prepareRetry = { failedCarrier, detail ->
+        connectWithLegFallback(
+            chained = settings.wireGuardOverDirect,
+            connectChained = {
+                verifyDirectStartup(
+                    start = { skipIp -> startAndVerify(settings, s, proxyMode, establishTun, skipIp) },
+                    selectedCarrier = { if (settings.wireGuardOverDirect) wireGuard.selectedCarrierIp() else null },
+                    prepareRetry = { failedCarrier, detail ->
+                        AppLogRepository.warning(
+                            LogSource.DIRECT,
+                            "Direct startup verification failed via $failedCarrier; trying another route: $detail",
+                        )
+                        // Keep capturing VPN traffic while the replacement carrier starts.
+                        stopConnection(keepTun = true)
+                    },
+                )
+            },
+            connectPlain = { failure ->
                 AppLogRepository.warning(
                     LogSource.DIRECT,
-                    "Direct startup verification failed via $failedCarrier; trying another route: $detail",
+                    "WARP leg over Direct did not come up (${failure.message.orEmpty().take(160)}); " +
+                        "continuing on Direct alone for this session",
                 )
-                // Keep capturing VPN traffic while the replacement carrier starts.
+                DirectStatusStore.update(DirectPhase.BUILDING, 15, "WARP leg failed; using Direct alone")
                 stopConnection(keepTun = true)
+                val plain = settings.copy(wireGuardOverDirect = false)
+                val result = startAndVerify(plain, s, proxyMode, establishTun, excludedCarrierIp = null)
+                check(result.ok) { "Direct DNS or HTTPS check failed without the WARP leg (${result.detail})" }
             },
         )
     }
@@ -224,7 +241,7 @@ class DirectConnectionCoordinator(private val context: VpnService) {
         }
         suspend fun verifyRound(round: Int): ProbeResult {
             val started = SystemClock.elapsedRealtime()
-            val result = verify(s)
+            val result = verify(s, probeTimeoutMs = DirectChainPolicy.probeTimeoutMs(chainedPort != null))
             if (!result.ok) {
                 AppLogRepository.debug(
                     LogSource.DIRECT,
@@ -312,13 +329,17 @@ class DirectConnectionCoordinator(private val context: VpnService) {
 
     data class ProbeResult(val ok: Boolean, val detail: String)
 
-    suspend fun verify(settings: AdvancedSettingsData, tryLightCheck: Boolean = false): ProbeResult = coroutineScope {
+    suspend fun verify(
+        settings: AdvancedSettingsData,
+        tryLightCheck: Boolean = false,
+        probeTimeoutMs: Int = PROBE_TIMEOUT_MS,
+    ): ProbeResult = coroutineScope {
         val proxy = Proxy(Proxy.Type.SOCKS, InetSocketAddress(settings.socksAddress, settings.socksPort))
         if (tryLightCheck) {
             val light = withContext(Dispatchers.IO) { probe(PROBE_URLS.last(), proxy, timeoutMs = 2_000) }
             if (light.ok) return@coroutineScope light
         }
-        val dns = async { dnsProbe.verify(settings, socketTimeoutMs = PROBE_TIMEOUT_MS) }
+        val dns = async { dnsProbe.verify(settings, socketTimeoutMs = probeTimeoutMs) }
         val parallelDoh = async {
             val resolvers = listOfNotNull(selectedDns?.resolver, selectedDns?.secondaryResolver)
             if (resolvers.isNotEmpty()) {
@@ -330,7 +351,7 @@ class DirectConnectionCoordinator(private val context: VpnService) {
         // Done as soon as one site carried payload; the other sites no longer hold the check
         // until their read timeout (owner log 19:22:17: m.youtube.com OK, three timed out).
         val https = raceTargets(
-            PROBE_URLS.map { url -> suspend { abortableBlocking { register -> probe(url, proxy, register = register) } } },
+            PROBE_URLS.map { url -> suspend { abortableBlocking { register -> probe(url, proxy, probeTimeoutMs, register = register) } } },
             isSuccess = { it.ok },
             graceMs = 0L,
         ).filterNotNull()
@@ -699,7 +720,7 @@ class DirectConnectionCoordinator(private val context: VpnService) {
     }
 
     companion object {
-        private const val PROBE_TIMEOUT_MS = 4_000
+        private const val PROBE_TIMEOUT_MS = DirectChainPolicy.PLAIN_PROBE_TIMEOUT_MS
         private const val SHAPE_PROBE_HOST = "cloudflare-dns.com"
         private const val SHAPE_PROBE_IP = "104.16.248.249"
         private val PROBE_URLS = listOf(

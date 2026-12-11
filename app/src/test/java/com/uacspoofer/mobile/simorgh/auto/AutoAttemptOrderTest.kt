@@ -42,4 +42,26 @@ class AutoAttemptOrderTest {
         assertEquals(listOf(EngineMode.UAC_POW), AutoAttemptOrder.fastFirst(listOf(EngineMode.UAC_POW), false))
         assertEquals(emptyList<EngineMode>(), AutoAttemptOrder.fastFirst(emptyList(), false))
     }
+
+    @Test
+    fun boardBestSlowEngineLeadsAndFailingEnginesGoLast() {
+        val now = System.currentTimeMillis()
+        val won = (1..4).fold(NetEngineStat()) { st, _ -> st.success(900L, now) }
+        val failing = NetEngineStat().failure(now).failure(now)
+        val board = mapOf(EngineMode.UAC_POW to won, EngineMode.XRAY_CF to failing)
+        val ordered = NetworkEngineBoard.reorder(userOrder, board, now)
+        assertEquals(EngineMode.UAC_POW, ordered.first())
+        val plan = AutoAttemptOrder.plan(ordered, headProven = true, board = board)
+        // Best-on-this-network first even though it is a slow starter.
+        assertEquals(EngineMode.UAC_POW, plan.first())
+        // Quick untried engines before untried slow ones; the failing engine at the very back.
+        assertEquals(listOf(EngineMode.UAC_DIRECT, EngineMode.WIREGUARD, EngineMode.TOR_WEBTUNNEL, EngineMode.GEPH), plan.subList(1, 5))
+        assertEquals(EngineMode.XRAY_CF, plan.last())
+    }
+
+    @Test
+    fun withoutAProvenHeadSlowStartersStillWait() {
+        val plan = AutoAttemptOrder.plan(userOrder, headProven = false, board = emptyMap())
+        assertEquals(AutoAttemptOrder.fastFirst(userOrder, keepHead = false), plan)
+    }
 }

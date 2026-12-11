@@ -367,17 +367,44 @@ internal class FoxyConnectionCoordinator(private val service: VpnService) {
             }
         } catch (quota: QuotaExceededError) {
             account.publishQuota(0L, quota.quotaMax)
+            FoxyQuotaStore.publish(
+                app,
+                FoxyQuota(remainingBytes = 0L, maxBytes = quota.quotaMax, resetEpochSeconds = quota.quotaReset, atMs = System.currentTimeMillis()),
+            )
             throw quota
         }
         require(pass.token.isNotBlank() && pass.token.none { it == '\r' || it == '\n' }) {
             "Guardian returned an invalid proxy credential"
         }
         account.publishQuota(pass.quotaRemaining, pass.quotaMax)
+        pass.usage?.let { FoxyQuotaStore.publish(app, it) }
         return pass
+    }
+
+    /**
+     * While connected, re-reads the allowance every [QUOTA_CHECK_MS] (HEAD request, no new pass),
+     * so the remaining data on the engine card stays current and the low-data warning can fire.
+     * One request per half hour; nothing while disconnected.
+     */
+    private fun startQuotaWatch() {
+        scope.launch {
+            while (isActive) {
+                delay(QUOTA_CHECK_MS)
+                if (session == null) return@launch
+                val mode = runCatching { com.uacspoofer.mobile.simorgh.PowerMode.current(app) }.getOrNull()
+                if (mode != null && !com.uacspoofer.mobile.simorgh.PowerPolicy.backgroundRefreshAllowed(mode)) continue
+                val token = runCatching { FoxyAccount.get(app).auth.currentAccessToken() }
+                    .onFailure { if (it is CancellationException) throw it }
+                    .getOrNull() ?: continue
+                GuardianClient().fetchProxyUsage(GUARDIAN_ENDPOINT_DEFAULT, token)
+                    ?.let { FoxyQuotaStore.publish(app, it) }
+            }
+        }
     }
 
     /** Proxy passes are short-lived; renew before expiry and restart the core in place. */
     private fun startRenewal() {
+        startQuotaWatch()
         scope.launch {
             while (isActive) {
                 val current = session ?: return@launch
@@ -462,5 +489,6 @@ internal class FoxyConnectionCoordinator(private val service: VpnService) {
         private const val TUN_RESERVE_MS = 5_000L
         /** A method the user picked (or Auto outside the Auto engine) is not cut by a budget. */
         private const val MANUAL_BUDGET_MS = 10 * 60_000L
+        private const val QUOTA_CHECK_MS = 30 * 60_000L
     }
 }

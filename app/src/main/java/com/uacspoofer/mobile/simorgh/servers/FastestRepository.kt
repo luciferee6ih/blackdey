@@ -144,12 +144,16 @@ object FastestRepository {
                 val rows = baseRows(app, measuring = false)
                 mutable.update { s -> s.copy(rows = rows.map { r -> s.rows.firstOrNull { it.key == r.key }?.let { old -> r.copy(pingMs = old.pingMs, tcpMs = old.tcpMs, tcpFailed = old.tcpFailed) } ?: r }, testTotal = rows.count { it.profileId.isNotEmpty() }) }
                 val sweeper = launch { sweepTimeouts() }
-                val parts = listOf(
-                    launch { measureConfigs(app) },
-                    launch { measureRubah(app) },
-                )
-                parts.joinAll()
-                sweeper.cancel()
+                try {
+                    val parts = listOf(
+                        launch { measureConfigs(app) },
+                        launch { measureRubah(app) },
+                    )
+                    parts.joinAll()
+                } finally {
+                    // Always: a sweeper left running keeps this job alive and wakes twice a second.
+                    sweeper.cancel()
+                }
                 addLiveRow(app)
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -187,8 +191,13 @@ object FastestRepository {
                 startedAt.clear()
                 if (kind == TestKind.REAL) {
                     val sweeper = launch { sweepTimeouts() }
-                    measureConfigs(app, ids)
-                    sweeper.cancel()
+                    // A failed measurement used to skip the cancel: the 500 ms sweeper then ran
+                    // forever, kept this job "active" and blocked every later test.
+                    try {
+                        measureConfigs(app, ids)
+                    } finally {
+                        sweeper.cancel()
+                    }
                 } else {
                     measureTcp(ids)
                 }

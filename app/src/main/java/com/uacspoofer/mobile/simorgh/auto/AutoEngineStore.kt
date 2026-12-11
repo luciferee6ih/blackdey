@@ -23,6 +23,11 @@ data class AutoEngineSettings(
     val networkMemory: Boolean = true,
     /** Reconnect when the tunnel's real URL test keeps failing. */
     val autoReconnect: Boolean = true,
+    /**
+     * Mid-session failover: when the running engine stops and its own reconnect does not bring
+     * it back, try the next best engine for this network without asking (manual picks too).
+     */
+    val failover: Boolean = true,
     val results: Map<EngineMode, EngineResult> = emptyMap(),
     /** network key -> engine that last connected there. */
     val memory: Map<String, EngineMode> = emptyMap(),
@@ -133,6 +138,7 @@ class AutoEngineStore private constructor(context: Context) {
                 included = included,
                 networkMemory = prefs.getBoolean(KEY_NET_MEMORY, true),
                 autoReconnect = prefs.getBoolean(KEY_RECONNECT, true),
+                failover = prefs.getBoolean(KEY_FAILOVER, true),
                 results = results,
                 memory = memory,
                 smartRace = prefs.getBoolean(KEY_SMART_RACE, false),
@@ -155,6 +161,7 @@ class AutoEngineStore private constructor(context: Context) {
             .putString(KEY_INCLUDED, value.included.joinToString(",") { it.id })
             .putBoolean(KEY_NET_MEMORY, value.networkMemory)
             .putBoolean(KEY_RECONNECT, value.autoReconnect)
+            .putBoolean(KEY_FAILOVER, value.failover)
             .putString(KEY_RESULTS, results.toString())
             .putString(KEY_MEMORY, memory.toString())
             .putBoolean(KEY_SMART_RACE, value.smartRace)
@@ -172,6 +179,7 @@ class AutoEngineStore private constructor(context: Context) {
         private const val KEY_INCLUDED = "included"
         private const val KEY_NET_MEMORY = "net_memory"
         private const val KEY_RECONNECT = "auto_reconnect"
+        private const val KEY_FAILOVER = "auto_failover"
         private const val KEY_RESULTS = "results"
         private const val KEY_MEMORY = "memory"
         private const val KEY_SMART_RACE = "smart_race"
