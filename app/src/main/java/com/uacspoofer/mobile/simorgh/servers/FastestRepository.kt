@@ -108,6 +108,7 @@ object FastestRepository {
     private var job: Job? = null
     private var foxyCountries: List<VpnCountry> = emptyList()
     private const val CONFIG_PARALLEL = 2
+    private const val V2_BATCH = 16
     private const val TCP_PARALLEL = 8
     /** A row never shows a spinner longer than this: then it reads as a timeout. */
     const val PING_CAP_MS = 5_000L
@@ -367,7 +368,12 @@ object FastestRepository {
         val tester = ProfileLatencyTester(app)
         val cache = ProfileLatencyCache(app)
         val library = runCatching { ProfileStore(app).snapshot() }.getOrNull() ?: return
-        val profiles = library.customProfiles.filter { only == null || it.id in only }
+        val all = library.customProfiles.filter { only == null || it.id in only }
+        // Configs routed to V2 (Xray cannot run them) are measured on V2's own cores: a temporary
+        // Xray would only fail them. The rest keep the Xray real-delay test.
+        val unsupported = runCatching { com.uacspoofer.mobile.mci.XrayUnsupported.all(app) }.getOrDefault(emptySet())
+        val (onV2, profiles) = all.partition { runCatching { ConfigEngine.engineFor(app, it, unsupported) }.getOrNull() == EngineMode.V2 }
+        if (onV2.isNotEmpty()) measureOnV2(app, onV2, cache)
         // Each measurement runs its own temporary Xray; two at a time halves the sweep on
         // the usual 2-4 core phone without starving the UI (was strictly one by one).
         val gate = kotlinx.coroutines.sync.Semaphore(CONFIG_PARALLEL)
@@ -385,6 +391,31 @@ object FastestRepository {
                         gate.release()
                     }
                 }
+            }
+        }
+    }
+
+    private suspend fun measureOnV2(
+        app: Context,
+        profiles: List<com.uacspoofer.mobile.profiles.ProxyProfile>,
+        cache: ProfileLatencyCache,
+    ) {
+        val nodes = profiles.mapNotNull { p -> com.uacspoofer.mobile.engine.v2.V2Profiles.nodeOf(p.id, p.name, p.rawUri) }
+        val readable = nodes.map { it.id }.toSet()
+        // A link V2 cannot read either: failed, like a config Xray refused.
+        profiles.filter { it.id !in readable }.forEach { p ->
+            publish("cfg:${p.id}", null)
+            mutable.update { it.copy(testDone = it.testDone + 1) }
+        }
+        // One test run per batch (each run starts the V2 cores once for the whole batch).
+        nodes.chunked(V2_BATCH).forEach { batch ->
+            batch.forEach { markStarted("cfg:${it.id}") }
+            val results = runCatching { com.uacspoofer.mobile.engine.v2.V2Tester.url(app, batch) }.getOrDefault(emptyMap())
+            batch.forEach { n ->
+                val ms = results[n.id]
+                if (ms != null) runCatching { cache.put(n.id, ms) }
+                publish("cfg:${n.id}", ms)
+                mutable.update { it.copy(testDone = it.testDone + 1) }
             }
         }
     }
