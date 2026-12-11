@@ -120,6 +120,16 @@ jobs:
         run: |
           export ANDROID_NDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/ndk/26.3.11579264"
           bash core/lantern/build-android.sh arm64-v8a armeabi-v7a
+      # V2 engine cores (the user's own configs), unmodified, each its own add-on APK (ci/build-addons.sh):
+      # sing-box v1.14.8 = b5576563db0e9cd475f2140d40c269e99dab0085 (GPL-3.0-or-later) as libv2box.so, with
+      # NaiveProxy when the cgo/NDK cronet link works; mihomo v1.19.34 = 0455d0d28c4526937380505153e65a843d8612e8
+      # (GPL-3.0) as libv2meta.so; juicity v0.5.0 = 88dbf4f8efc54d70caf319ec79d0b7f12d70faf1 (AGPL-3.0) client as libv2juicity.so.
+      - name: Build V2 cores (sing-box v1.14.8, mihomo v1.19.34, juicity v0.5.0) for arm64-v8a and armeabi-v7a
+        env:
+          GOTOOLCHAIN: go1.26.10
+        run: |
+          export ANDROID_NDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/ndk/26.3.11579264"
+          bash core/v2/build-android.sh arm64-v8a armeabi-v7a
       # Lantern Unbounded engine: the unbounded standalone consumer (GPL-3.0), commit
       # 09069cd520c15b0b49085af9ed8fa16bef2116a3, unmodified, as jniLibs/<abi>/libunbounded.so (SOCKS5 mode).
       - name: Build Unbounded consumer for arm64-v8a and armeabi-v7a

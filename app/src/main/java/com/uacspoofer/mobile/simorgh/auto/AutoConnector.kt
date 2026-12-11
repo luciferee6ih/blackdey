@@ -98,6 +98,7 @@ object AutoConnector {
         EngineMode.OPENRUNG -> 90_000L
         EngineMode.SSTP -> 90_000L
         EngineMode.CLOUDFLARE -> 120_000L
+        EngineMode.V2 -> 120_000L
         EngineMode.UAC_DIRECT -> 60_000L
         // Up to six configs, each handshake + request + exit check.
         EngineMode.AMNEZIA -> 150_000L

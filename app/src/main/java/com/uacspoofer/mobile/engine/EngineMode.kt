@@ -60,7 +60,9 @@ enum class EngineMode(
     /** Engine 22: SSTP Proxy (libsstp_proxy.so) userspace MS-SSTP / SoftEther client. */
     SSTP("sstp", 22, "SSTP Proxy", "SSTP"),
     /** Engine 23: Cloudflare (VLESS over HTTPS Worker + WARP) with optional Psiphon/Tor/Chain exit. */
-    CLOUDFLARE("cloudflare", 23, "Cloudflare", "CLOUDFLARE");
+    CLOUDFLARE("cloudflare", 23, "Cloudflare", "CLOUDFLARE"),
+    /** Engine 24: V2, the user's own configs of every common protocol on sing-box (mihomo / juicity for the rest). */
+    V2("v2", 24, "V2", "V2");
 
     /** "Engine 3 - WARP UAC": the exported log header and anywhere an engine is named with its number. */
     val numberedLabel: String get() = "Engine $number - $label"
@@ -110,13 +112,14 @@ enum class EngineMode(
         FLUXCORE -> OPENRUNG
         OPENRUNG -> SSTP
         SSTP -> CLOUDFLARE
-        CLOUDFLARE -> XRAY_CF
+        CLOUDFLARE -> V2
+        V2 -> XRAY_CF
     }
 
     fun toggled(): EngineMode = next()
 
     companion object {
-        private val SINGLE_CORE by lazy { setOf(DNSTT, DONATED_QUIC, UNBOUNDED, LANTERN, SNOWFLAKE) }
+        private val SINGLE_CORE by lazy { setOf(DNSTT, DONATED_QUIC, UNBOUNDED, LANTERN, SNOWFLAKE, V2) }
 
         /** The engine a saved id names, current or legacy (any case); null for anything else. */
         fun byId(raw: String?): EngineMode? {

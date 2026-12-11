@@ -113,6 +113,7 @@ internal fun EngineMode.identityAccent(): Color = when (this) {
     EngineMode.OPENRUNG -> Color(0xFFA78BFA)
     EngineMode.SSTP -> Color(0xFF38BDF8)
     EngineMode.CLOUDFLARE -> Color(0xFFF38020)
+    EngineMode.V2 -> Color(0xFF7C5CFF)
     EngineMode.AMNEZIA -> Color(0xFFB98CFF)
     EngineMode.OUTLINE -> Color(0xFF4FC3B5)
     EngineMode.OPENVPN -> Color(0xFFF2A65A)
@@ -139,6 +140,7 @@ internal fun EngineMode.toHomeRemoteSlot(): HomeRemoteSlot = when (this) {
     EngineMode.OPENRUNG -> HomeRemoteSlot.Other
     EngineMode.SSTP -> HomeRemoteSlot.Other
     EngineMode.CLOUDFLARE -> HomeRemoteSlot.Other
+    EngineMode.V2 -> HomeRemoteSlot.Other
     EngineMode.AMNEZIA -> HomeRemoteSlot.Other
     EngineMode.OUTLINE -> HomeRemoteSlot.Other
     EngineMode.OPENVPN -> HomeRemoteSlot.Other
@@ -161,6 +163,7 @@ private fun EngineMode.identityIcon(): ImageVector = when (this) {
     EngineMode.OPENRUNG -> Icons.Outlined.Hub
     EngineMode.SSTP -> Icons.Outlined.VpnLock
     EngineMode.CLOUDFLARE -> Icons.Outlined.Public
+    EngineMode.V2 -> Icons.Outlined.Hub
     EngineMode.AMNEZIA -> Icons.Outlined.Security
     EngineMode.OUTLINE -> Icons.Outlined.Key
     EngineMode.OPENVPN -> Icons.Outlined.VpnLock

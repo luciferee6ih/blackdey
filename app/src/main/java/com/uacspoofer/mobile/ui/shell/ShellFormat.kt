@@ -47,6 +47,7 @@ val EngineMode.icon: ImageVector
         EngineMode.OPENRUNG -> Icons.Outlined.Hub
         EngineMode.SSTP -> Icons.Outlined.VpnLock
         EngineMode.CLOUDFLARE -> Icons.Outlined.Cloud
+        EngineMode.V2 -> Icons.Outlined.Hub
         EngineMode.AMNEZIA -> Icons.Outlined.Security
         EngineMode.OUTLINE -> Icons.Outlined.Key
         EngineMode.OPENVPN -> Icons.Outlined.VpnLock
@@ -71,6 +72,7 @@ val EngineMode.descFa: String
         EngineMode.OPENRUNG -> "شبکه رله‌های OpenRung با انتخاب خودکار یا دستی"
         EngineMode.SSTP -> "تونل SSTP / SoftEther / VPN Gate با شبیه‌سازی اثر انگشت TLS"
         EngineMode.CLOUDFLARE -> "VLESS روی Worker و WARP همراه با حالت خروج (Psiphon / Tor / زنجیره)"
+        EngineMode.V2 -> "V2: کانفیگ و اشتراک خودتان با هر پروتکل (VLESS، Hysteria2، TUIC، WireGuard، SS، Mieru، Naive و…) روی sing-box"
         EngineMode.GEPH -> "Geph رایگان، بدون ایمیل و فایل؛ یا حساب Geph خودتان"
         EngineMode.AMNEZIA -> "سرورهای داخلی، یا کانفیگ AmneziaWG خودتان (.conf، QR، لینک یا کلید vpn://)"
         EngineMode.OUTLINE -> "سرورهای داخلی، یا کلید Outline خودتان (ss://، کلید پویای ssconf:// یا QR)"

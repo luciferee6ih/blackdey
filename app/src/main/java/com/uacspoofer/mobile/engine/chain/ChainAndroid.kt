@@ -60,6 +60,7 @@ internal object ChainAvailability {
             ChainInner.UNBOUNDED -> addonMissing(context, "libunbounded.so")
             ChainInner.DONATED_QUIC -> addonMissing(context, "libfoxybox.so")
             ChainInner.DNSTT -> addonMissing(context, "libdnstt.so")
+            ChainInner.V2 -> addonMissing(context, com.uacspoofer.mobile.engine.v2.V2Core.BOX.lib)
             ChainInner.SNOWFLAKE -> when {
                 TorDaemon(context).locateTorBinary() == null -> "Tor core missing"
                 NativeBins.find(context, "libsnowflake.so") == null -> NativeBins.missingMessage("libsnowflake.so")
@@ -81,6 +82,7 @@ internal object ChainAvailability {
         val inputs = CoreInputStore.get(context).of(spec.mode)
         return when (spec.inner) {
             ChainInner.LANTERN -> inputs.items.isNotEmpty()
+            ChainInner.V2 -> com.uacspoofer.mobile.engine.v2.V2Engine.attempts(context).isNotEmpty()
             ChainInner.DNSTT -> com.uacspoofer.mobile.engine.dnstt.DnsttSettings.problem(
                 inputs.field(com.uacspoofer.mobile.engine.dnstt.DnsttSettings.FIELD_DOMAIN),
                 inputs.field(com.uacspoofer.mobile.engine.dnstt.DnsttSettings.FIELD_PUBKEY),

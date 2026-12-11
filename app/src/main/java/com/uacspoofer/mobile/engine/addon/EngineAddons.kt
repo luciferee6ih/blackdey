@@ -41,6 +41,9 @@ object EngineAddons {
         EngineAddon("outline", "liboutline.so", "Outline", "موتور Outline", 3, setOf(EngineMode.OUTLINE)),
         EngineAddon("amnezia", "libamnezia.so", "Amnezia", "موتور Amnezia", 3, setOf(EngineMode.AMNEZIA)),
         EngineAddon("proxyharvest", "libproxyharvest.so", "ProxyHarvest", "ابزار جمع‌آوری پراکسی", 3),
+        EngineAddon("v2box", "libv2box.so", "V2 · sing-box", "هستهٔ sing-box موتور V2 (لازم)", 16, setOf(EngineMode.V2)),
+        EngineAddon("v2meta", "libv2meta.so", "V2 · mihomo", "هستهٔ mihomo موتور V2 برای Mieru، SSR، Snell و VLESS XHTTP (اختیاری)", 18),
+        EngineAddon("v2juicity", "libv2juicity.so", "V2 · Juicity", "کلاینت Juicity موتور V2 (اختیاری)", 5),
         EngineAddon("arman", "libarman.so", "Arman", "هستهٔ Arman", 3, listed = false),
     )
 

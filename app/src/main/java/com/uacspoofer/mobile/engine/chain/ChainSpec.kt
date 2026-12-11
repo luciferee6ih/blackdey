@@ -30,6 +30,8 @@ enum class ChainInner(val label: String) {
     DONATED_QUIC("sing-box QUIC"),
     /** DNS tunnel (dnstt), last resort; the user or owner supplies the server domain and public key. */
     DNSTT("dnstt"),
+    /** V2: the user's own configs on sing-box, with mihomo / juicity-client for what sing-box lacks. */
+    V2("sing-box"),
 }
 
 /** One chain engine: which outer leg carries which inner core, under which engine. */
@@ -54,9 +56,11 @@ object ChainSpecs {
 
     val DNSTT = ChainSpec(EngineMode.DNSTT, ChainOuter.NONE, ChainInner.DNSTT)
 
+    val V2 = ChainSpec(EngineMode.V2, ChainOuter.NONE, ChainInner.V2)
+
     /** Every chain engine shipped. WARP -> Geph is not here: see [innerAcceptsUpstream]. */
     val chains: List<ChainSpec> = listOf(WARP_PSIPHON, DIRECT_TOR, DIRECT_PSIPHON)
-    val singleCore: List<ChainSpec> = listOf(DNSTT, DONATED_QUIC, UNBOUNDED, LANTERN, SNOWFLAKE)
+    val singleCore: List<ChainSpec> = listOf(DNSTT, DONATED_QUIC, UNBOUNDED, LANTERN, SNOWFLAKE, V2)
     val all: List<ChainSpec> = chains + singleCore
 
     fun of(mode: EngineMode): ChainSpec? = all.firstOrNull { it.mode == mode }

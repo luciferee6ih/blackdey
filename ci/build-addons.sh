@@ -23,7 +23,8 @@ set -euo pipefail
 ADDONS="lantern:liblantern.so foxybox:libfoxybox.so openrung:libopenrung_proxy.so geph:libgeph.so
 snowflake:libsnowflake.so unbounded:libunbounded.so openvpn:libopenvpn.so sstp:libsstp_proxy.so
 fluxcore:libfluxcore.so dnstt:libdnstt.so opera:libopera_proxy.so nulldpi:libnulldpi.so
-outline:liboutline.so amnezia:libamnezia.so proxyharvest:libproxyharvest.so arman:libarman.so"
+outline:liboutline.so amnezia:libamnezia.so proxyharvest:libproxyharvest.so arman:libarman.so
+v2box:libv2box.so v2meta:libv2meta.so v2juicity:libv2juicity.so"
 ABIS="arm64-v8a armeabi-v7a"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 JNI="$ROOT/app/src/main/jniLibs"
