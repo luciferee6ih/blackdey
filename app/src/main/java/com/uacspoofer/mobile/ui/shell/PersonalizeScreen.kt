@@ -74,6 +74,22 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
  */
 @Composable
 fun PersonalizeScreen(onBack: () -> Unit, contentPadding: PaddingValues) {
+    // Owner 2026-12-11: this page wears design 2's look (palette, frosted cards, pill controls)
+    // in both designs, light and dark; the accent stays the one the user really has.
+    val context = LocalContext.current
+    val store = remember(context) { ShellPrefsStore.get(context) }
+    val prefs by store.prefsFlow.collectAsStateWithLifecycle()
+    val outer = LocalSx.current
+    val look = remember(outer, prefs) { outer.personalizeLook(prefs) }
+    CompositionLocalProvider(LocalSx provides look) {
+        Box(Modifier.fillMaxSize().background(look.bgTop)) {
+            PersonalizeBody(onBack, contentPadding)
+        }
+    }
+}
+
+@Composable
+private fun PersonalizeBody(onBack: () -> Unit, contentPadding: PaddingValues) {
     val heroContext = LocalContext.current
     val heroScope = androidx.compose.runtime.rememberCoroutineScope()
     val pickHero = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -98,7 +114,7 @@ fun PersonalizeScreen(onBack: () -> Unit, contentPadding: PaddingValues) {
     val enter = rememberEnterClock()
     val mono = p.skin == Skin.MONO
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item(key = "head") {
             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 RoundIconButtonFlat(Icons.AutoMirrored.Outlined.ArrowBack, onBack, description = "بازگشت")
@@ -107,7 +123,7 @@ fun PersonalizeScreen(onBack: () -> Unit, contentPadding: PaddingValues) {
             }
         }
         item(key = "preview") {
-            Row(Modifier.fillMaxWidth().enterStagger(0, enter).sxCard(sx, highlight = true).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().enterStagger(0, enter).d2Frost(sx, highlight = true).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 MiniPower(p.button, true, 60.dp)
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
@@ -137,8 +153,8 @@ fun PersonalizeScreen(onBack: () -> Unit, contentPadding: PaddingValues) {
         item(key = "lang") {
             val langStore = remember(heroContext) { com.uacspoofer.mobile.ui.LanguageStore.get(heroContext) }
             val lang by langStore.language.collectAsStateWithLifecycle()
-            Column(Modifier.fillMaxWidth().sxCard(sx).padding(12.dp)) {
-                SSegmented(
+            Column(Modifier.fillMaxWidth().d2Frost(sx).padding(12.dp)) {
+                D2Segmented(
                     options = com.uacspoofer.mobile.ui.DrawerLanguage.entries.toList(),
                     selected = lang,
                     label = { if (it == com.uacspoofer.mobile.ui.DrawerLanguage.ENGLISH) "English" else "فارسی" },
@@ -149,7 +165,7 @@ fun PersonalizeScreen(onBack: () -> Unit, contentPadding: PaddingValues) {
         // ---- appearance
         item(key = "skin-t") { SectionTitle("حالت نمایش") }
         item(key = "skin") {
-            Row(Modifier.fillMaxWidth().sxCard(sx).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().d2Frost(sx).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Skin.entries.forEach { s ->
                     val on = s == p.skin
                     Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).sxClick { store.update { it.copy(skin = s) } }.padding(vertical = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -166,7 +182,7 @@ fun PersonalizeScreen(onBack: () -> Unit, contentPadding: PaddingValues) {
             SectionTitle("رنگ اصلی") { SText(accentName(p.accent, p.design), size = 12.5.sp, color = sx.textDim) }
         }
         item(key = "accent") {
-            Column(Modifier.fillMaxWidth().sxCard(sx).graphicsLayer { alpha = if (mono) 0.4f else 1f }) {
+            Column(Modifier.fillMaxWidth().d2Frost(sx).graphicsLayer { alpha = if (mono) 0.4f else 1f }) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     ShellPrefs.ACCENTS.forEach { a ->
                         val on = a == p.accent
@@ -195,17 +211,17 @@ fun PersonalizeScreen(onBack: () -> Unit, contentPadding: PaddingValues) {
         // ---- surfaces and text
         item(key = "surf-t") { SectionTitle("سطح‌ها و متن") }
         item(key = "surf") {
-            Column(Modifier.fillMaxWidth().sxCard(sx).padding(14.dp)) {
+            Column(Modifier.fillMaxWidth().d2Frost(sx).padding(14.dp)) {
                 SliderRow("گردی گوشه‌ها", "${p.radius} dp", p.radius.toFloat(), 0f..28f, "0", "28") { v -> store.update { it.copy(radius = v.roundToInt()) } }
                 DividerLine(Modifier.padding(vertical = 12.dp))
                 SText("اندازه‌ی متن", size = 15.sp, weight = FontWeight.SemiBold)
                 Spacer(Modifier.height(8.dp))
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(sx.surfaceHigh.copy(alpha = 0.6f)).padding(4.dp)) {
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(sx.surfaceHigh.copy(alpha = if (sx.light) 0.9f else 0.75f)).padding(4.dp)) {
                     listOf("کوچک", "عادی", "بزرگ", "خیلی بزرگ").forEachIndexed { i, label ->
                         val on = p.textStep == i
                         Column(
-                            Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-                                .background(if (on) sx.surface else Color.Transparent)
+                            Modifier.weight(1f).clip(RoundedCornerShape(22.dp))
+                                .background(if (on) (if (sx.light) Color.White else sx.accent.copy(alpha = 0.16f)) else Color.Transparent)
                                 .sxClick { store.update { it.copy(textStep = i) } }.padding(vertical = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
@@ -230,7 +246,7 @@ fun PersonalizeScreen(onBack: () -> Unit, contentPadding: PaddingValues) {
         // ---- connect button
         item(key = "btn-t") { SectionTitle("ظاهر دکمه اتصال") }
         item(key = "btn") {
-            Row(Modifier.fillMaxWidth().sxCard(sx).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().d2Frost(sx).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ButtonStyle.entries.forEach { b ->
                     val on = b == p.button
                     OptionTile(on, Modifier.weight(1f), { store.update { it.copy(button = b) } }) {
@@ -248,7 +264,7 @@ fun PersonalizeScreen(onBack: () -> Unit, contentPadding: PaddingValues) {
             // Design 2 draws its own dome; only "dome" or a photo applies there.
             val classic = p.design == UiDesign.CLASSIC
             val heroOptions = if (classic) listOf(HeroStyle.ARCS, HeroStyle.IMAGE) else HeroStyle.entries
-            Row(Modifier.fillMaxWidth().sxCard(sx).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().d2Frost(sx).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 heroOptions.forEach { h ->
                     val on = if (classic) (h == HeroStyle.IMAGE) == (p.hero == HeroStyle.IMAGE) else h == p.hero
                     OptionTile(on, Modifier.weight(1f), {
@@ -301,7 +317,7 @@ fun PersonalizeScreen(onBack: () -> Unit, contentPadding: PaddingValues) {
             }
         }
         item(key = "cards") {
-            Column(Modifier.fillMaxWidth().sxCard(sx)) {
+            Column(Modifier.fillMaxWidth().d2Frost(sx)) {
                 p.cards.forEachIndexed { i, card ->
                     if (i > 0) DividerLine(Modifier.padding(start = 14.dp))
                     val visible = card !in p.hidden
@@ -322,7 +338,7 @@ fun PersonalizeScreen(onBack: () -> Unit, contentPadding: PaddingValues) {
         // ---- app icon
         item(key = "icon-t") { SectionTitle("آیکون برنامه") }
         item(key = "icon") {
-            AppIconGrid()
+            AppIconGrid(frosted = true)
         }
         item(key = "icon-f") {
             SText("آیکون تازه بعد از بستن برنامه روی صفحه‌ی گوشی نشان داده می‌شود.", size = 12.sp, color = sx.textFaint, maxLines = 2, modifier = Modifier.padding(horizontal = 8.dp))
@@ -335,7 +351,7 @@ fun PersonalizeScreen(onBack: () -> Unit, contentPadding: PaddingValues) {
             androidx.compose.runtime.LaunchedEffect(p.logo) {
                 if (p.logo == LogoChoice.CUSTOM) LogoStore.ensureLoaded(context)
             }
-            Column(Modifier.fillMaxWidth().sxCard(sx).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.fillMaxWidth().d2Frost(sx).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 LogoChoice.entries.chunked(4).forEach { row ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         row.forEach { choice ->
@@ -393,8 +409,8 @@ fun PersonalizeScreen(onBack: () -> Unit, contentPadding: PaddingValues) {
         if (p.design == UiDesign.BLACKDEY) {
             item(key = "glass-t") { SectionTitle("نوار پایین") }
             item(key = "glass") {
-                Column(Modifier.fillMaxWidth().sxCard(sx).padding(12.dp)) {
-                    SSegmented(GlassStyle.entries, p.glassStyle, { it.fa }) { g ->
+                Column(Modifier.fillMaxWidth().d2Frost(sx).padding(12.dp)) {
+                    D2Segmented(GlassStyle.entries, p.glassStyle, { it.fa }) { g ->
                         store.update { it.copy(glassStyle = g) }
                     }
                 }
@@ -405,8 +421,8 @@ fun PersonalizeScreen(onBack: () -> Unit, contentPadding: PaddingValues) {
         item(key = "anim-t") { SectionTitle("انیمیشن‌ها") }
         item(key = "anim") {
             val systemOff = remember(context) { systemAnimationsOff(context) }
-            Column(Modifier.fillMaxWidth().sxCard(sx).padding(12.dp)) {
-                SSegmented(AnimLevel.entries, p.anim, { it.fa }) { a -> store.update { it.copy(anim = a) } }
+            Column(Modifier.fillMaxWidth().d2Frost(sx).padding(12.dp)) {
+                D2Segmented(AnimLevel.entries, p.anim, { it.fa }) { a -> store.update { it.copy(anim = a) } }
                 Spacer(Modifier.height(8.dp))
                 SText(
                     if (systemOff) "انیمیشن‌های گوشی در تنظیمات اندروید خاموش است؛ بلک دی هم بدون انیمیشن نشان داده می‌شود."
@@ -462,9 +478,9 @@ private fun OptionTile(selected: Boolean, modifier: Modifier, onClick: () -> Uni
     val sx = LocalSx.current
     val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Column(
-        modifier.pressScale(press, 0.94f).clip(RoundedCornerShape(16.dp))
-            .background(if (selected) sx.accent.copy(alpha = 0.12f) else sx.surfaceHigh.copy(alpha = 0.4f))
-            .border(1.5.dp, if (selected) sx.accent else Color.Transparent, RoundedCornerShape(16.dp))
+        modifier.pressScale(press, 0.94f).clip(RoundedCornerShape(18.dp))
+            .background(if (selected) sx.accent.copy(alpha = 0.14f) else sx.surfaceHigh.copy(alpha = if (sx.light) 0.7f else 0.5f))
+            .border(1.5.dp, if (selected) sx.accent else Color.Transparent, RoundedCornerShape(18.dp))
             .sxClick(press, onClick).padding(vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         content = content,
@@ -490,7 +506,7 @@ private fun DesignOption(design: UiDesign, selected: Boolean, modifier: Modifier
     Column(
         modifier
             .pressScale(press)
-            .sxCard(sx, highlight = selected)
+            .d2Frost(sx, highlight = selected)
             .sxClick(press, onClick)
             .padding(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -558,12 +574,12 @@ private fun DesignThumb(design: UiDesign, modifier: Modifier) {
 
 /** The launcher icons, three to a row; shared by Personalize and the Settings page. */
 @Composable
-internal fun AppIconGrid(modifier: Modifier = Modifier) {
+internal fun AppIconGrid(modifier: Modifier = Modifier, frosted: Boolean = false) {
     val sx = LocalSx.current
     val context = LocalContext.current
     val store = remember(context) { ShellPrefsStore.get(context) }
     val p by store.prefsFlow.collectAsStateWithLifecycle()
-    Column(modifier.fillMaxWidth().sxCard(sx).padding(vertical = 12.dp, horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(modifier.fillMaxWidth().then(if (frosted) Modifier.d2Frost(sx) else Modifier.sxCard(sx)).padding(vertical = 12.dp, horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         AppIcon.entries.chunked(3).forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 row.forEach { icon ->

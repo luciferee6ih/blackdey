@@ -64,3 +64,14 @@ private fun SxColors.classic(p: ShellPrefs): SxColors {
 
 /** Page background for the chosen design (both are flat). */
 internal fun Modifier.sxBackdrop(sx: SxColors): Modifier = this.background(sx.bgTop)
+
+/**
+ * The look of «شخصی‌سازی» in both designs: design 2's palette (navy / black / off-white pages,
+ * its surfaces, strokes and text colours) with the accent the user really has, so every
+ * selection mark shows the true main colour. In design 2 this is simply the current look.
+ */
+internal fun SxColors.personalizeLook(p: ShellPrefs): SxColors {
+    if (design == UiDesign.CLASSIC) return this
+    val d2 = withDesign(p.copy(design = UiDesign.CLASSIC))
+    return d2.copy(accent = accent, onAccent = onAccent, design = UiDesign.CLASSIC)
+}
