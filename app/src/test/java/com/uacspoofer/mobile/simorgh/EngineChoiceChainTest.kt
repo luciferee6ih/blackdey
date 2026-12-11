@@ -23,13 +23,14 @@ class EngineChoiceChainTest {
     @Test
     fun manualOrderIsTheOwnersOrderAndHoldsEveryRowOnce() {
         val manual = EngineChoice.manual()
-        assertEquals(EngineChoice.entries.size - 1, manual.size)
+        assertEquals(EngineChoice.entries.size - 1 - EngineChoice.FOLDED.size, manual.size)
+        assertFalse(EngineChoice.UNBOUNDED_CORE in manual)
         assertEquals(manual.size, manual.toSet().size)
         assertFalse(EngineChoice.AUTO in manual)
         assertEquals(
             listOf("V2", "Xray", "Firefox VPN", "Windscribe", "WARP", "Psiphon", "Geph",
                 "DIRECT UAC", "Cloudflare", "Opera Proxy", "Fluxcore", "Tor", "Tor Snowflake", "Lantern", "OpenRung",
-                "SSTP Proxy", "OpenVPN", "Amnezia", "Outline", "Hysteria2 / TUIC", "Lantern Unbounded", "DNS Tunnel"),
+                "SSTP Proxy", "OpenVPN", "Amnezia", "Outline", "Hysteria2 / TUIC", "DNS Tunnel"),
             manual.map { it.title },
         )
     }
@@ -88,7 +89,24 @@ class EngineChoiceChainTest {
     }
 
     @Test
+    fun directAndLanternChainsLiveOnTheirBaseRow() {
+        val o = ChainOptions()
+        assertEquals(EngineMode.UAC_DIRECT, o.resolve(EngineChoice.DIRECT)?.mode)
+        assertEquals(EngineMode.DIRECT_TOR, o.copy(direct = DirectChain.TOR).resolve(EngineChoice.DIRECT)?.mode)
+        assertEquals(EngineMode.DIRECT_PSIPHON, o.copy(direct = DirectChain.PSIPHON).resolve(EngineChoice.DIRECT)?.mode)
+        assertEquals(EngineChoice.DIRECT, EngineChoice.current(false, EngineMode.DIRECT_TOR, "", o.copy(direct = DirectChain.TOR, directRow = true)))
+        assertEquals(EngineChoice.TOR, EngineChoice.current(false, EngineMode.DIRECT_TOR, "", o.copy(direct = DirectChain.TOR, directRow = false)))
+        assertEquals(EngineChoice.DIRECT, EngineChoice.current(false, EngineMode.DIRECT_PSIPHON, "", o.copy(direct = DirectChain.PSIPHON, directRow = true)))
+        assertEquals(EngineMode.LANTERN, o.resolve(EngineChoice.LANTERN_CORE)?.mode)
+        assertEquals(EngineMode.UNBOUNDED, o.copy(lantern = LanternVia.UNBOUNDED).resolve(EngineChoice.LANTERN_CORE)?.mode)
+        assertEquals(EngineChoice.LANTERN_CORE, EngineChoice.current(false, EngineMode.UNBOUNDED, "", o))
+        assertEquals(EngineChoice.LANTERN_CORE to o.copy(lantern = LanternVia.UNBOUNDED), ChainOptions.migrate(EngineMode.UNBOUNDED, "", o))
+    }
+
+    @Test
     fun optionIdsRoundTrip() {
+        DirectChain.entries.forEach { assertEquals(it, DirectChain.fromId(it.id)) }
+        LanternVia.entries.forEach { assertEquals(it, LanternVia.fromId(it.id)) }
         PsiphonUnder.entries.forEach { assertEquals(it, PsiphonUnder.fromId(it.id)) }
         TorUnder.entries.forEach { assertEquals(it, TorUnder.fromId(it.id)) }
         WarpChain.entries.forEach { assertEquals(it, WarpChain.fromId(it.id)) }

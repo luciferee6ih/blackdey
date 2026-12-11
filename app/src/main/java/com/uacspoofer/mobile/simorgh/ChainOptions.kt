@@ -31,6 +31,31 @@ enum class TorUnder(val id: String) {
     }
 }
 
+/** «زنجیره روی DIRECT»: a core that rides on DIRECT UAC, picked from DIRECT UAC's own row. */
+enum class DirectChain(val id: String) {
+    NONE("none"),
+    /** Tor's WebTunnel bridges over DIRECT UAC ([EngineMode.DIRECT_TOR]). */
+    TOR("tor"),
+    /** Psiphon over DIRECT UAC ([EngineMode.DIRECT_PSIPHON]). */
+    PSIPHON("psiphon");
+
+    companion object {
+        fun fromId(raw: String?) = entries.firstOrNull { it.id == raw } ?: NONE
+    }
+}
+
+/** Which Lantern network the Lantern row runs. */
+enum class LanternVia(val id: String) {
+    /** lantern-box with configs an operator gave the user ([EngineMode.LANTERN]). */
+    BOX("box"),
+    /** Lantern Unbounded, WebRTC volunteer peers ([EngineMode.UNBOUNDED]). */
+    UNBOUNDED("unbounded");
+
+    companion object {
+        fun fromId(raw: String?) = entries.firstOrNull { it.id == raw } ?: BOX
+    }
+}
+
 /** What WARP is chained with. */
 enum class WarpChain(val id: String) {
     NONE("none"),
@@ -54,6 +79,10 @@ data class ChainOptions(
     val warp: WarpChain = WarpChain.NONE,
     /** The Cloudflare engine was last picked through WARP's VLESS option, not its own row. */
     val cloudflareViaWarp: Boolean = false,
+    val direct: DirectChain = DirectChain.NONE,
+    /** A DIRECT → Tor / DIRECT → Psiphon mode was last picked through DIRECT UAC's row, not Tor's / Psiphon's. */
+    val directRow: Boolean = false,
+    val lantern: LanternVia = LanternVia.BOX,
 ) {
     /** The engine mode (and WARP UAC exit, when it is WARP UAC) that [choice] runs with these options. */
     fun resolve(choice: EngineChoice): Resolved? {
@@ -73,6 +102,15 @@ data class ChainOptions(
                 WarpChain.PSIPHON_EXIT -> Resolved(EngineMode.WARP_PSIPHON, null)
                 WarpChain.VLESS -> Resolved(EngineMode.CLOUDFLARE, null)
             }
+            EngineChoice.DIRECT -> when (direct) {
+                DirectChain.NONE -> Resolved(EngineMode.UAC_DIRECT, null)
+                DirectChain.TOR -> Resolved(EngineMode.DIRECT_TOR, null)
+                DirectChain.PSIPHON -> Resolved(EngineMode.DIRECT_PSIPHON, null)
+            }
+            EngineChoice.LANTERN_CORE, EngineChoice.UNBOUNDED_CORE -> when (lantern) {
+                LanternVia.BOX -> Resolved(EngineMode.LANTERN, null)
+                LanternVia.UNBOUNDED -> Resolved(EngineMode.UNBOUNDED, null)
+            }
             else -> Resolved(base, choice.powExit)
         }
     }
@@ -90,6 +128,8 @@ data class ChainOptions(
             mode == EngineMode.DIRECT_PSIPHON -> EngineChoice.PSIPHON to current.copy(psiphon = PsiphonUnder.DIRECT)
             mode == EngineMode.DIRECT_TOR -> EngineChoice.TOR to current.copy(tor = TorUnder.DIRECT)
             mode == EngineMode.WARP_PSIPHON -> EngineChoice.WARP to current.copy(warp = WarpChain.PSIPHON_EXIT)
+            // Lantern Unbounded was its own row; it is now a choice on the Lantern row.
+            mode == EngineMode.UNBOUNDED -> EngineChoice.LANTERN_CORE to current.copy(lantern = LanternVia.UNBOUNDED)
             else -> null
         }
     }
@@ -118,6 +158,9 @@ class ChainOptionsStore private constructor(context: Context) {
             .putString(KEY_TOR, next.tor.id)
             .putString(KEY_WARP, next.warp.id)
             .putBoolean(KEY_CF_VIA_WARP, next.cloudflareViaWarp)
+            .putString(KEY_DIRECT, next.direct.id)
+            .putBoolean(KEY_DIRECT_ROW, next.directRow)
+            .putString(KEY_LANTERN, next.lantern.id)
             .apply()
         mutable.value = next
     }
@@ -127,6 +170,9 @@ class ChainOptionsStore private constructor(context: Context) {
         tor = TorUnder.fromId(prefs.getString(KEY_TOR, null)),
         warp = WarpChain.fromId(prefs.getString(KEY_WARP, null)),
         cloudflareViaWarp = prefs.getBoolean(KEY_CF_VIA_WARP, false),
+        direct = DirectChain.fromId(prefs.getString(KEY_DIRECT, null)),
+        directRow = prefs.getBoolean(KEY_DIRECT_ROW, false),
+        lantern = LanternVia.fromId(prefs.getString(KEY_LANTERN, null)),
     )
 
     companion object {
@@ -136,6 +182,9 @@ class ChainOptionsStore private constructor(context: Context) {
         private const val KEY_WARP = "warp_chain"
         private const val KEY_MIGRATED = "migrated_chain_rows"
         private const val KEY_CF_VIA_WARP = "cf_via_warp"
+        private const val KEY_DIRECT = "direct_chain"
+        private const val KEY_DIRECT_ROW = "direct_row"
+        private const val KEY_LANTERN = "lantern_via"
 
         @Volatile private var instance: ChainOptionsStore? = null
 

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Autorenew
@@ -40,7 +41,7 @@ import com.uacspoofer.mobile.simorgh.countryName
  * exits. There is nothing to import: each chain picks its exit itself.
  */
 @Composable
-internal fun ChainPage(mode: EngineMode, onBack: () -> Unit, onConnect: () -> Unit) {
+internal fun ChainPage(mode: EngineMode, onBack: () -> Unit, onConnect: () -> Unit, header: (LazyListScope.() -> Unit)? = null) {
     val context = LocalContext.current
     val spec = remember(mode) { ChainSpecs.of(mode) } ?: return
     val status by ChainStatusStore.status.collectAsStateWithLifecycle()
@@ -53,6 +54,7 @@ internal fun ChainPage(mode: EngineMode, onBack: () -> Unit, onConnect: () -> Un
         title = mode.label, onBack = onBack,
         subtitle = if (single) mode.descFa else "لایهٔ اول ${spec.outer.label}، لایهٔ دوم ${spec.inner.label}",
     ) {
+        header?.invoke(this)
         if (missing != null && missingAddons(context, mode).isNotEmpty()) item(key = "missing") {
             AddonMissingNote(mode)
         } else if (missing != null) item(key = "missing") {
@@ -129,4 +131,15 @@ internal fun ExitRotationToggle() {
         "در موتورهای زنجیره‌ای و تک‌هسته‌ای: اگر سرعت چند بار پشت‌سرهم پایین بماند، خروجی عوض می‌شود بی‌آنکه لایهٔ اول قطع شود. هر دقیقه یک دانلود کوچک (۲۵۶KB) برای اندازه‌گیری. از اتصال بعدی.",
         on,
     ) { store.setEnabled(it) }
+}
+
+/** The Lantern row's page: the network choice on top, then that network's own inputs. */
+@Composable
+internal fun LanternPage(onBack: () -> Unit, onConnect: () -> Unit) {
+    val context = LocalContext.current
+    val options by remember(context) { com.uacspoofer.mobile.simorgh.ChainOptionsStore.get(context) }.options.collectAsStateWithLifecycle()
+    val mode = if (options.lantern == com.uacspoofer.mobile.simorgh.LanternVia.UNBOUNDED) EngineMode.UNBOUNDED else EngineMode.LANTERN
+    androidx.compose.runtime.key(mode) {
+        ChainPage(mode, onBack = onBack, onConnect = onConnect, header = { item(key = "lantern-via") { LanternViaSection() } })
+    }
 }

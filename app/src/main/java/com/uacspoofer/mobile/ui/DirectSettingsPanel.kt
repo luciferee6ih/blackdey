@@ -101,6 +101,7 @@ internal fun DirectSettingsScreen(onBack: () -> Unit, unlocked: Boolean, onUnloc
                 )
             },
         ) {
+            item { com.uacspoofer.mobile.ui.shell.DirectChainSection() }
             item { IranDirectQuickCard() }
             item {
                 DirectConnectionCard(

@@ -57,13 +57,19 @@ enum class EngineChoice(
             V2, XRAY, FIREFOX, WIREGUARD, WARP, PSIPHON, GEPH,
             // Then: serverless / no-config engines first, own-config engines next, last resorts at the end.
             DIRECT, CLOUDFLARE, OPERA, FLUXCORE, TOR, SNOWFLAKE_CORE, LANTERN_CORE, OPENRUNG, SSTP,
-            OPENVPN, AMNEZIA, OUTLINE, DONATED_QUIC_CORE, UNBOUNDED_CORE, DNSTT_CORE,
+            OPENVPN, AMNEZIA, OUTLINE, DONATED_QUIC_CORE, DNSTT_CORE,
         )
+
+        /**
+         * Rows kept only so old saved selections still read: Lantern Unbounded is now a choice on
+         * the Lantern row's settings ([ChainOptions.lantern]), not a row of its own.
+         */
+        val FOLDED: Set<EngineChoice> = setOf(UNBOUNDED_CORE)
 
         /** The manual rows in [MANUAL_ORDER] (Auto excluded, each row once). */
         fun manual(): List<EngineChoice> {
-            val ordered = MANUAL_ORDER.filter { it != AUTO }.distinct()
-            return ordered + entries.filter { it != AUTO && it !in ordered }
+            val ordered = MANUAL_ORDER.filter { it != AUTO && it !in FOLDED }.distinct()
+            return ordered + entries.filter { it != AUTO && it !in ordered && it !in FOLDED }
         }
 
         /** The row that matches what is selected now. Chain modes show as their base engine's row. */
@@ -73,8 +79,9 @@ enum class EngineChoice(
                 PowEngineSettings.EXIT_WARP -> WARP
                 else -> PSIPHON // EXIT_PSIPHON, and EXIT_CHAIN (Psiphon over WARP)
             }
-            mode == EngineMode.DIRECT_PSIPHON -> PSIPHON
-            mode == EngineMode.DIRECT_TOR -> TOR
+            mode == EngineMode.DIRECT_PSIPHON -> if (options.directRow && options.direct == DirectChain.PSIPHON) DIRECT else PSIPHON
+            mode == EngineMode.DIRECT_TOR -> if (options.directRow && options.direct == DirectChain.TOR) DIRECT else TOR
+            mode == EngineMode.UNBOUNDED -> LANTERN_CORE
             mode == EngineMode.WARP_PSIPHON -> WARP
             mode == EngineMode.CLOUDFLARE && options.cloudflareViaWarp -> WARP
             else -> entries.firstOrNull { it.mode == mode } ?: XRAY
@@ -88,8 +95,12 @@ enum class EngineChoice(
         fun migrateSavedChain(context: Context) {
             val app = context.applicationContext
             val store = ChainOptionsStore.get(app)
-            if (store.migrated()) return
             val mode = EngineModeStore.get(app).snapshot()
+            // Unbounded left the list after the first migration ran: fold it in whenever it is saved.
+            if (mode == EngineMode.UNBOUNDED && store.snapshot().lantern != LanternVia.UNBOUNDED) {
+                store.update { it.copy(lantern = LanternVia.UNBOUNDED) }
+            }
+            if (store.migrated()) return
             val exit = PowEngineStore.get(app).snapshot().exitMode
             ChainOptions.migrate(mode, exit, store.snapshot())?.let { (_, next) -> store.update { next } }
             store.markMigrated()
@@ -124,6 +135,10 @@ enum class EngineChoice(
             resolved.powExit?.let { exit ->
                 val now = pow.snapshot()
                 if (now.exitMode != exit) pow.save(now.copy(exitMode = exit))
+            }
+            if (mode == EngineMode.DIRECT_TOR || mode == EngineMode.DIRECT_PSIPHON) {
+                val viaDirect = choice == DIRECT
+                if (chains.snapshot().directRow != viaDirect) chains.update { it.copy(directRow = viaDirect) }
             }
             if (mode == EngineMode.CLOUDFLARE) {
                 if (viaWarp) CfWarpOverVless.enable(app) else CfWarpOverVless.disable(app)

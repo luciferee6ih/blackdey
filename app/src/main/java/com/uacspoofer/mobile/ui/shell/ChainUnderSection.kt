@@ -23,6 +23,8 @@ import com.uacspoofer.mobile.engine.cloudflare.CfEngineSettings
 import com.uacspoofer.mobile.engine.cloudflare.CfWarpOverVless
 import com.uacspoofer.mobile.engine.cloudflare.CfWarpRegistrar
 import com.uacspoofer.mobile.simorgh.ChainOptionsStore
+import com.uacspoofer.mobile.simorgh.DirectChain
+import com.uacspoofer.mobile.simorgh.LanternVia
 import com.uacspoofer.mobile.simorgh.EngineChoice
 import com.uacspoofer.mobile.simorgh.PsiphonUnder
 import com.uacspoofer.mobile.simorgh.TorUnder
@@ -187,4 +189,48 @@ internal fun PowChainCard() {
 @Composable
 internal fun TorChainCard() {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) { TorChainSection() }
+}
+
+/** «زنجیره روی DIRECT»: what runs on top of DIRECT UAC when the DIRECT UAC row is picked. */
+@Composable
+internal fun DirectChainSection() {
+    val context = LocalContext.current
+    val store = remember(context) { ChainOptionsStore.get(context) }
+    val options by store.options.collectAsStateWithLifecycle()
+    var note by remember { mutableStateOf<String?>(null) }
+    fun pick(next: DirectChain) {
+        store.update { it.copy(direct = next) }
+        note = if (EngineChoice.reapplyIfSelected(context, EngineChoice.DIRECT)) null else BLOCKED_NOTE
+    }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SGroup("زنجیره روی DIRECT (Chain)", footer = "با انتخاب ردیف DIRECT UAC در فهرست موتورها، همین زنجیره اجرا می‌شود.") {
+            SRadioRow("فقط DIRECT", "عبور مستقیم از DPI، بدون سرور", options.direct == DirectChain.NONE) { pick(DirectChain.NONE) }
+            RowDivider()
+            SRadioRow("Tor از روی DIRECT", "پل‌های WebTunnel تور از داخل DIRECT UAC وصل می‌شوند", options.direct == DirectChain.TOR) { pick(DirectChain.TOR) }
+            RowDivider()
+            SRadioRow("Psiphon از روی DIRECT", "Psiphon از داخل DIRECT UAC وصل می‌شود و خروجی را انتخاب می‌کند", options.direct == DirectChain.PSIPHON) { pick(DirectChain.PSIPHON) }
+        }
+        note?.let { SNote(it, tone = LocalSx.current.warn) }
+    }
+}
+
+/** Which Lantern network the Lantern row runs: lantern-box configs or Unbounded volunteer peers. */
+@Composable
+internal fun LanternViaSection() {
+    val context = LocalContext.current
+    val store = remember(context) { ChainOptionsStore.get(context) }
+    val options by store.options.collectAsStateWithLifecycle()
+    var note by remember { mutableStateOf<String?>(null) }
+    fun pick(next: LanternVia) {
+        store.update { it.copy(lantern = next) }
+        note = if (EngineChoice.reapplyIfSelected(context, EngineChoice.LANTERN_CORE)) null else BLOCKED_NOTE
+    }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SGroup("شبکهٔ Lantern", footer = "با انتخاب ردیف Lantern در فهرست موتورها، همین حالت اجرا می‌شود.") {
+            SRadioRow("lantern-box", "کانفیگ lantern-box که گردانندهٔ سرور داده", options.lantern == LanternVia.BOX) { pick(LanternVia.BOX) }
+            RowDivider()
+            SRadioRow("Unbounded", "پراکسی‌های داوطلب WebRTC (سرور هماهنگ‌کننده و خروجی خودتان)", options.lantern == LanternVia.UNBOUNDED) { pick(LanternVia.UNBOUNDED) }
+        }
+        note?.let { SNote(it, tone = LocalSx.current.warn) }
+    }
 }
