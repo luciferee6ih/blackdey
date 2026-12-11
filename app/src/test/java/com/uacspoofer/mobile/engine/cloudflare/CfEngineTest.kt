@@ -124,5 +124,37 @@ class CfEngineTest {
             CfXrayConfig.build(bad, socksPort = 10808)
         }
     }
-}
 
+    @Test
+    fun warpOverVlessDialsWireGuardThroughTheWorker() {
+        val s = CfEngineSettings(
+            connectionType = CfConnectionType.WARP,
+            warpOverVless = true,
+            workerHost = "app.user.workers.dev",
+            uuid = sampleUuid,
+            cleanIps = listOf("104.17.148.22"),
+            warpAccount = sampleWarp,
+        )
+        val root = JSONObject(CfXrayConfig.build(s, socksPort = 10808))
+        val outs = root.getJSONArray("outbounds")
+        val all = (0 until outs.length()).map { outs.getJSONObject(it) }
+        val carrier = all.single { it.optString("tag") == CfXrayConfig.WARP_CARRIER_TAG }
+        assertEquals("vless", carrier.getString("protocol"))
+        assertEquals("104.17.148.22", carrier.getJSONObject("settings").getString("address"))
+        val wg = all.filter { it.optString("protocol") == "wireguard" }
+        assertTrue(wg.isNotEmpty())
+        wg.forEach {
+            val sockopt = it.getJSONObject("streamSettings").getJSONObject("sockopt")
+            assertEquals(CfXrayConfig.WARP_CARRIER_TAG, sockopt.getString("dialerProxy"))
+            assertFalse(it.getJSONObject("streamSettings").has("finalmask"))
+        }
+        // The carrier is not a balancer member (only proxy-N are).
+        assertFalse(carrier.getString("tag").startsWith("proxy"))
+        // Off: no carrier, no dialerProxy.
+        val plain = JSONObject(CfXrayConfig.build(s.copy(warpOverVless = false), socksPort = 10808)).getJSONArray("outbounds")
+        assertFalse((0 until plain.length()).any { plain.getJSONObject(it).optString("tag") == CfXrayConfig.WARP_CARRIER_TAG })
+        assertNotNull(CfWarpOverVless.problem(s.copy(workerHost = "")))
+        assertEquals(null, CfWarpOverVless.problem(s))
+        assertTrue(CfWarpOverVless.isOn(s))
+    }
+}

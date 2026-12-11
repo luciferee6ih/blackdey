@@ -138,6 +138,7 @@ internal fun PowSettingsScreen(onBack: () -> Unit, onOpenCountries: () -> Unit =
         header = { PowCompactHeader(accent = accent, onBack = onBack) },
     ) {
         item { PowLivePathButton(accent = accent, onClick = { pathVisible = true }) }
+        item { com.uacspoofer.mobile.ui.shell.PowChainCard() }
         item { IranDirectQuickCard() }
         item { PowSettingsPanel(onOpenCountries) }
     }
@@ -355,16 +356,8 @@ private fun PowSettingsPanel(onOpenCountries: () -> Unit) {
                     onSelect = { store.save(settings.copy(scanMode = it)) },
                 )
                 PowRowDivider()
-                PowPickerRow(
-                    icon = Icons.Outlined.Public,
-                    label = homeText("Exit", "خروجی"),
-                    sheetTitle = homeText("Exit", "خروجی"),
-                    choices = exits,
-                    selectedId = settings.exitMode,
-                    accent = accent,
-                    onSelect = { store.save(settings.copy(exitMode = it)) },
-                )
-                PowRowDivider()
+                // The exit (WARP / Psiphon / Psiphon over WARP) is picked by the engine row and the
+                // chain card at the top of this page, not here.
                 // Psiphon and Psiphon + WARP exit through Psiphon's EgressRegion, each with its
                 // own remembered country; WARP alone exits where Cloudflare puts it.
                 ExitCountryRow(

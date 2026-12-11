@@ -418,7 +418,11 @@ internal class CfConnectionCoordinator(private val service: VpnService) {
     private fun isAlive(proc: Process?): Boolean = proc != null && runCatching { proc.isAlive }.getOrDefault(false)
 
     private fun buildLabel(prefs: CfEngineSettings): String {
-        val base = prefs.connectionType.labelFa
+        val base = if (prefs.connectionType == CfConnectionType.WARP && prefs.warpOverVless) {
+            "VLESS → WARP"
+        } else {
+            prefs.connectionType.labelFa
+        }
         val exit = when (prefs.exitMode) {
             CfExitMode.SELF -> ""
             CfExitMode.PSIPHON -> if (prefs.exitRegion.isNotEmpty()) " → Psiphon (${prefs.exitRegion})" else " → Psiphon"

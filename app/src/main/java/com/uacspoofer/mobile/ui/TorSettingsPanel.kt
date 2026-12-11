@@ -88,6 +88,7 @@ internal fun TorSettingsScreen(onBack: () -> Unit, onOpenCountries: () -> Unit =
             )
         },
     ) {
+        item { com.uacspoofer.mobile.ui.shell.TorChainCard() }
         item { IranDirectQuickCard() }
         item { TorSettingsPanel(onOpenCountries) }
     }

@@ -18,6 +18,8 @@ internal object CfXrayConfig {
     const val EXIT_TAG = "exit"
     const val EXIT_DIALER_TAG = "exit-dialer"
     const val CHAIN_INBOUND_TAG = "chain-in"
+    /** The VLESS outbound that carries WARP when [CfEngineSettings.warpOverVless] is on. */
+    const val WARP_CARRIER_TAG = "warp-carrier"
 
     fun build(
         settings: CfEngineSettings,
@@ -40,9 +42,11 @@ internal object CfXrayConfig {
         }
         val usesExternalExit = settings.exitMode == CfExitMode.PSIPHON || settings.exitMode == CfExitMode.TOR
 
+        val overVless = settings.connectionType == CfConnectionType.WARP && settings.warpOverVless
+        val carrier = if (overVless) buildWarpCarrier(settings) else null
         val proxyOutbounds = when (settings.connectionType) {
             CfConnectionType.VLESS -> buildVlessOutbounds(settings)
-            CfConnectionType.WARP -> buildWarpOutbounds(settings)
+            CfConnectionType.WARP -> buildWarpOutbounds(settings, carrierTag = carrier?.optString("tag"))
         }
         require(proxyOutbounds.isNotEmpty()) { "no proxy outbounds generated" }
 
@@ -57,6 +61,7 @@ internal object CfXrayConfig {
             )
         }
         proxyOutbounds.forEach { outbounds.put(it) }
+        carrier?.let { outbounds.put(it) }
         outbounds.put(
             JSONObject()
                 .put("tag", "dns-out")
@@ -304,7 +309,19 @@ internal object CfXrayConfig {
         return list
     }
 
-    private fun buildWarpOutbounds(settings: CfEngineSettings): List<JSONObject> {
+    /**
+     * WARP over VLESS: one VLESS outbound (tag [WARP_CARRIER_TAG]) built from the worker fields.
+     * It prefers the first clean IP over the worker host, since a worker's own hostname is the
+     * first thing a filter blocks. WireGuard is UDP: the VLESS server must relay UDP (XUDP) for
+     * the handshake to pass.
+     */
+    private fun buildWarpCarrier(settings: CfEngineSettings): JSONObject {
+        val all = buildVlessOutbounds(settings)
+        val pick = all.getOrElse(1) { all.first() }
+        return pick.put("tag", WARP_CARRIER_TAG)
+    }
+
+    private fun buildWarpOutbounds(settings: CfEngineSettings, carrierTag: String? = null): List<JSONObject> {
         val account = settings.warpAccount
             ?: throw IllegalStateException("ابتدا حساب رایگان WARP را ثبت کنید")
         val endpoints = settings.warpEndpoints.map { it.trim() }.filter { it.isNotEmpty() }
@@ -318,10 +335,13 @@ internal object CfXrayConfig {
 
         return endpoints.mapIndexed { i, ep ->
             val stream = JSONObject()
-            if (isDomain(endpointHost(ep))) {
-                stream.put("sockopt", JSONObject().put("domainStrategy", "UseIP"))
-            }
-            if (obfuscated || isDomain(endpointHost(ep))) {
+            val sockopt = JSONObject()
+            if (isDomain(endpointHost(ep))) sockopt.put("domainStrategy", "UseIP")
+            // Over VLESS, WireGuard's packets ride inside the carrier; noise packets would only
+            // be extra payload there, so they are left out.
+            if (carrierTag != null) sockopt.put("dialerProxy", carrierTag)
+            if (sockopt.length() > 0) stream.put("sockopt", sockopt)
+            if (carrierTag == null && (obfuscated || isDomain(endpointHost(ep)))) {
                 val noisePackets = JSONArray()
                     .put(JSONObject().put("rand", "10-30").put("delay", "10-16"))
                     .put(JSONObject().put("rand", "30-80").put("delay", "10-16"))

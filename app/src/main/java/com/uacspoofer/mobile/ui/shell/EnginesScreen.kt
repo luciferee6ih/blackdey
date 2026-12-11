@@ -63,7 +63,6 @@ private fun EngineChoice.icon(): androidx.compose.ui.graphics.vector.ImageVector
     EngineChoice.AUTO -> SubEngines.AUTO_ICON
     EngineChoice.WARP -> SubEngines.NUR.icon
     EngineChoice.PSIPHON -> SubEngines.ABR.icon
-    EngineChoice.PSIPHON_WARP -> Icons.Outlined.Layers
     else -> mode?.icon ?: SubEngines.AUTO_ICON
 }
 
@@ -81,7 +80,12 @@ internal fun EnginesScreen(onBack: () -> Unit, onOpen: (Route) -> Unit, contentP
     val mode by remember(context) { EngineModeStore.get(context) }.mode.collectAsStateWithLifecycle()
     val pow by remember(context) { PowEngineStore.get(context) }.settings.collectAsStateWithLifecycle()
     val location by LocationState.current.collectAsStateWithLifecycle()
-    val selected = EngineChoice.current(auto.enabled, mode, pow.exitMode)
+    val chainStore = remember(context) {
+        EngineChoice.migrateSavedChain(context)
+        com.uacspoofer.mobile.simorgh.ChainOptionsStore.get(context)
+    }
+    val chains by chainStore.options.collectAsStateWithLifecycle()
+    val selected = EngineChoice.current(auto.enabled, mode, pow.exitMode, chains)
     val connected = location.connection == ConnectionState.CONNECTED
     var toast by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(toast) { if (toast != null) { kotlinx.coroutines.delay(2_400L); toast = null } }
@@ -92,7 +96,8 @@ internal fun EnginesScreen(onBack: () -> Unit, onOpen: (Route) -> Unit, contentP
             toast = "برای تغییر موتور، اول اتصال را قطع کنید"
             return
         }
-        addonPrompt = missingAddons(context, choice.mode).firstOrNull()
+        val runs = com.uacspoofer.mobile.simorgh.ChainOptionsStore.get(context).snapshot().resolve(choice)?.mode ?: choice.mode
+        addonPrompt = missingAddons(context, runs).firstOrNull()
     }
     addonPrompt?.let { addon ->
         SConfirmDialog(
@@ -132,16 +137,19 @@ internal fun EnginesScreen(onBack: () -> Unit, onOpen: (Route) -> Unit, contentP
             item(key = "list-h", contentType = "header") { SectionTitle("انتخاب دستی") }
             item(key = "list", contentType = "list") {
                 Column(Modifier.fillMaxWidth().sxCard(sx)) {
-                    val manual = EngineChoice.entries.filter { it != EngineChoice.AUTO }
+                    val manual = EngineChoice.manual()
                     manual.forEachIndexed { i, choice ->
                         if (i > 0) RowDivider(56.dp)
-                        val running = connected && !auto.enabled && choice.mode != null && location.engine == choice.mode &&
-                            (choice.powExit == null || choice.powExit == pow.exitMode)
+                        val running = connected && !auto.enabled && choice.mode != null &&
+                            EngineChoice.current(false, location.engine, pow.exitMode, chains) == choice
                         ChoiceRow(
                             choice = choice,
                             selected = choice == selected,
                             running = running,
-                            onSettings = { onOpen(settingsRouteFor(choice.mode)) },
+                            onSettings = {
+                                if (choice == EngineChoice.WARP || choice == EngineChoice.PSIPHON) PowSettingsFocus.row = choice
+                                onOpen(settingsRouteFor(choice.mode))
+                            },
                         ) { pick(choice) }
                     }
                 }

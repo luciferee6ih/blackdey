@@ -216,7 +216,10 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: Blackdey-addons
-          path: ${{ runner.temp }}/addons-out/*.apk
+          # addons.json (id, abi, size, SHA-256) goes next to the APKs wherever they are hosted.
+          path: |
+            ${{ runner.temp }}/addons-out/*.apk
+            ${{ runner.temp }}/addons-out/addons.json
           retention-days: 14
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
