@@ -53,9 +53,11 @@ enum class EngineChoice(
          * a row left out of this array is appended at the end in declaration order.
          */
         val MANUAL_ORDER: List<EngineChoice> = listOf(
-            XRAY, V2, WARP, PSIPHON, DIRECT, TOR, CLOUDFLARE, GEPH, LANTERN_CORE, OPERA, FLUXCORE,
-            OPENRUNG, SSTP, AMNEZIA, OUTLINE, OPENVPN, WIREGUARD, FIREFOX, SNOWFLAKE_CORE,
-            UNBOUNDED_CORE, DONATED_QUIC_CORE, DNSTT_CORE,
+            // Owner's order (2026-12-11): V2, Xray, Firefox VPN, Windscribe, WARP, Psiphon, Geph.
+            V2, XRAY, FIREFOX, WIREGUARD, WARP, PSIPHON, GEPH,
+            // Then: serverless / no-config engines first, own-config engines next, last resorts at the end.
+            DIRECT, CLOUDFLARE, OPERA, FLUXCORE, TOR, SNOWFLAKE_CORE, LANTERN_CORE, OPENRUNG, SSTP,
+            OPENVPN, AMNEZIA, OUTLINE, DONATED_QUIC_CORE, UNBOUNDED_CORE, DNSTT_CORE,
         )
 
         /** The manual rows in [MANUAL_ORDER] (Auto excluded, each row once). */
