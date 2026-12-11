@@ -2,95 +2,65 @@ package com.uacspoofer.mobile.ui.shell
 
 import androidx.compose.foundation.background
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
-import kotlin.math.max
+import androidx.compose.ui.graphics.lerp
 
 /*
- * The three designs. Blackdey keeps the colours as they are. Aurora brings back the old app's night
- * palette (violet, mint, rose) with its soft aurora glow. Liquid Glass turns cards and the bottom bar
- * into frosted, see-through panes over a coloured backdrop. Every page reads these through LocalSx,
+ * The two designs. The default keeps the Blackdey colours as they are. «رابط کاربری ۲» brings back
+ * the old app's palette: navy (dark), true black (AMOLED) or off-white (light) pages, flat cards
+ * with a hairline border, and violet as the default accent. Every page reads these through LocalSx,
  * so all screens follow the chosen design.
  */
 
-private val AURORA_VIOLET = Color(0xFF7C6CF2)
-private val AURORA_MINT = Color(0xFF4FE3C1)
-private val AURORA_ROSE = Color(0xFFFF6B8B)
+/** Old app violet; the default accent of design 2 when the user has not picked one. */
+internal val CLASSIC_VIOLET = Color(0xFF7C6CF2)
+private val CLASSIC_VIOLET_LIGHT = Color(0xFF5E4FE0)
 
 internal fun SxColors.withDesign(p: ShellPrefs): SxColors = when (p.design) {
     UiDesign.BLACKDEY -> this
-    UiDesign.AURORA -> aurora(p)
-    UiDesign.GLASS -> glass()
+    UiDesign.CLASSIC -> classic(p)
 }.copy(design = p.design)
 
-private fun SxColors.aurora(p: ShellPrefs): SxColors {
-    // The user's own accent wins; the default green becomes the old violet.
+private fun SxColors.classic(p: ShellPrefs): SxColors {
+    if (p.skin == Skin.MONO) return this
     val customAccent = p.accent != ShellPrefs.DEFAULT_ACCENT
-    return if (light) {
-        val accent = if (customAccent) this.accent else Color(0xFF5E4FE0)
-        copy(
-            bgTop = Color(0xFFF4F2FF), bgBottom = Color(0xFFEFFAF7),
-            surface = Color.White, surfaceHigh = Color(0xFFF0EEFB), stroke = Color(0xFFE4E1F5),
-            text = Color(0xFF1A1838), textDim = Color(0xFF64627E), textFaint = Color(0xFF9C9AB2),
-            accent = accent, onAccent = Color.White, good = Color(0xFF0B9A74),
-            nav = Color.White, mapSea = Color(0xFFE6E3FA), mapLand = Color.White, mapBorder = Color(0xFFE6E3FA),
-        )
-    } else {
-        val accent = if (customAccent) this.accent else AURORA_VIOLET
-        copy(
-            bgTop = Color(0xFF07091A), bgBottom = Color(0xFF0D1030),
-            surface = Color(0xFF13163A), surfaceHigh = Color(0xFF1C2050), stroke = Color(0xFF262A5C),
-            text = Color(0xFFF5F6FF), textDim = Color(0xFFB0B3D6), textFaint = Color(0xFF7A7DA6),
-            accent = accent, onAccent = Color.White, good = AURORA_MINT, warn = Color(0xFFFFB547), bad = AURORA_ROSE,
-            nav = Color(0xFF0C0E28), mapSea = Color(0xFF0B0E2A), mapLand = Color(0xFF2A2E62), mapBorder = Color(0xFF0B0E2A),
-        )
+    val amoled = p.skin == Skin.AMOLED
+    return when {
+        light -> {
+            val accent = if (customAccent) this.accent else CLASSIC_VIOLET_LIGHT
+            copy(
+                bgTop = Color(0xFFF5F5F2), bgBottom = Color(0xFFF5F5F2),
+                surface = Color.White, surfaceHigh = Color(0xFFEDEDE8), stroke = Color(0xFFE6E6E1),
+                text = Color(0xFF16191D), textDim = Color(0xFF5F6670), textFaint = Color(0xFF9AA0A8),
+                accent = accent, onAccent = Color.White,
+                good = Color(0xFF0B9A74), warn = Color(0xFFE07B00), bad = Color(0xFFD93B30),
+                nav = Color.White, mapSea = Color(0xFFE3E7EE), mapLand = Color.White, mapBorder = Color(0xFFE3E7EE),
+            )
+        }
+        amoled -> {
+            val accent = if (customAccent) this.accent else lerp(CLASSIC_VIOLET, Color.White, 0.08f)
+            copy(
+                bgTop = Color(0xFF050505), bgBottom = Color(0xFF050505),
+                surface = Color(0xFF141416), surfaceHigh = Color(0xFF202024), stroke = Color(0xFF26262B),
+                text = Color(0xFFF5F5F7), textDim = Color(0xFF9C9CA3), textFaint = Color(0xFF64646B),
+                accent = accent, onAccent = Color.White,
+                good = Color(0xFF30D158), warn = Color(0xFFFF9F0A), bad = Color(0xFFFF453A),
+                nav = Color(0xFF101013), mapSea = Color(0xFF0C0D12), mapLand = Color(0xFF26272E), mapBorder = Color(0xFF0C0D12),
+            )
+        }
+        else -> {
+            val accent = if (customAccent) this.accent else lerp(CLASSIC_VIOLET, Color.White, 0.08f)
+            copy(
+                bgTop = Color(0xFF0B1220), bgBottom = Color(0xFF0B1220),
+                surface = Color(0xFF151E2C), surfaceHigh = Color(0xFF1C2738), stroke = Color(0xFF223047),
+                text = Color(0xFFEEF2F7), textDim = Color(0xFF9AA6B8), textFaint = Color(0xFF5F6B7E),
+                accent = accent, onAccent = Color.White,
+                good = Color(0xFF3FD1AE), warn = Color(0xFFFFA43A), bad = Color(0xFFFF6B66),
+                nav = Color(0xFF111A28), mapSea = Color(0xFF0E1626), mapLand = Color(0xFF263349), mapBorder = Color(0xFF0E1626),
+            )
+        }
     }
 }
 
-private fun SxColors.glass(): SxColors {
-    val r = max(radius.value, 22f).dp
-    return if (light) {
-        copy(
-            bgTop = Color(0xFFE6EDF8), bgBottom = Color(0xFFF5EFFA),
-            surface = Color.White.copy(alpha = 0.62f), surfaceHigh = Color.White.copy(alpha = 0.46f),
-            stroke = Color.White.copy(alpha = 0.85f), radius = r,
-            nav = Color.White.copy(alpha = 0.55f),
-        )
-    } else {
-        copy(
-            bgTop = Color(0xFF0A0F1E), bgBottom = Color(0xFF151A34),
-            surface = Color.White.copy(alpha = 0.075f), surfaceHigh = Color.White.copy(alpha = 0.12f),
-            stroke = Color.White.copy(alpha = 0.16f), radius = r,
-            nav = Color(0xFF101528).copy(alpha = 0.6f),
-            mapSea = Color(0xFF0E1428), mapLand = Color(0xFF2B3352), mapBorder = Color(0xFF0E1428),
-        )
-    }
-}
-
-/** Page background for the chosen design: flat for Blackdey, glow or coloured backdrop for the others. */
-internal fun Modifier.sxBackdrop(sx: SxColors): Modifier = when (sx.design) {
-    UiDesign.BLACKDEY -> this.background(sx.bgTop)
-    UiDesign.AURORA -> this
-        .background(Brush.verticalGradient(listOf(sx.bgTop, sx.bgBottom)))
-        .drawBehind {
-            val a = if (sx.light) 0.16f else 0.28f
-            glow(AURORA_VIOLET.copy(alpha = a), Offset(size.width * 0.15f, size.height * 0.08f), size.width * 0.8f)
-            glow(AURORA_MINT.copy(alpha = a * 0.8f), Offset(size.width * 0.95f, size.height * 0.32f), size.width * 0.7f)
-            glow(AURORA_ROSE.copy(alpha = a * 0.6f), Offset(size.width * 0.3f, size.height * 0.85f), size.width * 0.75f)
-        }
-    UiDesign.GLASS -> this
-        .background(Brush.verticalGradient(listOf(sx.bgTop, sx.bgBottom)))
-        .drawBehind {
-            val a = if (sx.light) 0.30f else 0.34f
-            glow(sx.accent.copy(alpha = a), Offset(size.width * 0.85f, size.height * 0.12f), size.width * 0.75f)
-            glow(Color(0xFF4F8DF7).copy(alpha = a), Offset(size.width * 0.05f, size.height * 0.45f), size.width * 0.8f)
-            glow(Color(0xFFF0588A).copy(alpha = a * 0.75f), Offset(size.width * 0.75f, size.height * 0.9f), size.width * 0.7f)
-        }
-}
-
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.glow(color: Color, center: Offset, radius: Float) {
-    drawCircle(Brush.radialGradient(listOf(color, color.copy(alpha = 0f)), center = center, radius = radius), radius = radius, center = center)
-}
+/** Page background for the chosen design (both are flat). */
+internal fun Modifier.sxBackdrop(sx: SxColors): Modifier = this.background(sx.bgTop)

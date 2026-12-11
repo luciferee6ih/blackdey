@@ -159,6 +159,8 @@ class MainActivity : ComponentActivity() {
         // Geph's helper engine (account and exit-list questions) has nothing to do once the
         // app is out of sight: stop it now instead of letting it idle in the background.
         com.uacspoofer.mobile.engine.geph.GephEngine.onAppBackground()
+        // A launcher icon picked in Personalize is switched only now, out of sight.
+        com.uacspoofer.mobile.ui.shell.AppIconSwitcher.applyPending(this)
     }
 
     override fun onNewIntent(intent: Intent) {

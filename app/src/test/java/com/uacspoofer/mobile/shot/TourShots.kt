@@ -20,6 +20,9 @@ import com.uacspoofer.mobile.ui.shell.LocalSx
 import com.uacspoofer.mobile.ui.shell.ShellPrefsStore
 import com.uacspoofer.mobile.ui.shell.SimorghShellTheme
 import com.uacspoofer.mobile.ui.shell.Skin
+import com.uacspoofer.mobile.ui.shell.UiDesign
+import com.uacspoofer.mobile.ui.shell.ClassicHomeTab
+import com.uacspoofer.mobile.ui.shell.ClassicEnginesScreen
 import com.uacspoofer.mobile.ui.tour.OnboardingHost
 import com.uacspoofer.mobile.ui.tour.TourNav
 import com.uacspoofer.mobile.ui.tour.TourState
@@ -53,8 +56,8 @@ class TourShots {
         return s
     }
 
-    private fun shot(name: String, dark: Boolean = false, english: Boolean = false, ms: Long = 3_600, content: @Composable () -> Unit) {
-        ShellPrefsStore.get(app).update { it.copy(skin = if (dark) Skin.DARK else Skin.LIGHT) }
+    private fun shot(name: String, dark: Boolean = false, english: Boolean = false, ms: Long = 3_600, design: UiDesign = UiDesign.BLACKDEY, content: @Composable () -> Unit) {
+        ShellPrefsStore.get(app).update { it.copy(skin = if (dark) Skin.DARK else Skin.LIGHT, design = design) }
         LanguageStore.get(app).set(if (english) DrawerLanguage.ENGLISH else DrawerLanguage.PERSIAN)
         rule.mainClock.autoAdvance = false
         rule.setContent {
@@ -69,7 +72,7 @@ class TourShots {
             Thread.sleep(40)
             t += 100
         }
-        rule.onRoot().captureRoboImage("build/shots/$name.png")
+        rule.onRoot().captureRoboImage((System.getProperty("simorgh.shots.dir")?.let { "$it/tour" } ?: "build/shots") + "/$name.png")
     }
 
     private val pad = PaddingValues(16.dp, 30.dp, 16.dp, 110.dp)
@@ -122,5 +125,23 @@ class TourShots {
     @Test fun channel() = shot("tour-19-channel") {
         home()
         OnboardingHost(androidx.compose.runtime.remember { tourAt("channel") }, ready = true, nav = nav)
+    }
+
+    // «رابط کاربری ۲»: the same steps find the same parts on its home and engine grid.
+    @Composable private fun home2() = ClassicHomeTab(ConnectionState.DISCONNECTED, {}, {}, {}, {}, {}, {}, PaddingValues(bottom = 110.dp), 24.dp)
+
+    @Test fun connectDesign2() = shot("tour-20-connect-design2", design = UiDesign.CLASSIC) {
+        home2()
+        OnboardingHost(androidx.compose.runtime.remember { tourAt("connect") }, ready = true, nav = nav)
+    }
+
+    @Test fun locationDesign2Dark() = shot("tour-21-location-design2-dark", dark = true, design = UiDesign.CLASSIC) {
+        home2()
+        OnboardingHost(androidx.compose.runtime.remember { tourAt("location") }, ready = true, nav = nav)
+    }
+
+    @Test fun engineAutoDesign2() = shot("tour-22-engine-auto-design2", design = UiDesign.CLASSIC) {
+        ClassicEnginesScreen({}, pad)
+        OnboardingHost(androidx.compose.runtime.remember { tourAt("engine_auto") }, ready = true, nav = nav)
     }
 }

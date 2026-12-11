@@ -13,12 +13,28 @@ enum class AnimLevel(val fa: String) { FULL("کامل"), REDUCED("کم"), OFF("�
 /** Hero look behind the power button. */
 enum class HeroStyle(val fa: String) { ARCS("سه کمان"), SOLID("یک‌رنگ"), MINIMAL("ساده"), IMAGE("عکس") }
 enum class LogoChoice(val fa: String) { SHIELD("سپر"), ROCKET("موشک"), BIRD("سیمرغ"), CUSTOM("سفارشی") }
-/** The three app designs: Blackdey (default), Aurora (the old app look), Liquid Glass. */
-enum class UiDesign(val fa: String) { BLACKDEY("بلک‌دی"), AURORA("شفق"), GLASS("شیشه‌ای") }
+/**
+ * The two app designs: the default Blackdey UI and «رابط کاربری ۲», the old app's layout (dome and
+ * power ring, floating glass tab bar, engine cubes). Older saved values (Aurora, Liquid Glass) read
+ * as the default.
+ */
+enum class UiDesign(val fa: String) { BLACKDEY("رابط کاربری پیش‌فرض"), CLASSIC("رابط کاربری ۲") }
+
+/**
+ * Launcher icon. Each one is an activity-alias in the manifest; only the chosen alias is enabled.
+ * The artwork is a placeholder (the current Blackdey icon in three treatments) until the final
+ * images are supplied.
+ */
+enum class AppIcon(val fa: String, val alias: String) {
+    DEFAULT("بلک‌دی", ".ui.LauncherDefault"),
+    MIDNIGHT("نیمه‌شب", ".ui.LauncherMidnight"),
+    MONO("تک‌رنگ", ".ui.LauncherMono"),
+}
 enum class GlassStyle(val fa: String) { OFF("خاموش"), SOFT("ملایم"), LIQUID("مایع") }
+/** Home cards in their default order. The small ones pair up two to a row (see homeRows). */
 enum class HomeCard(val fa: String) {
     LOCATION("مکان انتخابی"), SHORTCUTS("مکان هوشمند و اخیر"), MAP("نقشه"), SPEED("دانلود و آپلود"),
-    TIME("زمان محافظت"), ENGINE("موتور اتصال"), USAGE("مصرف داده"), AUTOCONNECT("اتصال خودکار"),
+    TIME("زمان محافظت"), USAGE("مصرف داده"), AUTOCONNECT("اتصال خودکار"), ENGINE("موتور اتصال"),
 }
 
 @Immutable
@@ -38,8 +54,8 @@ data class ShellPrefs(
     /** Map pan/pulse. Still capped by the power mode (SAVER: pan only, ULTRA: static). */
     val mapAnim: Boolean = true,
     val cards: List<HomeCard> = HomeCard.entries.toList(),
-    /** Usage and auto-connect live in other screens now; they stay optional on home. */
     val hidden: Set<HomeCard> = DEFAULT_HIDDEN,
+    val appIcon: AppIcon = AppIcon.DEFAULT,
 ) {
     val textScale: Float get() = TEXT_SCALES[textStep.coerceIn(0, 3)]
 
@@ -48,7 +64,7 @@ data class ShellPrefs(
         const val DEFAULT_ACCENT = 0xFF1F7A5C
         /** The 1.0.2 default; stored prefs with it move to the new default. */
         const val OLD_DEFAULT_ACCENT = 0xFF3ED6B0
-        val DEFAULT_HIDDEN = setOf(HomeCard.USAGE, HomeCard.AUTOCONNECT)
+        val DEFAULT_HIDDEN = emptySet<HomeCard>()
         val ACCENTS = listOf(DEFAULT_ACCENT, 0xFF4F8DF7, 0xFF8B6CF6, 0xFFF0588A, 0xFFF98D3A, 0xFFF2C14E, 0xFF3CC6E8, 0xFF9CCB5A)
         val TEXT_SCALES = listOf(0.92f, 1f, 1.08f, 1.16f)
     }
@@ -101,10 +117,15 @@ class ShellPrefsStore private constructor(context: Context) {
             .putBoolean(KEY_MAP_ANIM, next.mapAnim)
             .putString(KEY_CARDS, next.cards.joinToString(",") { it.name })
             .putString(KEY_HIDDEN, next.hidden.joinToString(",") { it.name })
+            .putString(KEY_APP_ICON, next.appIcon.name)
             .apply()
     }
 
-    fun reset() = update { ShellPrefs(anim = if (lowRam) AnimLevel.REDUCED else AnimLevel.FULL) }
+    /**
+     * Back to the default look. The design, the app icon and the language are choices, not looks,
+     * so they stay as they are (the icon change would also need the app to restart its launcher entry).
+     */
+    fun reset() = update { ShellPrefs(anim = if (lowRam) AnimLevel.REDUCED else AnimLevel.FULL, design = it.design, appIcon = it.appIcon, logo = it.logo) }
 
     private fun read(): ShellPrefs = runCatching {
         val cards = prefs.getString(KEY_CARDS, null)?.split(',')?.mapNotNull { n -> HomeCard.entries.firstOrNull { it.name == n } }
@@ -126,6 +147,7 @@ class ShellPrefsStore private constructor(context: Context) {
             cards = cards,
             hidden = prefs.getString(KEY_HIDDEN, null)?.split(',')?.mapNotNull { n -> HomeCard.entries.firstOrNull { it.name == n } }?.toSet()
                 ?: ShellPrefs.DEFAULT_HIDDEN,
+            appIcon = enumOr(prefs.getString(KEY_APP_ICON, null), AppIcon.DEFAULT),
         )
     }.getOrDefault(ShellPrefs())
 
@@ -147,6 +169,7 @@ class ShellPrefsStore private constructor(context: Context) {
         private const val KEY_LOGO = "logo"
         private const val KEY_GLASS_STYLE = "glass_style"
         private const val KEY_MAP_ANIM = "map_anim"
+        private const val KEY_APP_ICON = "app_icon"
         private val writer = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "shell-prefs").apply { isDaemon = true } }
         @Volatile private var instance: ShellPrefsStore? = null
         fun get(context: Context): ShellPrefsStore = instance ?: synchronized(this) {

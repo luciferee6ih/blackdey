@@ -15,6 +15,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -169,21 +170,54 @@ fun PowerButton(state: ConnectionState, diameter: Dp, onClick: () -> Unit, modif
         ConnectionState.CONNECTING, ConnectionState.DISCONNECTING -> sx.textDim
         ConnectionState.DISCONNECTED -> if (sx.light) Color(0xFF9AA19F) else Color(0xFFC3CCCF)
     }
-    val iconColor = iconTarget // instant: the icon must match the state the moment it changes
     StateHaptics(state, view)
     val style = sx.button
     val connected = state == ConnectionState.CONNECTED
     val baseDisc = if (sx.light) Color.White else Color(0xFF24414C)
     // SOFT: white/slate disc (ExpressVPN). FILLED: accent disc once connected.
     // RING: hollow disc with a state-coloured ring. PLAIN: flat disc, no shadow.
-    val disc = when {
+    val discTarget = when {
         style == ButtonStyle.FILLED && connected -> sx.accent
         style == ButtonStyle.RING -> sx.bgTop
         else -> baseDisc
     }
-    val glyph = if (style == ButtonStyle.FILLED && connected) sx.onAccent else iconColor
+    val glyphTarget = if (style == ButtonStyle.FILLED && connected) sx.onAccent else iconTarget
+    // State morph: colours cross-fade quickly (short enough that the button never shows a
+    // stale state), and the disc pops once when the tunnel comes up.
+    val morph: androidx.compose.animation.core.AnimationSpec<Color> =
+        if (sx.anim == AnimLevel.OFF) androidx.compose.animation.core.snap() else tween(240)
+    val disc by androidx.compose.animation.animateColorAsState(discTarget, morph, label = "disc")
+    val glyph by androidx.compose.animation.animateColorAsState(glyphTarget, morph, label = "glyph")
+    val iconColor by androidx.compose.animation.animateColorAsState(iconTarget, morph, label = "ringColor")
+    val pop = remember { androidx.compose.animation.core.Animatable(1f) }
+    val lastState = remember { arrayOf(state) }
+    LaunchedEffect(state) {
+        val was = lastState[0]
+        lastState[0] = state
+        if (sx.anim != AnimLevel.OFF && was != state && (state == ConnectionState.CONNECTED || state == ConnectionState.DISCONNECTED)) {
+            pop.snapTo(if (state == ConnectionState.CONNECTED) 0.9f else 0.96f)
+            pop.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.45f, stiffness = 380f))
+        }
+    }
+    // Connecting: the disc breathes. Only composed while connecting with full animations, so
+    // nothing runs when idle, connected, or with animations reduced or off.
+    val breathe: State<Float> = if (busy && sx.anim == AnimLevel.FULL) {
+        rememberInfiniteTransition(label = "power-breathe").animateFloat(
+            1f, 0.955f,
+            infiniteRepeatable(tween(850, easing = androidx.compose.animation.core.FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "b",
+        )
+    } else {
+        remember { mutableStateOf(1f) }
+    }
     val ring = diameter + 14.dp
     val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val press by androidx.compose.animation.core.animateFloatAsState(
+        if (pressed && sx.anim != AnimLevel.OFF) 0.94f else 1f,
+        androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = if (pressed) 1500f else 450f),
+        label = "power-press",
+    )
     // The whole circle (disc + spinner ring) is the touch target and carries the semantics.
     Box(
         modifier
@@ -214,6 +248,11 @@ fun PowerButton(state: ConnectionState, diameter: Dp, onClick: () -> Unit, modif
         Box(
             Modifier
                 .size(diameter)
+                .graphicsLayer {
+                    val s = pop.value * breathe.value * press
+                    scaleX = s
+                    scaleY = s
+                }
                 .shadow(if (style == ButtonStyle.PLAIN || style == ButtonStyle.RING) 0.dp else 10.dp, CircleShape, clip = true)
                 .background(disc)
                 .then(if (style == ButtonStyle.RING) Modifier.border(3.dp, iconColor, CircleShape) else Modifier)

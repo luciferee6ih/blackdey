@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Backgrounds of the alternative launcher icons (placeholders, see ic_launcher_midnight/mono). -->
+    <color name="ic_launcher_background_midnight">#0B1220</color>
+    <color name="ic_launcher_background_mono">#1A1A1A</color>
+</resources>

@@ -46,6 +46,10 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.AbsoluteAlignment
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.zIndex
@@ -109,14 +113,17 @@ fun HomeTab(
     onOpenEngines: () -> Unit,
     contentPadding: PaddingValues,
     topInset: Dp = 0.dp,
+    onOpenSettings: () -> Unit = {},
+    onOpenPersonalize: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val sx = LocalSx.current
     val prefs by remember(context) { ShellPrefsStore.get(context) }.prefsFlow.collectAsStateWithLifecycle()
     val location by LocationState.current.collectAsStateWithLifecycle()
-    val cards = remember(prefs.cards, prefs.hidden) { prefs.cards.filterNot { it in prefs.hidden } }
+    val cards = remember(prefs.cards, prefs.hidden) { homeRows(prefs.cards.filterNot { it in prefs.hidden }) }
     val listState = rememberLazyListState()
     val gap = if (sx.compact) 10.dp else 12.dp
+    val enter = rememberEnterClock()
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize().tourScrollHost(TourIds.HOST_HOME, listState),
@@ -124,33 +131,45 @@ fun HomeTab(
         verticalArrangement = Arrangement.spacedBy(gap),
     ) {
         item(key = "hero", contentType = "hero") {
-            HomeHero(state, topInset, onPrimary) { ShellPrefsStore.get(context).toggleTheme() }
+            HomeHero(state, topInset, onPrimary, { ShellPrefsStore.get(context).toggleTheme() }, onOpenSettings, onOpenPersonalize)
         }
         item(key = "status", contentType = "status") { StatusLine(state, location) }
-        var i = 0
-        while (i < cards.size) {
-            val card = cards[i]
-            val next = cards.getOrNull(i + 1)
-            val pair = (card == HomeCard.TIME && next == HomeCard.ENGINE) || (card == HomeCard.ENGINE && next == HomeCard.TIME) ||
-                (card == HomeCard.USAGE && next == HomeCard.AUTOCONNECT) || (card == HomeCard.AUTOCONNECT && next == HomeCard.USAGE)
-            if (pair && next != null) {
+        cards.forEachIndexed { index, row ->
+            val card = row.first()
+            val next = row.getOrNull(1)
+            if (next != null) {
                 item(key = "pair-${card.name}", contentType = "pair") {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                        Box(Modifier.weight(1f)) { HomeCardContent(card, state, location, listState, onConnect, onOpenLocations, onOpenEngines) }
-                        Box(Modifier.weight(1f)) { HomeCardContent(next, state, location, listState, onConnect, onOpenLocations, onOpenEngines) }
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).enterStagger(index, enter), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                        Box(Modifier.weight(1f)) { HomeCardContent(card, state, location, listState, onConnect, onOpenLocations, onOpenEngines, onOpenSettings) }
+                        Box(Modifier.weight(1f)) { HomeCardContent(next, state, location, listState, onConnect, onOpenLocations, onOpenEngines, onOpenSettings) }
                     }
                 }
-                i += 2
             } else {
                 item(key = card.name, contentType = card.name) {
-                    Box(Modifier.padding(horizontal = 16.dp).tourTarget(TourIds.homeCard(card.name))) {
-                        HomeCardContent(card, state, location, listState, onConnect, onOpenLocations, onOpenEngines)
+                    Box(Modifier.padding(horizontal = 16.dp).tourTarget(TourIds.homeCard(card.name)).enterStagger(index, enter)) {
+                        HomeCardContent(card, state, location, listState, onConnect, onOpenLocations, onOpenEngines, onOpenSettings)
                     }
                 }
-                i += 1
             }
         }
     }
+}
+
+/** The small cards (time, usage, auto-connect, engine) sit two to a row when they are next to each other. */
+internal fun homeRows(cards: List<HomeCard>): List<List<HomeCard>> {
+    val small = setOf(HomeCard.TIME, HomeCard.ENGINE, HomeCard.USAGE, HomeCard.AUTOCONNECT)
+    val rows = ArrayList<List<HomeCard>>()
+    var i = 0
+    while (i < cards.size) {
+        val card = cards[i]
+        val next = cards.getOrNull(i + 1)
+        if (card in small && next != null && next in small) {
+            rows += listOf(card, next); i += 2
+        } else {
+            rows += listOf(card); i += 1
+        }
+    }
+    return rows
 }
 
 @Composable
@@ -162,6 +181,7 @@ private fun HomeCardContent(
     onConnect: () -> Unit,
     onOpenLocations: () -> Unit,
     onOpenEngines: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     when (card) {
         HomeCard.LOCATION -> LocationCard(state, location, onOpenLocations)
@@ -178,7 +198,14 @@ private fun HomeCardContent(
 // ---------------------------------------------------------------- hero + status
 
 @Composable
-private fun HomeHero(state: ConnectionState, topInset: Dp, onPrimary: () -> Unit, onToggleTheme: () -> Unit) {
+private fun HomeHero(
+    state: ConnectionState,
+    topInset: Dp,
+    onPrimary: () -> Unit,
+    onToggleTheme: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenPersonalize: () -> Unit,
+) {
     val sx = LocalSx.current
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
         // Proportions of the approved mockup (412 dp wide): visible hero 238, button 118.
@@ -188,7 +215,12 @@ private fun HomeHero(state: ConnectionState, topInset: Dp, onPrimary: () -> Unit
         val button = (maxWidth * 0.29f).coerceIn(104.dp, 132.dp)
         val ring = button + 14.dp
         Box(Modifier.fillMaxWidth().height(heroH + ring / 2)) {
-            HeroArcs(state, Modifier.fillMaxWidth().height(heroH))
+            // The hero picture is the way into Personalize (tap anywhere on it but the buttons).
+            HeroArcs(
+                state,
+                Modifier.fillMaxWidth().height(heroH)
+                    .clickable(interactionSource = null, indication = null, onClickLabel = "شخصی‌سازی", onClick = onOpenPersonalize),
+            )
             // App name, top centre of the hero.
             Row(
                 Modifier.align(Alignment.TopCenter).padding(top = topInset + 14.dp),
@@ -201,11 +233,18 @@ private fun HomeHero(state: ConnectionState, topInset: Dp, onPrimary: () -> Unit
                 Spacer(Modifier.width(8.dp))
                 SText("بلک دی", size = 19.sp, weight = FontWeight.Bold, color = sx.text)
             }
+            // Palette on the left, settings gear on the right, in both languages.
             RoundIconButtonFlat(
                 Icons.Outlined.Palette,
                 onToggleTheme,
-                Modifier.align(Alignment.TopEnd).padding(top = topInset + 8.dp, end = 10.dp),
+                Modifier.align(AbsoluteAlignment.TopLeft).padding(top = topInset + 8.dp, start = 10.dp, end = 10.dp),
                 "تغییر پوسته",
+            )
+            RoundIconButtonFlat(
+                Icons.Outlined.Settings,
+                onOpenSettings,
+                Modifier.align(AbsoluteAlignment.TopRight).padding(top = topInset + 8.dp, start = 10.dp, end = 10.dp).tourTarget(TourIds.SETTINGS_GEAR),
+                "تنظیمات",
             )
             PowerButton(
                 state = state,
@@ -218,7 +257,7 @@ private fun HomeHero(state: ConnectionState, topInset: Dp, onPrimary: () -> Unit
 }
 
 @Composable
-private fun StatusLine(state: ConnectionState, location: CurrentLocation) {
+internal fun StatusLine(state: ConnectionState, location: CurrentLocation) {
     val sx = LocalSx.current
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 52.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         when (state) {
@@ -259,7 +298,7 @@ private fun StatusLine(state: ConnectionState, location: CurrentLocation) {
  * kept across in-session reconnects and screen changes (it is not composable state).
  */
 @Composable
-private fun SessionClock() {
+internal fun SessionClock() {
     val start by ConnectionStateStore.connectedSinceMs.collectAsStateWithLifecycle()
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
@@ -342,13 +381,13 @@ internal fun engineName(engine: EngineMode): String {
 
 // ---------------------------------------------------------------- cards
 
-private fun placeLabel(code: String, city: String?): String {
+internal fun placeLabel(code: String, city: String?): String {
     val country = countryName(code)
     return if (!city.isNullOrBlank() && country.isNotEmpty()) "$country - $city" else country
 }
 
 @Composable
-private fun LocationCard(state: ConnectionState, location: CurrentLocation, onOpenLocations: () -> Unit) {
+internal fun LocationCard(state: ConnectionState, location: CurrentLocation, onOpenLocations: () -> Unit) {
     val sx = LocalSx.current
     val code = location.stickyCode
     val mismatch = location.exitMismatchCode
@@ -371,8 +410,11 @@ private fun LocationCard(state: ConnectionState, location: CurrentLocation, onOp
         mismatch.isNotEmpty() -> { title = placeLabel(code, null); subtitle = "مکان انتخاب‌شده · خروجی واقعی: ${countryName(mismatch)}" }
         else -> { title = placeLabel(code, city); subtitle = if (state == ConnectionState.CONNECTED && !location.showingSelection) "مکان فعلی" else "مکان انتخاب‌شده" }
     }
+    val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val classic = sx.design == UiDesign.CLASSIC
     Row(
-        Modifier.fillMaxWidth().sxCard(sx).sxClick(onOpenLocations).padding(horizontal = 16.dp, vertical = 14.dp),
+        Modifier.fillMaxWidth().pressScale(press).sxCard(sx).sxClick(press, onOpenLocations)
+            .padding(horizontal = 16.dp, vertical = if (classic) 16.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (smart) {
@@ -385,7 +427,12 @@ private fun LocationCard(state: ConnectionState, location: CurrentLocation, onOp
             SText(subtitle, size = 12.5.sp, color = sx.textDim)
             SText(title, size = 17.sp, weight = FontWeight.Bold)
         }
-        if (state == ConnectionState.DISCONNECTED || state == ConnectionState.ERROR) {
+        if (classic) {
+            // Design 2: «تغییر» with a pin, always (like the old app).
+            SText("تغییر", size = 14.5.sp, weight = FontWeight.SemiBold, color = sx.text)
+            Spacer(Modifier.width(6.dp))
+            Icon(Icons.Outlined.LocationOn, null, tint = sx.text, modifier = Modifier.size(20.dp))
+        } else if (state == ConnectionState.DISCONNECTED || state == ConnectionState.ERROR) {
             SText("تغییر", size = 15.sp, weight = FontWeight.Bold, color = sx.accent)
         } else {
             Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = sx.textDim, modifier = Modifier.size(24.dp))
@@ -422,7 +469,7 @@ internal fun recentPlace(
 }
 
 @Composable
-private fun ShortcutTiles(onConnect: () -> Unit) {
+internal fun ShortcutTiles(onConnect: () -> Unit) {
     val context = LocalContext.current
     val sx = LocalSx.current
     val fastest by FastestRepository.state.collectAsStateWithLifecycle()
@@ -484,7 +531,8 @@ private fun ShortcutTile(
     onClick: () -> Unit,
 ) {
     val sx = LocalSx.current
-    Column(modifier.height(if (sx.compact) 100.dp else 108.dp).sxCard(sx).sxClick(onClick).padding(horizontal = 14.dp, vertical = 12.dp)) {
+    val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Column(modifier.height(if (sx.compact) 100.dp else 108.dp).pressScale(press).sxCard(sx).sxClick(press, onClick).padding(horizontal = 14.dp, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, tint = sx.accent, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
@@ -505,7 +553,7 @@ private fun ShortcutTile(
 }
 
 @Composable
-private fun MapCard(location: CurrentLocation, listState: LazyListState) {
+internal fun MapCard(location: CurrentLocation, listState: LazyListState) {
     val context = LocalContext.current
     val sx = LocalSx.current
     val home by ExitIpChecker.home.collectAsStateWithLifecycle()
@@ -605,10 +653,10 @@ private fun MapPingRow(connected: Boolean) {
 }
 
 @Immutable
-private data class Bars(val values: List<Float>)
+internal data class Bars(val values: List<Float>)
 
 @Composable
-private fun WeekBars(bars: Bars, modifier: Modifier = Modifier) {
+internal fun WeekBars(bars: Bars, modifier: Modifier = Modifier) {
     val sx = LocalSx.current
     val on = sx.accent
     val off = sx.stroke
@@ -637,11 +685,16 @@ private fun ProtectedCard() {
     val data by remember(context) { ProtectedTimeStore.get(context) }.days.collectAsStateWithLifecycle()
     // Recomputed once a minute while a session runs; nothing else ticks here.
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(data.sessionStartMs) {
+    val statLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(data.sessionStartMs, statLifecycle) {
         now = System.currentTimeMillis()
-        while (data.sessionStartMs > 0) {
-            delay(60_000L)
-            now = System.currentTimeMillis()
+        if (data.sessionStartMs <= 0) return@LaunchedEffect
+        // Minute tick only while the app is shown; it catches up as soon as the app opens again.
+        statLifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            while (true) {
+                now = System.currentTimeMillis()
+                delay(60_000L)
+            }
         }
     }
     val days = remember(data, now / 60_000L) { data.lastDays(now) }
@@ -679,7 +732,8 @@ private fun EngineCard(state: ConnectionState, location: CurrentLocation, onOpen
             }
         }
     }
-    Column(Modifier.fillMaxWidth().height(96.dp).sxCard(sx).sxClick(onOpenEngines).padding(horizontal = 14.dp, vertical = 12.dp)) {
+    val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Column(Modifier.fillMaxWidth().height(96.dp).pressScale(press).sxCard(sx).sxClick(press, onOpenEngines).padding(horizontal = 14.dp, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             SText("موتور اتصال", size = 13.sp, color = sx.textDim, modifier = Modifier.weight(1f))
             Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = sx.textDim, modifier = Modifier.size(20.dp))

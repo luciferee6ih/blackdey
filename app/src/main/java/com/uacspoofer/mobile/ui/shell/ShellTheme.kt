@@ -5,6 +5,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.lifecycle.compose.currentStateAsState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -100,6 +103,8 @@ data class SxColors(
     /** User switch for map motion; the power mode still caps it (see [mapMotionFor]). */
     val mapAnim: Boolean = true,
     val design: UiDesign = UiDesign.BLACKDEY,
+    /** Glass intensity (0..1) of the bottom bar and other see-through chrome. */
+    val glass: Float = 0.6f,
 )
 
 val LocalSx = staticCompositionLocalOf { lightColors(ShellPrefs(), AnimLevel.FULL) }
@@ -154,7 +159,12 @@ fun SimorghShellTheme(content: @Composable () -> Unit) {
     val initialPower = remember(context) { PowerMode.current(context) }
     val power by powerFlow.collectAsStateWithLifecycle(initialPower)
     val systemDark = isSystemInDarkTheme()
-    val anim = animLevelFor(power, prefs.anim)
+    // The system "remove animations" switch (animator duration scale 0) turns every shell
+    // animation off. Read again whenever the app comes back to the front.
+    val lifecycleState by androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val resumed = lifecycleState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+    val systemNoAnim = remember(context, resumed) { systemAnimationsOff(context) }
+    val anim = if (systemNoAnim) AnimLevel.OFF else animLevelFor(power, prefs.anim)
     val colors = remember(prefs, systemDark, anim) {
         when (prefs.skin) {
             Skin.SYSTEM -> if (systemDark) darkColors(prefs, false, anim) else lightColors(prefs, anim)
@@ -162,7 +172,7 @@ fun SimorghShellTheme(content: @Composable () -> Unit) {
             Skin.DARK -> darkColors(prefs, false, anim)
             Skin.AMOLED -> darkColors(prefs, true, anim)
             Skin.MONO -> monoColors(prefs, anim)
-        }.copy(hero = prefs.hero, mapAnim = prefs.mapAnim).withDesign(prefs)
+        }.copy(hero = prefs.hero, mapAnim = prefs.mapAnim, glass = prefs.glass).withDesign(prefs)
     }
     // Every page (including the engine settings and tool pages) draws with these colours.
     remember(colors) { com.uacspoofer.mobile.ui.theme.UacThemeState.override = colors.toPagePalette(); 0 }
@@ -216,6 +226,11 @@ private fun vazirTypography(): androidx.compose.material3.Typography {
     )
 }
 
+/** True when the user turned animations off in the system settings (animator duration scale 0). */
+fun systemAnimationsOff(context: android.content.Context): Boolean = runCatching {
+    android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+}.getOrDefault(false)
+
 /**
  * The three power modes drive every animation in the shell:
  * BALANCED = what the user picked, SAVER = at most REDUCED (one-shot motion, nothing infinite),
@@ -268,16 +283,13 @@ fun SText(
 
 fun Modifier.sxCard(sx: SxColors, shape: Shape = RoundedCornerShape(sx.radius), highlight: Boolean = false): Modifier =
     this
-        .then(if (sx.light && sx.design != UiDesign.GLASS) Modifier.shadow(1.5.dp, shape, clip = true, ambientColor = CARD_SHADOW, spotColor = CARD_SHADOW) else Modifier.clip(shape))
+        .then(if (sx.light) Modifier.shadow(if (sx.design == UiDesign.CLASSIC) 3.dp else 1.5.dp, shape, clip = true, ambientColor = CARD_SHADOW, spotColor = CARD_SHADOW) else Modifier.clip(shape))
         .background(if (highlight) lerp(sx.surface, sx.accent, 0.08f) else sx.surface)
         .then(
             when {
                 highlight -> Modifier.border(1.dp, sx.accent.copy(alpha = 0.45f), shape)
-                sx.design == UiDesign.GLASS -> Modifier.border(
-                    1.dp,
-                    androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.White.copy(alpha = if (sx.light) 0.95f else 0.28f), Color.White.copy(alpha = if (sx.light) 0.35f else 0.06f))),
-                    shape,
-                )
+                // Design 2: flat cards with a hairline border, like the old app.
+                sx.design == UiDesign.CLASSIC -> Modifier.border(1.dp, sx.stroke, shape)
                 else -> Modifier
             },
         )
@@ -288,6 +300,29 @@ private val CARD_SHADOW = Color(0x33000000)
 fun Modifier.sxClick(onClick: () -> Unit): Modifier {
     val source = remember { MutableInteractionSource() }
     return this.clickable(interactionSource = source, indication = ripple(), onClick = onClick)
+}
+
+/** Click that shares [source] with a [pressScale] placed earlier in the chain. */
+@Composable
+fun Modifier.sxClick(source: MutableInteractionSource, onClick: () -> Unit): Modifier =
+    this.clickable(interactionSource = source, indication = ripple(), onClick = onClick)
+
+/**
+ * The card sinks a little while a finger is on it. Put it BEFORE the card's background in the
+ * chain (so the whole card scales) and pass the same [source] to [sxClick]. One short spring per
+ * touch; nothing runs while idle, and nothing at all with animations off.
+ */
+@Composable
+fun Modifier.pressScale(source: MutableInteractionSource, pressed: Float = 0.965f): Modifier {
+    val sx = LocalSx.current
+    if (sx.anim == AnimLevel.OFF) return this
+    val down by source.collectIsPressedAsState()
+    val scale by androidx.compose.animation.core.animateFloatAsState(
+        if (down) pressed else 1f,
+        androidx.compose.animation.core.spring(dampingRatio = 0.62f, stiffness = if (down) 1400f else 420f),
+        label = "press",
+    )
+    return this.graphicsLayer { scaleX = scale; scaleY = scale }
 }
 
 @Composable
