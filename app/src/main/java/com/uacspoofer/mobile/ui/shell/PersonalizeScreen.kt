@@ -306,16 +306,7 @@ fun PersonalizeScreen(onBack: () -> Unit, contentPadding: PaddingValues) {
         // ---- app icon
         item(key = "icon-t") { SectionTitle("آیکون برنامه") }
         item(key = "icon") {
-            Row(Modifier.fillMaxWidth().sxCard(sx).padding(vertical = 14.dp, horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                AppIcon.entries.forEach { icon ->
-                    AppIconOption(icon, icon == p.appIcon) {
-                        if (icon != p.appIcon) {
-                            store.update { it.copy(appIcon = icon) }
-                            AppIconSwitcher.request(context, icon)
-                        }
-                    }
-                }
-            }
+            AppIconGrid()
         }
         item(key = "icon-f") {
             SText("آیکون تازه بعد از بستن برنامه روی صفحه‌ی گوشی نشان داده می‌شود.", size = 12.sp, color = sx.textFaint, maxLines = 2, modifier = Modifier.padding(horizontal = 8.dp))
@@ -527,15 +518,43 @@ private fun DesignThumb(design: UiDesign, modifier: Modifier) {
     }
 }
 
-/** One launcher icon to pick (placeholder art until the final icons are supplied). */
+/** The launcher icons, three to a row; shared by Personalize and the Settings page. */
+@Composable
+internal fun AppIconGrid(modifier: Modifier = Modifier) {
+    val sx = LocalSx.current
+    val context = LocalContext.current
+    val store = remember(context) { ShellPrefsStore.get(context) }
+    val p by store.prefsFlow.collectAsStateWithLifecycle()
+    Column(modifier.fillMaxWidth().sxCard(sx).padding(vertical = 12.dp, horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        AppIcon.entries.chunked(3).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                row.forEach { icon ->
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        AppIconOption(icon, icon == p.appIcon) {
+                            if (icon != p.appIcon) {
+                                store.update { it.copy(appIcon = icon) }
+                                AppIconSwitcher.request(context, icon)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** One launcher icon to pick. */
 @Composable
 private fun AppIconOption(icon: AppIcon, selected: Boolean, onClick: () -> Unit) {
     val sx = LocalSx.current
     val context = LocalContext.current
     val res = when (icon) {
         AppIcon.DEFAULT -> com.uacspoofer.mobile.R.mipmap.ic_launcher
-        AppIcon.MIDNIGHT -> com.uacspoofer.mobile.R.mipmap.ic_launcher_midnight
-        AppIcon.MONO -> com.uacspoofer.mobile.R.mipmap.ic_launcher_mono
+        AppIcon.SHIELD -> com.uacspoofer.mobile.R.mipmap.ic_launcher_icon1
+        AppIcon.POWER -> com.uacspoofer.mobile.R.mipmap.ic_launcher_icon2
+        AppIcon.PRISM -> com.uacspoofer.mobile.R.mipmap.ic_launcher_icon3
+        AppIcon.NEON -> com.uacspoofer.mobile.R.mipmap.ic_launcher_icon4
+        AppIcon.NIGHT -> com.uacspoofer.mobile.R.mipmap.ic_launcher_icon5
     }
     // Adaptive icons are not drawable by painterResource; rasterise once.
     val bitmap = remember(res) {
@@ -707,5 +726,17 @@ private fun MiniPower(style: ButtonStyle, filled: Boolean, size: androidx.compos
             tint = if (style == ButtonStyle.SOFT || style == ButtonStyle.FILLED) sx.onAccent else sx.accent,
             modifier = Modifier.size(size * 0.5f),
         )
+    }
+}
+
+/** «آیکون برنامه» from Settings: the same picker as in Personalize, on its own page. */
+@Composable
+internal fun AppIconPage(onBack: () -> Unit) {
+    val sx = LocalSx.current
+    SubPage(title = "آیکون برنامه", subtitle = "آیکون بلک‌دی روی صفحهٔ گوشی", onBack = onBack) {
+        item(key = "grid") { AppIconGrid() }
+        item(key = "note") {
+            SText("آیکون تازه بعد از بستن برنامه روی صفحه‌ی گوشی نشان داده می‌شود. آیکون‌ها با شکل آیکون گوشی (گرد یا چهارگوش) و آیکون‌های تک‌رنگ اندروید ۱۳ جور می‌شوند.", size = 12.sp, color = sx.textFaint, maxLines = 4, modifier = Modifier.padding(horizontal = 8.dp))
+        }
     }
 }

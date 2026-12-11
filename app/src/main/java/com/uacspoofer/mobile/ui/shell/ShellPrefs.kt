@@ -26,9 +26,23 @@ enum class UiDesign(val fa: String) { BLACKDEY("طراحی ۱"), CLASSIC("طرا
  * images are supplied.
  */
 enum class AppIcon(val fa: String, val alias: String) {
-    DEFAULT("بلک‌دی", ".ui.LauncherDefault"),
-    MIDNIGHT("نیمه‌شب", ".ui.LauncherMidnight"),
-    MONO("تک‌رنگ", ".ui.LauncherMono"),
+    /** The red tulip, unchanged. */
+    DEFAULT("لاله", ".ui.LauncherDefault"),
+    SHIELD("سپر سیمرغ", ".ui.LauncherIcon1"),
+    POWER("دکمهٔ سیمرغ", ".ui.LauncherIcon2"),
+    PRISM("سیمرغ هندسی", ".ui.LauncherIcon3"),
+    NEON("نئون", ".ui.LauncherIcon4"),
+    NIGHT("شب پرستاره", ".ui.LauncherIcon5"),
+    ;
+
+    companion object {
+        /**
+         * Aliases older builds shipped (placeholder art). Kept in the manifest, showing the
+         * default icon, so a phone that had one enabled never ends up without a launcher entry;
+         * the switcher turns them off on the next pick.
+         */
+        val LEGACY_ALIASES = listOf(".ui.LauncherMidnight", ".ui.LauncherMono")
+    }
 }
 /** Bottom bar of design 1: flat or frosted. (The liquid-glass pill was removed for now; a saved value reads as frosted.) */
 enum class GlassStyle(val fa: String) { OFF("خاموش"), SOFT("ملایم") }

@@ -45,6 +45,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Apps
 import java.util.Date
 import java.text.DateFormat
 import kotlinx.coroutines.withContext
@@ -251,6 +252,15 @@ internal fun SettingsScreen(
                         isPersian = isPersian,
                         showDivider = false,
                         onClick = { onOpen(com.uacspoofer.mobile.ui.shell.Route.PERSONALIZE) },
+                    )
+                    SettingsHairline()
+                    SettingsNavRow(
+                        icon = Icons.Outlined.Apps,
+                        title = "آیکون برنامه",
+                        summary = "لاله یا یکی از آیکون‌های سیمرغ برای صفحهٔ گوشی",
+                        isPersian = isPersian,
+                        showDivider = false,
+                        onClick = { onOpen(com.uacspoofer.mobile.ui.shell.Route.APP_ICON) },
                     )
                     SettingsHairline()
                     SettingsNavRow(

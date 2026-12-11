@@ -39,9 +39,9 @@ object AppIconSwitcher {
                 PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
                 PackageManager.DONT_KILL_APP,
             )
-            AppIcon.entries.filter { it != icon }.forEach { other ->
+            (AppIcon.entries.filter { it != icon }.map { it.alias } + AppIcon.LEGACY_ALIASES).forEach { other ->
                 pm.setComponentEnabledSetting(
-                    ComponentName(context.packageName, namespace + other.alias),
+                    ComponentName(context.packageName, namespace + other),
                     PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
                     PackageManager.DONT_KILL_APP,
                 )
