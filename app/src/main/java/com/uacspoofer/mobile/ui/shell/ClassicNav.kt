@@ -7,6 +7,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -191,7 +192,8 @@ internal fun ClassicNavBar(
                             .fillMaxHeight()
                             .pressScale(press, 0.9f)
                             .semantics { this.selected = on; role = Role.Tab }
-                            .sxClick(press) { onSelect(i) },
+                            // The sliding bubble is the feedback; a ripple would spill past the pill's round ends.
+                            .clickable(interactionSource = press, indication = null) { onSelect(i) },
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {

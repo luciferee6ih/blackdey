@@ -1,6 +1,5 @@
 {
  "exact": {
-  "Tor و شبکه‌های رله": "Tor and relay networks",
   "آیکون برنامه": "App icon",
   "آیکون تازه بعد از بستن برنامه روی صفحه‌ی گوشی نشان داده می‌شود.": "The new icon appears on your home screen after you close the app.",
   "آی‌پی‌های سالم کلودفلر روی همین شبکه": "Working Cloudflare IPs on this network",
@@ -24,7 +23,9 @@
   "زیاد": "High",
   "سایر": "Other",
   "سریع‌ترین DNS برای پینگ پایین بازی": "Fastest DNS for low game ping",
+  "سطح‌ها و متن": "Surfaces and text",
   "سه کمان و نوار صاف": "Three arcs, flat bar",
+  "شبکه‌های رله و Tor": "Relay networks and Tor",
   "شدت شیشه": "Glass intensity",
   "عکس کوچک و بهینه ذخیره می‌شود و روی باتری اثری ندارد. با لمس عکس بالای صفحه‌ی اصلی هم به این صفحه می‌آیید.": "The picture is stored small and optimised and does not affect the battery. Tapping the picture at the top of home also opens this page.",
   "لوگوی شروع برنامه": "Splash logo",

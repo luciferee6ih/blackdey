@@ -112,7 +112,7 @@ fun PersonalizeScreen(onBack: () -> Unit, contentPadding: PaddingValues) {
                     SText("پیش‌نمایش زنده", size = 16.sp, weight = FontWeight.Bold)
                     SText(p.design.fa, size = 12.5.sp, color = sx.textDim)
                     SText(
-                        listOf(p.skin.fa, accentName(p.accent), "دکمه", p.button.fa).map { com.uacspoofer.mobile.ui.i18n.I18n.tr(it) }
+                        listOf(skinLabel(p.skin), accentName(p.accent, p.design), "دکمه", p.button.fa).map { com.uacspoofer.mobile.ui.i18n.I18n.tr(it) }
                             .let { (a, b, c, d) -> "$a · $b · $c $d" },
                         size = 12.5.sp, color = sx.textDim,
                     )
@@ -153,7 +153,7 @@ fun PersonalizeScreen(onBack: () -> Unit, contentPadding: PaddingValues) {
                     Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).sxClick { store.update { it.copy(skin = s) } }.padding(vertical = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         SkinSwatch(s, on)
                         Spacer(Modifier.height(6.dp))
-                        SText(s.fa, size = 11.5.sp, color = if (on) sx.accent else sx.textDim, weight = if (on) FontWeight.Bold else FontWeight.Normal)
+                        SText(skinLabel(s), size = 11.5.sp, color = if (on) sx.accent else sx.textDim, weight = if (on) FontWeight.Bold else FontWeight.Normal)
                     }
                 }
             }
@@ -161,17 +161,19 @@ fun PersonalizeScreen(onBack: () -> Unit, contentPadding: PaddingValues) {
 
         // ---- main colour
         item(key = "accent-t") {
-            SectionTitle("رنگ اصلی") { SText(accentName(p.accent), size = 12.5.sp, color = sx.textDim) }
+            SectionTitle("رنگ اصلی") { SText(accentName(p.accent, p.design), size = 12.5.sp, color = sx.textDim) }
         }
         item(key = "accent") {
             Column(Modifier.fillMaxWidth().sxCard(sx).graphicsLayer { alpha = if (mono) 0.4f else 1f }) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     ShellPrefs.ACCENTS.forEach { a ->
                         val on = a == p.accent
+                        // Design 2 replaces the default accent with its violet; show the colour the user really gets.
+                        val shown = if (a == ShellPrefs.DEFAULT_ACCENT && p.design == UiDesign.CLASSIC) CLASSIC_VIOLET else Color(a)
                         Box(
                             Modifier.size(34.dp)
-                                .border(2.dp, if (on) Color(a) else Color.Transparent, CircleShape)
-                                .padding(4.dp).clip(CircleShape).background(Color(a))
+                                .border(2.dp, if (on) shown else Color.Transparent, CircleShape)
+                                .padding(4.dp).clip(CircleShape).background(shown)
                                 .then(if (mono) Modifier else Modifier.sxClick { store.update { it.copy(accent = a) } }),
                             contentAlignment = Alignment.Center,
                         ) { if (on) Icon(Icons.Outlined.Check, null, tint = Color.White, modifier = Modifier.size(15.dp)) }
@@ -627,7 +629,18 @@ private fun GradientSlider(value: Float, track: Brush, onChange: (Float) -> Unit
     }
 }
 
-private fun accentName(accent: Long): String = ACCENT_NAMES[ShellPrefs.ACCENTS.indexOf(accent)] ?: "سفارشی"
+/** Theme names; in English "روشن" would read as the switch word "On", so the skins have their own. */
+private fun skinLabel(skin: Skin): String = if (!com.uacspoofer.mobile.ui.i18n.I18n.english) skin.fa else when (skin) {
+    Skin.SYSTEM -> "System"
+    Skin.LIGHT -> "Light"
+    Skin.DARK -> "Dark"
+    Skin.AMOLED -> "Black"
+    Skin.MONO -> "B&W"
+}
+
+private fun accentName(accent: Long, design: UiDesign): String =
+    if (accent == ShellPrefs.DEFAULT_ACCENT && design == UiDesign.CLASSIC) "پیش‌فرض"
+    else ACCENT_NAMES[ShellPrefs.ACCENTS.indexOf(accent)] ?: "سفارشی"
 
 private val ACCENT_NAMES: Map<Int, String> = mapOf(0 to "فیروزه‌ای", 1 to "آبی", 2 to "بنفش", 3 to "صورتی", 4 to "نارنجی", 5 to "زرد", 6 to "آسمانی", 7 to "سبز")
 
@@ -645,7 +658,7 @@ private fun SliderRow(title: String, value: String, current: Float, range: Close
     }
     Slider(
         value = local, onValueChange = { local = it }, onValueChangeFinished = { onChange(local) }, valueRange = range,
-        colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = sx.accent, inactiveTrackColor = sx.surfaceHigh),
+        colors = SliderDefaults.colors(thumbColor = sx.accent, activeTrackColor = sx.accent, inactiveTrackColor = sx.surfaceHigh),
     )
     Row {
         SText(start, size = 11.sp, color = sx.textFaint, modifier = Modifier.weight(1f))

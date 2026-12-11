@@ -21,6 +21,9 @@ import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -137,16 +140,20 @@ private fun SpeedTile(
         }
         Spacer(Modifier.height(if (sx.compact) 10.dp else 14.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
-                // Numbers and units read left to right in both languages.
-                SText(
-                    formatShown(shown, unit),
-                    size = 21.sp, weight = FontWeight.Bold,
-                    color = if (connected) sx.text else sx.textFaint, ltr = true, latin = true,
-                )
-                Spacer(Modifier.width(4.dp))
-                SText(unit.label, size = 12.sp, color = sx.textDim, ltr = true, latin = true, modifier = Modifier.padding(bottom = 3.dp))
+            // Number then unit, left to right in both languages ("12.4 KB/s"); the group sits at
+            // the start of the card (right in Persian) and the activity dot at the end.
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    SText(
+                        formatShown(shown, unit),
+                        size = 21.sp, weight = FontWeight.Bold,
+                        color = if (connected) sx.text else sx.textFaint, ltr = true, latin = true,
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    SText(unit.label, size = 12.sp, color = sx.textDim, ltr = true, latin = true, modifier = Modifier.padding(bottom = 3.dp))
+                }
             }
+            Spacer(Modifier.weight(1f))
             Box(
                 Modifier.size(8.dp).clip(CircleShape)
                     .background(if (active) tint else sx.textFaint.copy(alpha = 0.5f)),

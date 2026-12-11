@@ -61,7 +61,7 @@ import com.uacspoofer.mobile.simorgh.auto.AutoEngineStore
 /** Sections of the cube grid. Engines added later without a section land in «سایر». */
 private enum class CubeSection(val fa: String) {
     FREE("بدون کانفیگ و رایگان"),
-    RELAY("Tor و شبکه‌های رله"),
+    RELAY("شبکه‌های رله و Tor"),
     CHAIN("زنجیره‌ها"),
     OWN("با حساب یا کانفیگ خودتان"),
     OTHER("سایر"),
@@ -298,7 +298,7 @@ private fun EngineCube(
             }
         }
         Column(Modifier.align(Alignment.BottomStart).padding(top = 54.dp, end = 8.dp)) {
-            SText(title, size = 16.sp, weight = FontWeight.Bold, ltr = titleLtr, maxLines = 2)
+            SText(title, size = 16.sp, weight = FontWeight.Bold, ltr = titleLtr, latin = titleLtr, maxLines = 2)
             Spacer(Modifier.height(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(6.dp).clip(CircleShape).background(statusColor))

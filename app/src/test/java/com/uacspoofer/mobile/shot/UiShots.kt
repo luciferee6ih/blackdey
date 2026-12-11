@@ -74,8 +74,8 @@ class UiShots {
     @Config(qualifiers = "w412dp-h1900dp-xhdpi") @Test fun engines2DarkFa() = shot("engines2-dark-fa", UiDesign.CLASSIC, true) { ClassicEnginesScreen({}, page) }
     @Config(qualifiers = "w412dp-h1900dp-xhdpi") @Test fun engines2LightFa() = shot("engines2-light-fa", UiDesign.CLASSIC, false) { ClassicEnginesScreen({}, page) }
     @Config(qualifiers = "w412dp-h1900dp-xhdpi") @Test fun engines2DarkEn() = shot("engines2-dark-en", UiDesign.CLASSIC, true, english = true) { ClassicEnginesScreen({}, page) }
-    @Config(qualifiers = "w412dp-h2600dp-xhdpi") @Test fun personalizeLightFa() = shot("personalize-light-fa", UiDesign.BLACKDEY, false) { PersonalizeScreen({}, page) }
-    @Config(qualifiers = "w412dp-h2600dp-xhdpi") @Test fun personalizeDarkFa() = shot("personalize-dark-fa", UiDesign.CLASSIC, true) { PersonalizeScreen({}, page) }
-    @Config(qualifiers = "w412dp-h2600dp-xhdpi") @Test fun personalizeLightEn() = shot("personalize-light-en", UiDesign.BLACKDEY, false, english = true) { PersonalizeScreen({}, page) }
-    @Config(qualifiers = "w412dp-h2600dp-xhdpi") @Test fun personalizeDarkEn() = shot("personalize-dark-en", UiDesign.CLASSIC, true, english = true) { PersonalizeScreen({}, page) }
+    @Config(qualifiers = "w412dp-h3600dp-xhdpi") @Test fun personalizeLightFa() = shot("personalize-light-fa", UiDesign.BLACKDEY, false) { PersonalizeScreen({}, page) }
+    @Config(qualifiers = "w412dp-h3600dp-xhdpi") @Test fun personalizeDarkFa() = shot("personalize-dark-fa", UiDesign.CLASSIC, true) { PersonalizeScreen({}, page) }
+    @Config(qualifiers = "w412dp-h3600dp-xhdpi") @Test fun personalizeLightEn() = shot("personalize-light-en", UiDesign.BLACKDEY, false, english = true) { PersonalizeScreen({}, page) }
+    @Config(qualifiers = "w412dp-h3600dp-xhdpi") @Test fun personalizeDarkEn() = shot("personalize-dark-en", UiDesign.CLASSIC, true, english = true) { PersonalizeScreen({}, page) }
 }

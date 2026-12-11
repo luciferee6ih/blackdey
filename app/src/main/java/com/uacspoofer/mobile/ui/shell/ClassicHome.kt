@@ -406,7 +406,8 @@ private fun ClassicStat(title: String, onClick: (() -> Unit)?, content: @Composa
             .then(if (onClick != null) Modifier.sxClick(press, onClick) else Modifier)
             .padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 14.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        // Fixed height so titles line up whether or not the card has a chevron.
+        Row(Modifier.height(22.dp), verticalAlignment = Alignment.CenterVertically) {
             SText(title, size = 13.5.sp, color = sx.textDim, modifier = Modifier.weight(1f))
             if (onClick != null) Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = sx.textFaint, modifier = Modifier.size(20.dp))
         }

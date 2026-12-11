@@ -190,8 +190,8 @@ private fun <T> CoroutineScope.launchCollect(flow: kotlinx.coroutines.flow.Flow<
     launch { flow.collect { block(it) } }
 }
 
-/** Country name in Persian (or English), from the platform's CLDR data. */
-fun countryName(code: String?, persian: Boolean = true): String {
+/** Country name in the app language (Persian or English), from the platform's CLDR data. */
+fun countryName(code: String?, persian: Boolean = !com.uacspoofer.mobile.ui.i18n.I18n.english): String {
     if (code.isNullOrEmpty()) return ""
     val cache = if (persian) countryNamesFa else countryNamesEn
     cache[code]?.let { return it }
