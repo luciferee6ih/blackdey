@@ -90,7 +90,9 @@ class PowEngineIsolationTest {
         assertEquals(EngineMode.SSTP, EngineMode.OPENRUNG.next())
         assertEquals(EngineMode.CLOUDFLARE, EngineMode.SSTP.next())
         assertEquals(EngineMode.V2, EngineMode.CLOUDFLARE.next())
-        assertEquals(EngineMode.XRAY_CF, EngineMode.V2.next())
+        assertEquals(EngineMode.URNETWORK, EngineMode.V2.next())
+        assertEquals(EngineMode.DIRECT_URNETWORK, EngineMode.URNETWORK.next())
+        assertEquals(EngineMode.XRAY_CF, EngineMode.DIRECT_URNETWORK.next())
     }
 
     @Test

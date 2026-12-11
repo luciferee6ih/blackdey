@@ -62,7 +62,11 @@ enum class EngineMode(
     /** Engine 23: Cloudflare (VLESS over HTTPS Worker + WARP) with optional Psiphon/Tor/Chain exit. */
     CLOUDFLARE("cloudflare", 23, "Cloudflare", "CLOUDFLARE"),
     /** Engine 24: V2, the user's own configs of every common protocol on sing-box (mihomo / juicity for the rest). */
-    V2("v2", 24, "V2", "V2");
+    V2("v2", 24, "V2", "V2"),
+    /** Engine 25: URnetwork, URnetwork's SOCKS5 proxy (liburnetwork.so) with the user's own account. */
+    URNETWORK("urnetwork", 25, "URnetwork", "URNET"),
+    /** Engine 26: URnetwork riding on DIRECT UAC (its servers are often slow or unreachable from Iran). */
+    DIRECT_URNETWORK("direct_urnetwork", 26, "DIRECT → URnetwork", "DIRECT>URNET");
 
     /** "Engine 3 - WARP UAC": the exported log header and anywhere an engine is named with its number. */
     val numberedLabel: String get() = "Engine $number - $label"
@@ -83,7 +87,7 @@ enum class EngineMode(
     val isSstp: Boolean get() = this == SSTP
     val isCloudflare: Boolean get() = this == CLOUDFLARE
     /** A chain engine (engine/chain): an outer leg's local SOCKS5 carries an inner core. */
-    val isChain: Boolean get() = this == WARP_PSIPHON || this == DIRECT_TOR || this == DIRECT_PSIPHON
+    val isChain: Boolean get() = this == WARP_PSIPHON || this == DIRECT_TOR || this == DIRECT_PSIPHON || this == DIRECT_URNETWORK
     /** A single-core engine: one core serving a loopback SOCKS5, run on the chain plumbing without hop 1. */
     val isSingleCore: Boolean get() = this in SINGLE_CORE
     /** Runs on the chain plumbing (engine/chain): the chains and the single-core engines. */
@@ -113,13 +117,15 @@ enum class EngineMode(
         OPENRUNG -> SSTP
         SSTP -> CLOUDFLARE
         CLOUDFLARE -> V2
-        V2 -> XRAY_CF
+        V2 -> URNETWORK
+        URNETWORK -> DIRECT_URNETWORK
+        DIRECT_URNETWORK -> XRAY_CF
     }
 
     fun toggled(): EngineMode = next()
 
     companion object {
-        private val SINGLE_CORE by lazy { setOf(DNSTT, DONATED_QUIC, UNBOUNDED, LANTERN, SNOWFLAKE, V2) }
+        private val SINGLE_CORE by lazy { setOf(DNSTT, DONATED_QUIC, UNBOUNDED, LANTERN, SNOWFLAKE, V2, URNETWORK) }
 
         /** The engine a saved id names, current or legacy (any case); null for anything else. */
         fun byId(raw: String?): EngineMode? {

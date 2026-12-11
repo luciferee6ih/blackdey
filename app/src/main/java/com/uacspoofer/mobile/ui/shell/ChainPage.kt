@@ -143,3 +143,14 @@ internal fun LanternPage(onBack: () -> Unit, onConnect: () -> Unit) {
         ChainPage(mode, onBack = onBack, onConnect = onConnect, header = { item(key = "lantern-via") { LanternViaSection() } })
     }
 }
+
+/** The URnetwork row's page: the chain-under option on top, then sign-in and status. */
+@Composable
+internal fun UrnetworkPage(onBack: () -> Unit, onConnect: () -> Unit) {
+    val context = LocalContext.current
+    val options by remember(context) { com.uacspoofer.mobile.simorgh.ChainOptionsStore.get(context) }.options.collectAsStateWithLifecycle()
+    val mode = if (options.urnetwork == com.uacspoofer.mobile.simorgh.UrnetworkUnder.DIRECT) EngineMode.DIRECT_URNETWORK else EngineMode.URNETWORK
+    androidx.compose.runtime.key(mode) {
+        ChainPage(mode, onBack = onBack, onConnect = onConnect, header = { item(key = "ur-under") { UrnetworkChainSection() } })
+    }
+}

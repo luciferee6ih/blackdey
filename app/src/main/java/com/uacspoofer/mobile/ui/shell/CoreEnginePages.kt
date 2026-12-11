@@ -95,6 +95,28 @@ internal fun LazyListScope.coreEngineInputs(mode: EngineMode) {
             }
         }
         EngineMode.V2 -> v2EngineInputs()
+        EngineMode.URNETWORK, EngineMode.DIRECT_URNETWORK -> {
+            val m = EngineMode.URNETWORK
+            item(key = "ur-user") {
+                CoreFieldEditor(
+                    m, com.uacspoofer.mobile.engine.urnetwork.UrnetworkSettings.FIELD_USER, title = "حساب URnetwork (ایمیل یا شماره)", hint = "you@example.com",
+                    footer = "حساب رایگان خودتان در ur.io. در برنامه هیچ حسابی از پیش نیست.",
+                )
+            }
+            item(key = "ur-pass") { CoreFieldEditor(m, com.uacspoofer.mobile.engine.urnetwork.UrnetworkSettings.FIELD_PASSWORD, title = "رمز", hint = "••••••", password = true) }
+            item(key = "ur-code") {
+                CoreFieldEditor(
+                    m, com.uacspoofer.mobile.engine.urnetwork.UrnetworkSettings.FIELD_AUTH_CODE, title = "کد ورود (اختیاری، به جای رمز)", hint = "auth code",
+                    footer = "اگر کد ورود یا JWT دارید، ایمیل و رمز لازم نیست.",
+                )
+            }
+            item(key = "ur-country") {
+                CoreFieldEditor(
+                    m, com.uacspoofer.mobile.engine.urnetwork.UrnetworkSettings.FIELD_COUNTRY, title = "کشور خروجی (اختیاری)", hint = "Germany",
+                    footer = "خالی: بهترین ارائه‌دهندهٔ در دسترس.",
+                )
+            }
+        }
         else -> Unit
     }
 }

@@ -9,7 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EngineChoiceChainTest {
-    private val chainModes = setOf(EngineMode.WARP_PSIPHON, EngineMode.DIRECT_TOR, EngineMode.DIRECT_PSIPHON)
+    private val chainModes = setOf(EngineMode.WARP_PSIPHON, EngineMode.DIRECT_TOR, EngineMode.DIRECT_PSIPHON, EngineMode.DIRECT_URNETWORK)
 
     @Test
     fun everyBaseEngineHasARowAndNoChainIsARow() {
@@ -29,7 +29,7 @@ class EngineChoiceChainTest {
         assertFalse(EngineChoice.AUTO in manual)
         assertEquals(
             listOf("V2", "Xray", "Firefox VPN", "Windscribe", "WARP", "Psiphon", "Geph",
-                "DIRECT UAC", "Cloudflare", "Opera Proxy", "Fluxcore", "Tor", "Tor Snowflake", "Lantern", "OpenRung",
+                "DIRECT UAC", "Cloudflare", "Opera Proxy", "Fluxcore", "Tor", "Tor Snowflake", "Lantern", "OpenRung", "URnetwork",
                 "SSTP Proxy", "OpenVPN", "Amnezia", "Outline", "Hysteria2 / TUIC", "DNS Tunnel"),
             manual.map { it.title },
         )
@@ -101,12 +101,19 @@ class EngineChoiceChainTest {
         assertEquals(EngineMode.UNBOUNDED, o.copy(lantern = LanternVia.UNBOUNDED).resolve(EngineChoice.LANTERN_CORE)?.mode)
         assertEquals(EngineChoice.LANTERN_CORE, EngineChoice.current(false, EngineMode.UNBOUNDED, "", o))
         assertEquals(EngineChoice.LANTERN_CORE to o.copy(lantern = LanternVia.UNBOUNDED), ChainOptions.migrate(EngineMode.UNBOUNDED, "", o))
+        // URnetwork: alone, over DIRECT from its own row, or from DIRECT UAC's row.
+        assertEquals(EngineMode.URNETWORK, o.resolve(EngineChoice.URNETWORK)?.mode)
+        assertEquals(EngineMode.DIRECT_URNETWORK, o.copy(urnetwork = UrnetworkUnder.DIRECT).resolve(EngineChoice.URNETWORK)?.mode)
+        assertEquals(EngineMode.DIRECT_URNETWORK, o.copy(direct = DirectChain.URNETWORK).resolve(EngineChoice.DIRECT)?.mode)
+        assertEquals(EngineChoice.URNETWORK, EngineChoice.current(false, EngineMode.DIRECT_URNETWORK, "", o))
+        assertEquals(EngineChoice.DIRECT, EngineChoice.current(false, EngineMode.DIRECT_URNETWORK, "", o.copy(direct = DirectChain.URNETWORK, directRow = true)))
     }
 
     @Test
     fun optionIdsRoundTrip() {
         DirectChain.entries.forEach { assertEquals(it, DirectChain.fromId(it.id)) }
         LanternVia.entries.forEach { assertEquals(it, LanternVia.fromId(it.id)) }
+        UrnetworkUnder.entries.forEach { assertEquals(it, UrnetworkUnder.fromId(it.id)) }
         PsiphonUnder.entries.forEach { assertEquals(it, PsiphonUnder.fromId(it.id)) }
         TorUnder.entries.forEach { assertEquals(it, TorUnder.fromId(it.id)) }
         WarpChain.entries.forEach { assertEquals(it, WarpChain.fromId(it.id)) }

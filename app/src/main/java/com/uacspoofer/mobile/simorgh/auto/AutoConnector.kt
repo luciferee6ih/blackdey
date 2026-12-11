@@ -115,6 +115,9 @@ object AutoConnector {
         EngineMode.UNBOUNDED -> 180000L
         EngineMode.DONATED_QUIC -> 150000L
         EngineMode.DNSTT -> 120000L
+        // Sign-in plus finding a provider; slower over DIRECT UAC.
+        EngineMode.URNETWORK -> 150_000L
+        EngineMode.DIRECT_URNETWORK -> 210_000L
         EngineMode.XRAY_CF -> 75_000L
     }
 

@@ -121,6 +121,7 @@ internal fun EngineMode.identityAccent(): Color = when (this) {
     EngineMode.DIRECT_TOR -> Color(0xFFD9A8F0)
     EngineMode.DIRECT_PSIPHON -> Color(0xFFF5D76E)
     EngineMode.DNSTT -> Color(0xFFB0B7C3)
+    EngineMode.URNETWORK, EngineMode.DIRECT_URNETWORK -> Color(0xFF2FB7A0)
     EngineMode.DONATED_QUIC -> Color(0xFF7FE3A2)
     EngineMode.UNBOUNDED -> Color(0xFFF49AC1)
     EngineMode.LANTERN -> Color(0xFFFFC857)
@@ -144,7 +145,7 @@ internal fun EngineMode.toHomeRemoteSlot(): HomeRemoteSlot = when (this) {
     EngineMode.AMNEZIA -> HomeRemoteSlot.Other
     EngineMode.OUTLINE -> HomeRemoteSlot.Other
     EngineMode.OPENVPN -> HomeRemoteSlot.Other
-    EngineMode.WARP_PSIPHON, EngineMode.DIRECT_TOR, EngineMode.DIRECT_PSIPHON, EngineMode.SNOWFLAKE, EngineMode.LANTERN, EngineMode.UNBOUNDED, EngineMode.DONATED_QUIC, EngineMode.DNSTT -> HomeRemoteSlot.Other
+    EngineMode.WARP_PSIPHON, EngineMode.DIRECT_TOR, EngineMode.DIRECT_PSIPHON, EngineMode.SNOWFLAKE, EngineMode.LANTERN, EngineMode.UNBOUNDED, EngineMode.DONATED_QUIC, EngineMode.DNSTT, EngineMode.URNETWORK, EngineMode.DIRECT_URNETWORK -> HomeRemoteSlot.Other
 }
 
 @Composable
@@ -169,6 +170,7 @@ private fun EngineMode.identityIcon(): ImageVector = when (this) {
     EngineMode.OPENVPN -> Icons.Outlined.VpnLock
     EngineMode.WARP_PSIPHON, EngineMode.DIRECT_TOR, EngineMode.DIRECT_PSIPHON -> Icons.Outlined.Route
     EngineMode.DNSTT -> Icons.Outlined.Dns
+    EngineMode.URNETWORK, EngineMode.DIRECT_URNETWORK -> Icons.Outlined.Hub
     EngineMode.DONATED_QUIC -> Icons.Outlined.Speed
     EngineMode.UNBOUNDED -> Icons.Outlined.Groups
     EngineMode.LANTERN -> Icons.Outlined.Lightbulb

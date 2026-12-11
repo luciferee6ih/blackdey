@@ -37,7 +37,9 @@ enum class DirectChain(val id: String) {
     /** Tor's WebTunnel bridges over DIRECT UAC ([EngineMode.DIRECT_TOR]). */
     TOR("tor"),
     /** Psiphon over DIRECT UAC ([EngineMode.DIRECT_PSIPHON]). */
-    PSIPHON("psiphon");
+    PSIPHON("psiphon"),
+    /** URnetwork over DIRECT UAC ([EngineMode.DIRECT_URNETWORK]). */
+    URNETWORK("urnetwork");
 
     companion object {
         fun fromId(raw: String?) = entries.firstOrNull { it.id == raw } ?: NONE
@@ -53,6 +55,16 @@ enum class LanternVia(val id: String) {
 
     companion object {
         fun fromId(raw: String?) = entries.firstOrNull { it.id == raw } ?: BOX
+    }
+}
+
+/** «لایهٔ زیر» of URnetwork: none, or DIRECT UAC (its servers are often slow or unreachable from Iran). */
+enum class UrnetworkUnder(val id: String) {
+    NONE("none"),
+    DIRECT("direct");
+
+    companion object {
+        fun fromId(raw: String?) = entries.firstOrNull { it.id == raw } ?: NONE
     }
 }
 
@@ -83,6 +95,7 @@ data class ChainOptions(
     /** A DIRECT → Tor / DIRECT → Psiphon mode was last picked through DIRECT UAC's row, not Tor's / Psiphon's. */
     val directRow: Boolean = false,
     val lantern: LanternVia = LanternVia.BOX,
+    val urnetwork: UrnetworkUnder = UrnetworkUnder.NONE,
 ) {
     /** The engine mode (and WARP UAC exit, when it is WARP UAC) that [choice] runs with these options. */
     fun resolve(choice: EngineChoice): Resolved? {
@@ -106,6 +119,11 @@ data class ChainOptions(
                 DirectChain.NONE -> Resolved(EngineMode.UAC_DIRECT, null)
                 DirectChain.TOR -> Resolved(EngineMode.DIRECT_TOR, null)
                 DirectChain.PSIPHON -> Resolved(EngineMode.DIRECT_PSIPHON, null)
+                DirectChain.URNETWORK -> Resolved(EngineMode.DIRECT_URNETWORK, null)
+            }
+            EngineChoice.URNETWORK -> when (urnetwork) {
+                UrnetworkUnder.NONE -> Resolved(EngineMode.URNETWORK, null)
+                UrnetworkUnder.DIRECT -> Resolved(EngineMode.DIRECT_URNETWORK, null)
             }
             EngineChoice.LANTERN_CORE, EngineChoice.UNBOUNDED_CORE -> when (lantern) {
                 LanternVia.BOX -> Resolved(EngineMode.LANTERN, null)
@@ -161,6 +179,7 @@ class ChainOptionsStore private constructor(context: Context) {
             .putString(KEY_DIRECT, next.direct.id)
             .putBoolean(KEY_DIRECT_ROW, next.directRow)
             .putString(KEY_LANTERN, next.lantern.id)
+            .putString(KEY_URNETWORK, next.urnetwork.id)
             .apply()
         mutable.value = next
     }
@@ -173,6 +192,7 @@ class ChainOptionsStore private constructor(context: Context) {
         direct = DirectChain.fromId(prefs.getString(KEY_DIRECT, null)),
         directRow = prefs.getBoolean(KEY_DIRECT_ROW, false),
         lantern = LanternVia.fromId(prefs.getString(KEY_LANTERN, null)),
+        urnetwork = UrnetworkUnder.fromId(prefs.getString(KEY_URNETWORK, null)),
     )
 
     companion object {
@@ -185,6 +205,7 @@ class ChainOptionsStore private constructor(context: Context) {
         private const val KEY_DIRECT = "direct_chain"
         private const val KEY_DIRECT_ROW = "direct_row"
         private const val KEY_LANTERN = "lantern_via"
+        private const val KEY_URNETWORK = "urnetwork_under"
 
         @Volatile private var instance: ChainOptionsStore? = null
 

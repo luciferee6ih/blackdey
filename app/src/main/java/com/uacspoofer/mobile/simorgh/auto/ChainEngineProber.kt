@@ -56,7 +56,7 @@ class ChainEngineProber(context: Context) : EngineProber {
             ChainInner.DONATED_QUIC -> SingBoxInnerLeg(app, "Hysteria2/TUIC", "libfoxybox.so", { DonatedQuicSource.candidates(app) }, { cfg -> listOf("run", "-c", cfg, "-D", File(cfg).parent.orEmpty(), "--disable-color") }, log)
             ChainInner.V2 -> com.uacspoofer.mobile.engine.chain.legs.V2InnerLeg(app, log)
             ChainInner.LANTERN -> SingBoxInnerLeg(app, "Lantern", "liblantern.so", { LanternConfigs.candidates(CoreInputStore.get(app).of(EngineMode.LANTERN).items) }, { cfg -> listOf("run", "--config", cfg, "--geo-city-url=", "--geo-isp-url=") }, log)
-            ChainInner.PSIPHON, ChainInner.GEPH -> return@withContext null
+            ChainInner.PSIPHON, ChainInner.GEPH, ChainInner.URNETWORK -> return@withContext null
         }
         val store = ChainStore.get(app)
         val runner = ChainRunner(spec, outer, inner, ChainNetProbe, ChainAppLog, freePort = { WgProbe.freePort() }, maxAttempts = RACE_ATTEMPTS)

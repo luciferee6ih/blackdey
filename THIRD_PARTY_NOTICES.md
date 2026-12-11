@@ -226,6 +226,12 @@ The manual ClientHello fragmentation presets are adapted from [patterniha/Server
 - License: GPL-3.0 (`third_party/unbounded-LICENSE.txt`); its Go dependencies (pion WebRTC, quic-go and others in its `go.sum`) keep their own licences
 - Use: signaling and egress addresses are set by the user; none ship with the app.
 
+## URnetwork (URnetwork engine core)
+
+- Version: `urnetwork/proxy` commit `dbfda8ee2dae7f32779b82d8a755c4e81a025461`, built unmodified from `./socks` (SOCKS5 proxy) with `urnetwork/connect` `7d4215d06c89d17c8fcf5391dc1df028753e10bd`, `urnetwork/glog` `e4773a4579a56a710f4a90b68580d2e82263b114`, `urnetwork/quic-go` `14f3d607d66fce12b2506ba61fa3d97d30012b70`, `urnetwork/userwireguard` `342f0aa665469b97e4e3373ff80b167920c015ce` and `urnetwork/gvisor` `0e19706f06fbe57278ddc24a88f07a7c3169a7a4` (https://github.com/urnetwork), by `core/urnetwork/build-android.sh` in CI as `liburnetwork.so`; exec'd, not linked
+- License: MPL-2.0 (proxy, connect); glog and gvisor Apache-2.0; quic-go MIT; userwireguard (wireguard-go fork) MIT. Other Go dependencies keep their own licences
+- Use: signs in with the user's own URnetwork account (or an auth code / JWT the user gives); no account ships with the app.
+
 ## Hysteria2 / TUIC engine (no new code)
 
 - Runs on the bundled sing-box (the Vauth MASQUE fork listed above, built with QUIC) as a separate process. Servers: only the user's own links and owner-approved sources; the approved list ships empty.

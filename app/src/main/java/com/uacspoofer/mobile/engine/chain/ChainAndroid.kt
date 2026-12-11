@@ -60,6 +60,7 @@ internal object ChainAvailability {
             ChainInner.UNBOUNDED -> addonMissing(context, "libunbounded.so")
             ChainInner.DONATED_QUIC -> addonMissing(context, "libfoxybox.so")
             ChainInner.DNSTT -> addonMissing(context, "libdnstt.so")
+            ChainInner.URNETWORK -> addonMissing(context, com.uacspoofer.mobile.engine.urnetwork.UrnetworkSettings.LIB)
             ChainInner.V2 -> addonMissing(context, com.uacspoofer.mobile.engine.v2.V2Core.BOX.lib)
             ChainInner.SNOWFLAKE -> when {
                 TorDaemon(context).locateTorBinary() == null -> "Tor core missing"
@@ -92,6 +93,14 @@ internal object ChainAvailability {
                 inputs.field(com.uacspoofer.mobile.engine.lantern.UnboundedSettings.FIELD_FREDDIE),
                 inputs.field(com.uacspoofer.mobile.engine.lantern.UnboundedSettings.FIELD_EGRESS),
             ) == null
+            ChainInner.URNETWORK -> CoreInputStore.get(context).of(com.uacspoofer.mobile.engine.EngineMode.URNETWORK).let { u ->
+                com.uacspoofer.mobile.engine.urnetwork.UrnetworkSettings.problem(
+                    u.field(com.uacspoofer.mobile.engine.urnetwork.UrnetworkSettings.FIELD_USER),
+                    u.field(com.uacspoofer.mobile.engine.urnetwork.UrnetworkSettings.FIELD_PASSWORD),
+                    u.field(com.uacspoofer.mobile.engine.urnetwork.UrnetworkSettings.FIELD_AUTH_CODE),
+                    u.field(com.uacspoofer.mobile.engine.urnetwork.UrnetworkSettings.FIELD_JWT),
+                ) == null
+            }
             else -> true
         }
     }

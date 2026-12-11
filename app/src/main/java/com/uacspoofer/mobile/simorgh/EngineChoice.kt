@@ -44,6 +44,7 @@ enum class EngineChoice(
     SNOWFLAKE_CORE(EngineMode.SNOWFLAKE.label, "بدون فایل: Tor از راه پراکسی‌های داوطلب WebRTC", EngineMode.SNOWFLAKE),
     UNBOUNDED_CORE(EngineMode.UNBOUNDED.label, "پراکسی‌های داوطلب WebRTC (سرور هماهنگ‌کننده و خروجی خودتان)", EngineMode.UNBOUNDED),
     DONATED_QUIC_CORE(EngineMode.DONATED_QUIC.label, "سرورهای اهدایی UDP/QUIC، با هشدار", EngineMode.DONATED_QUIC),
+    URNETWORK(EngineMode.URNETWORK.label, "شبکهٔ اشتراکی URnetwork با حساب خودتان؛ تنها یا از روی DIRECT", EngineMode.URNETWORK),
     DNSTT_CORE(EngineMode.DNSTT.label, "آخرین راه: تونل DNS با سرور dnstt خودتان", EngineMode.DNSTT),
     ;
 
@@ -56,7 +57,7 @@ enum class EngineChoice(
             // Owner's order (2026-12-11): V2, Xray, Firefox VPN, Windscribe, WARP, Psiphon, Geph.
             V2, XRAY, FIREFOX, WIREGUARD, WARP, PSIPHON, GEPH,
             // Then: serverless / no-config engines first, own-config engines next, last resorts at the end.
-            DIRECT, CLOUDFLARE, OPERA, FLUXCORE, TOR, SNOWFLAKE_CORE, LANTERN_CORE, OPENRUNG, SSTP,
+            DIRECT, CLOUDFLARE, OPERA, FLUXCORE, TOR, SNOWFLAKE_CORE, LANTERN_CORE, OPENRUNG, URNETWORK, SSTP,
             OPENVPN, AMNEZIA, OUTLINE, DONATED_QUIC_CORE, DNSTT_CORE,
         )
 
@@ -82,6 +83,7 @@ enum class EngineChoice(
             mode == EngineMode.DIRECT_PSIPHON -> if (options.directRow && options.direct == DirectChain.PSIPHON) DIRECT else PSIPHON
             mode == EngineMode.DIRECT_TOR -> if (options.directRow && options.direct == DirectChain.TOR) DIRECT else TOR
             mode == EngineMode.UNBOUNDED -> LANTERN_CORE
+            mode == EngineMode.DIRECT_URNETWORK -> if (options.directRow && options.direct == DirectChain.URNETWORK) DIRECT else URNETWORK
             mode == EngineMode.WARP_PSIPHON -> WARP
             mode == EngineMode.CLOUDFLARE && options.cloudflareViaWarp -> WARP
             else -> entries.firstOrNull { it.mode == mode } ?: XRAY
@@ -136,7 +138,7 @@ enum class EngineChoice(
                 val now = pow.snapshot()
                 if (now.exitMode != exit) pow.save(now.copy(exitMode = exit))
             }
-            if (mode == EngineMode.DIRECT_TOR || mode == EngineMode.DIRECT_PSIPHON) {
+            if (mode == EngineMode.DIRECT_TOR || mode == EngineMode.DIRECT_PSIPHON || mode == EngineMode.DIRECT_URNETWORK) {
                 val viaDirect = choice == DIRECT
                 if (chains.snapshot().directRow != viaDirect) chains.update { it.copy(directRow = viaDirect) }
             }

@@ -49,6 +49,7 @@ internal fun CoreFieldEditor(
     footer: String? = null,
     multiline: Boolean = false,
     ltr: Boolean = true,
+    password: Boolean = false,
     validate: (String) -> String? = { null },
 ) {
     val context = LocalContext.current
@@ -59,7 +60,7 @@ internal fun CoreFieldEditor(
     var note by remember { mutableStateOf<String?>(null) }
     SGroup(title, footer = footer) {
         Column(Modifier.padding(14.dp)) {
-            SField(text, { text = it; note = null }, hint, singleLine = !multiline, ltr = ltr, minHeight = if (multiline) 96.dp else 48.dp)
+            SField(text, { text = it; note = null }, hint, singleLine = !multiline, ltr = ltr, minHeight = if (multiline) 96.dp else 48.dp, password = password)
             Spacer(Modifier.height(10.dp))
             SButton(
                 if (text.trim() == saved.trim()) "ذخیره شده" else "ذخیره",

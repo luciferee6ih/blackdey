@@ -25,6 +25,7 @@ import com.uacspoofer.mobile.engine.cloudflare.CfWarpRegistrar
 import com.uacspoofer.mobile.simorgh.ChainOptionsStore
 import com.uacspoofer.mobile.simorgh.DirectChain
 import com.uacspoofer.mobile.simorgh.LanternVia
+import com.uacspoofer.mobile.simorgh.UrnetworkUnder
 import com.uacspoofer.mobile.simorgh.EngineChoice
 import com.uacspoofer.mobile.simorgh.PsiphonUnder
 import com.uacspoofer.mobile.simorgh.TorUnder
@@ -209,6 +210,8 @@ internal fun DirectChainSection() {
             SRadioRow("Tor از روی DIRECT", "پل‌های WebTunnel تور از داخل DIRECT UAC وصل می‌شوند", options.direct == DirectChain.TOR) { pick(DirectChain.TOR) }
             RowDivider()
             SRadioRow("Psiphon از روی DIRECT", "Psiphon از داخل DIRECT UAC وصل می‌شود و خروجی را انتخاب می‌کند", options.direct == DirectChain.PSIPHON) { pick(DirectChain.PSIPHON) }
+            RowDivider()
+            SRadioRow("URnetwork از روی DIRECT", "ورود و اتصال URnetwork از داخل DIRECT UAC (حساب URnetwork لازم است)", options.direct == DirectChain.URNETWORK) { pick(DirectChain.URNETWORK) }
         }
         note?.let { SNote(it, tone = LocalSx.current.warn) }
     }
@@ -230,6 +233,27 @@ internal fun LanternViaSection() {
             SRadioRow("lantern-box", "کانفیگ lantern-box که گردانندهٔ سرور داده", options.lantern == LanternVia.BOX) { pick(LanternVia.BOX) }
             RowDivider()
             SRadioRow("Unbounded", "پراکسی‌های داوطلب WebRTC (سرور هماهنگ‌کننده و خروجی خودتان)", options.lantern == LanternVia.UNBOUNDED) { pick(LanternVia.UNBOUNDED) }
+        }
+        note?.let { SNote(it, tone = LocalSx.current.warn) }
+    }
+}
+
+/** «لایهٔ زیر» of URnetwork: none or over DIRECT UAC. */
+@Composable
+internal fun UrnetworkChainSection() {
+    val context = LocalContext.current
+    val store = remember(context) { ChainOptionsStore.get(context) }
+    val options by store.options.collectAsStateWithLifecycle()
+    var note by remember { mutableStateOf<String?>(null) }
+    fun pick(next: UrnetworkUnder) {
+        store.update { it.copy(urnetwork = next) }
+        note = if (EngineChoice.reapplyIfSelected(context, EngineChoice.URNETWORK)) null else BLOCKED_NOTE
+    }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SGroup("لایهٔ زیر (Chain under)", footer = "سرورهای URnetwork از ایران اغلب کند یا در دسترس نیستند؛ «از روی DIRECT» ورود و اتصال را از داخل DIRECT UAC می‌برد.") {
+            SRadioRow("بدون لایهٔ زیر", "URnetwork مستقیم وصل می‌شود", options.urnetwork == UrnetworkUnder.NONE) { pick(UrnetworkUnder.NONE) }
+            RowDivider()
+            SRadioRow("از روی DIRECT", "دو لایه: URnetwork از داخل DIRECT UAC (عبور مستقیم از DPI)", options.urnetwork == UrnetworkUnder.DIRECT) { pick(UrnetworkUnder.DIRECT) }
         }
         note?.let { SNote(it, tone = LocalSx.current.warn) }
     }

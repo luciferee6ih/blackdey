@@ -66,7 +66,7 @@ object SelectionActions {
                     com.uacspoofer.mobile.engine.openvpn.OpenVpnStore.get(app).select(target.profileId.takeIf { it.isNotEmpty() })
                 }
                 // The chain engines pick their exit themselves (exit check, Iranian exits last).
-                EngineMode.WARP_PSIPHON, EngineMode.DIRECT_TOR, EngineMode.DIRECT_PSIPHON, EngineMode.SNOWFLAKE, EngineMode.LANTERN, EngineMode.UNBOUNDED, EngineMode.DONATED_QUIC, EngineMode.DNSTT -> Unit
+                EngineMode.WARP_PSIPHON, EngineMode.DIRECT_TOR, EngineMode.DIRECT_PSIPHON, EngineMode.SNOWFLAKE, EngineMode.LANTERN, EngineMode.UNBOUNDED, EngineMode.DONATED_QUIC, EngineMode.DNSTT, EngineMode.URNETWORK, EngineMode.DIRECT_URNETWORK -> Unit
                 // V2: a config id picks the config to try first (the Servers screen passes it here; a config
                 // from the config list is put on the V2 list first).
                 EngineMode.V2 -> if (target.profileId.isNotEmpty()) com.uacspoofer.mobile.simorgh.servers.ConfigEngine.selectOnV2(app, target.profileId)
@@ -98,7 +98,7 @@ object SelectionActions {
                     EngineMode.UAC_POW -> VpnController.applyPowExit(app)
                     EngineMode.UAC_DIRECT -> Unit // selectDirectExit already applied it live
                     EngineMode.WIREGUARD, EngineMode.GEPH, EngineMode.OPERA, EngineMode.FLUXCORE, EngineMode.OPENRUNG, EngineMode.SSTP, EngineMode.CLOUDFLARE, EngineMode.AMNEZIA, EngineMode.OUTLINE, EngineMode.OPENVPN,
-                    EngineMode.WARP_PSIPHON, EngineMode.DIRECT_TOR, EngineMode.DIRECT_PSIPHON, EngineMode.SNOWFLAKE, EngineMode.LANTERN, EngineMode.UNBOUNDED, EngineMode.DONATED_QUIC, EngineMode.DNSTT, EngineMode.V2 -> restartWith(app, target.engine, connect)
+                    EngineMode.WARP_PSIPHON, EngineMode.DIRECT_TOR, EngineMode.DIRECT_PSIPHON, EngineMode.SNOWFLAKE, EngineMode.LANTERN, EngineMode.UNBOUNDED, EngineMode.DONATED_QUIC, EngineMode.DNSTT, EngineMode.V2, EngineMode.URNETWORK, EngineMode.DIRECT_URNETWORK -> restartWith(app, target.engine, connect)
                 }
             } else {
                 restartWith(app, target.engine, connect)

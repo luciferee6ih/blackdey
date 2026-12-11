@@ -59,7 +59,7 @@ data class AutoEngineSettings(
         val OPT_IN: Set<EngineMode> = setOf(
             EngineMode.WARP_PSIPHON, EngineMode.DIRECT_TOR, EngineMode.DIRECT_PSIPHON,
             EngineMode.SNOWFLAKE, EngineMode.LANTERN, EngineMode.UNBOUNDED,
-            EngineMode.DONATED_QUIC, EngineMode.DNSTT,
+            EngineMode.DONATED_QUIC, EngineMode.DNSTT, EngineMode.URNETWORK, EngineMode.DIRECT_URNETWORK,
         )
     }
 }

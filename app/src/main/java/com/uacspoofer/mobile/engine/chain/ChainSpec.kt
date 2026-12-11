@@ -32,6 +32,8 @@ enum class ChainInner(val label: String) {
     DNSTT("dnstt"),
     /** V2: the user's own configs on sing-box, with mihomo / juicity-client for what sing-box lacks. */
     V2("sing-box"),
+    /** URnetwork's SOCKS5 proxy (urnetwork/proxy ./socks); dials its API/platform through the outer leg via HTTPS_PROXY. */
+    URNETWORK("URnetwork"),
 }
 
 /** One chain engine: which outer leg carries which inner core, under which engine. */
@@ -58,9 +60,12 @@ object ChainSpecs {
 
     val V2 = ChainSpec(EngineMode.V2, ChainOuter.NONE, ChainInner.V2)
 
+    val URNETWORK = ChainSpec(EngineMode.URNETWORK, ChainOuter.NONE, ChainInner.URNETWORK)
+    val DIRECT_URNETWORK = ChainSpec(EngineMode.DIRECT_URNETWORK, ChainOuter.DIRECT, ChainInner.URNETWORK)
+
     /** Every chain engine shipped. WARP -> Geph is not here: see [innerAcceptsUpstream]. */
-    val chains: List<ChainSpec> = listOf(WARP_PSIPHON, DIRECT_TOR, DIRECT_PSIPHON)
-    val singleCore: List<ChainSpec> = listOf(DNSTT, DONATED_QUIC, UNBOUNDED, LANTERN, SNOWFLAKE, V2)
+    val chains: List<ChainSpec> = listOf(WARP_PSIPHON, DIRECT_TOR, DIRECT_PSIPHON, DIRECT_URNETWORK)
+    val singleCore: List<ChainSpec> = listOf(DNSTT, DONATED_QUIC, UNBOUNDED, LANTERN, SNOWFLAKE, V2, URNETWORK)
     val all: List<ChainSpec> = chains + singleCore
 
     fun of(mode: EngineMode): ChainSpec? = all.firstOrNull { it.mode == mode }

@@ -58,7 +58,7 @@ class SmartAutoTest {
     @Test fun optInEnginesAreOffByDefault() {
         val defaults = AutoEngineSettings()
         assertTrue(AutoEngineSettings.OPT_IN.none { it in defaults.included })
-        assertEquals(8, AutoEngineSettings.OPT_IN.size)
+        assertEquals(10, AutoEngineSettings.OPT_IN.size)
     }
 
     @Test fun raceReturnsFirstPassAndCancelsRest() = runTest {
