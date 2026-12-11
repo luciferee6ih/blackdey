@@ -34,19 +34,26 @@ object I18n {
         // separate so parallel work does not edit one huge line) add to it.
         val files = runCatching { context.applicationContext.assets.list("i18n")?.toList().orEmpty() }.getOrDefault(emptyList())
         val extra = files.filter { it.startsWith("en-") && it.endsWith(".json") }.sorted()
+        // An area file is written for its own screens, so its patterns are tried before the
+        // generated table's broader ones (and its exact strings replace the table's).
+        val areaPatterns = ArrayList<Pair<Regex, String>>()
+        val tablePatterns = ArrayList<Pair<Regex, String>>()
         (listOf("en.json") + extra).forEach { name ->
             runCatching {
                 val text = context.applicationContext.assets.open("i18n/$name").use { String(it.readBytes(), Charsets.UTF_8) }
                 val root = JSONObject(text)
                 root.optJSONObject("exact")?.let { o -> o.keys().forEach { k -> exact[k] = o.getString(k) } }
+                val into = if (name == "en.json") tablePatterns else areaPatterns
                 root.optJSONArray("patterns")?.let { a ->
                     for (i in 0 until a.length()) {
                         val p = a.getJSONArray(i)
-                        runCatching { patterns += Regex(p.getString(0), RegexOption.DOT_MATCHES_ALL) to p.getString(1) }
+                        runCatching { into += Regex(p.getString(0), RegexOption.DOT_MATCHES_ALL) to p.getString(1) }
                     }
                 }
             }
         }
+        patterns += areaPatterns
+        patterns += tablePatterns
         loaded = true
     }
 
@@ -70,6 +77,7 @@ object I18n {
                     '\u060C' -> ','
                     '\u061B' -> ';'
                     '\u061F' -> '?'
+                    '\u066B' -> '.'
                     else -> c
                 },
             )

@@ -50,7 +50,29 @@ data class FastRow(
     val measuredAtMs: Long = 0L,
     /** Xray refused to build this config (exit 23); it cannot be used. */
     val unsupported: Boolean = false,
-)
+    /** Config protocol as written in its link: vless, vmess, trojan, socks ("" for engine rows). */
+    val protocol: String = "",
+    /** TCP handshake time to the config's server ([TcpPing]); a real delay test wins over it. */
+    val tcpMs: Long? = null,
+    /** A TCP ping ran and the server did not answer. */
+    val tcpFailed: Boolean = false,
+    /** Same server and credentials as another config (names may differ). */
+    val dupKey: String = "",
+    val host: String = "",
+    val port: Int = 0,
+    /** Position in the user's list (0 = added last), for «sort by added». */
+    val order: Int = 0,
+    /** The subscription this config came from ("" for the user's own configs). */
+    val subscriptionId: String = "",
+) {
+    /** Best known delay: the real test first, the TCP time otherwise. */
+    val bestMs: Long? get() = pingMs ?: tcpMs
+    /** Tested and nothing answered (the real test, or only a TCP ping when no real result exists). */
+    val dead: Boolean get() = unsupported || (pingMs == null && !measuring && (failed || (tcpFailed && tcpMs == null)))
+}
+
+/** What a running test measures. */
+enum class TestKind { REAL, TCP }
 
 @Immutable
 data class FastestState(
@@ -58,6 +80,11 @@ data class FastestState(
     val running: Boolean = false,
     val rubahSignedIn: Boolean = false,
     val lastRunMs: Long = 0L,
+    /** The kind of the running test (null when idle). */
+    val testing: TestKind? = null,
+    /** Configs the running test covers, and how many are done. */
+    val testTotal: Int = 0,
+    val testDone: Int = 0,
 ) {
     /** Measured rows first, fastest first; then measuring; then failed. */
     val sorted: List<FastRow>
@@ -81,6 +108,7 @@ object FastestRepository {
     private var job: Job? = null
     private var foxyCountries: List<VpnCountry> = emptyList()
     private const val CONFIG_PARALLEL = 2
+    private const val TCP_PARALLEL = 8
     /** A row never shows a spinner longer than this: then it reads as a timeout. */
     const val PING_CAP_MS = 5_000L
     /** When each row's measurement actually began (queued rows are not "measuring"). */
@@ -109,11 +137,11 @@ object FastestRepository {
         if (frozen || job?.isActive == true) return
         val app = context.applicationContext
         job = scope.launch {
-            mutable.update { it.copy(running = true, rubahSignedIn = rubahSignedIn(app)) }
+            mutable.update { it.copy(running = true, testing = TestKind.REAL, testTotal = it.rows.size, testDone = 0, rubahSignedIn = rubahSignedIn(app)) }
             try {
                 startedAt.clear()
                 val rows = baseRows(app, measuring = false)
-                mutable.update { s -> s.copy(rows = rows.map { r -> s.rows.firstOrNull { it.key == r.key }?.let { old -> r.copy(pingMs = old.pingMs) } ?: r }) }
+                mutable.update { s -> s.copy(rows = rows.map { r -> s.rows.firstOrNull { it.key == r.key }?.let { old -> r.copy(pingMs = old.pingMs, tcpMs = old.tcpMs, tcpFailed = old.tcpFailed) } ?: r }, testTotal = rows.count { it.profileId.isNotEmpty() }) }
                 val sweeper = launch { sweepTimeouts() }
                 val parts = listOf(
                     launch { measureConfigs(app) },
@@ -129,6 +157,7 @@ object FastestRepository {
                 mutable.update { s ->
                     s.copy(
                         running = false,
+                        testing = null,
                         lastRunMs = System.currentTimeMillis(),
                         rows = s.rows.map { if (it.measuring) it.copy(measuring = false, failed = it.pingMs == null) else it },
                     )
@@ -139,7 +168,65 @@ object FastestRepository {
 
     fun cancel() {
         job?.cancel()
-        mutable.update { s -> s.copy(running = false, rows = s.rows.map { it.copy(measuring = false) }) }
+        mutable.update { s -> s.copy(running = false, testing = null, rows = s.rows.map { it.copy(measuring = false) }) }
+    }
+
+    /**
+     * Tests only the configs in [ids] (a group, a filtered list or a selection). [kind] REAL runs
+     * the real delay test (a temporary core per config, two at a time); TCP only times the TCP
+     * handshake (eight at a time, no core). Rows update as results land; [cancel] stops it.
+     */
+    fun testConfigs(context: Context, ids: Set<String>, kind: TestKind) {
+        if (frozen || ids.isEmpty() || job?.isActive == true) return
+        val app = context.applicationContext
+        job = scope.launch {
+            val keys = ids.mapTo(hashSetOf()) { "cfg:$it" }
+            mutable.update { it.copy(running = true, testing = kind, testTotal = ids.size, testDone = 0) }
+            try {
+                startedAt.clear()
+                if (kind == TestKind.REAL) {
+                    val sweeper = launch { sweepTimeouts() }
+                    measureConfigs(app, ids)
+                    sweeper.cancel()
+                } else {
+                    measureTcp(ids)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+            } finally {
+                mutable.update { s ->
+                    s.copy(
+                        running = false, testing = null, lastRunMs = System.currentTimeMillis(),
+                        rows = s.rows.map { if (it.measuring && it.key in keys) it.copy(measuring = false, failed = if (kind == TestKind.REAL) it.pingMs == null else it.failed) else it },
+                    )
+                }
+            }
+        }
+    }
+
+    private suspend fun measureTcp(ids: Set<String>) {
+        val targets = mutable.value.rows.filter { it.profileId in ids && it.host.isNotBlank() }
+        val gate = kotlinx.coroutines.sync.Semaphore(TCP_PARALLEL)
+        kotlinx.coroutines.coroutineScope {
+            for (row in targets) {
+                launch {
+                    gate.acquire()
+                    try {
+                        mutable.update { s -> s.copy(rows = s.rows.map { if (it.key == row.key) it.copy(measuring = true) else it }) }
+                        val ms = withContext(Dispatchers.IO) { TcpPing.measure(row.host, row.port) }
+                        mutable.update { s ->
+                            s.copy(
+                                testDone = s.testDone + 1,
+                                rows = s.rows.map { if (it.key == row.key) it.copy(tcpMs = ms, tcpFailed = ms == null, measuring = false) else it },
+                            )
+                        }
+                    } finally {
+                        gate.release()
+                    }
+                }
+            }
+        }
     }
 
     /** Marks a row as being measured now. */
@@ -174,7 +261,12 @@ object FastestRepository {
     }
 
     private fun mergeKeep(old: List<FastRow>, fresh: List<FastRow>): List<FastRow> =
-        fresh.map { r -> old.firstOrNull { it.key == r.key }?.let { o -> if (o.pingMs != null) r.copy(pingMs = o.pingMs, measuredAtMs = o.measuredAtMs) else r } ?: r }
+        fresh.map { r ->
+            old.firstOrNull { it.key == r.key }?.let { o ->
+                val kept = if (o.pingMs != null) r.copy(pingMs = o.pingMs, measuredAtMs = o.measuredAtMs) else r
+                kept.copy(tcpMs = o.tcpMs, tcpFailed = o.tcpFailed, failed = kept.pingMs == null && o.failed)
+            } ?: r
+        }
 
     private suspend fun rubahSignedIn(app: Context): Boolean {
         val account = FoxyAccount.get(app)
@@ -193,12 +285,14 @@ object FastestRepository {
             ProfileLatencyCache(app).snapshot(library?.customProfiles?.map { it.id }?.toHashSet() ?: emptySet())
         }.getOrDefault(emptyMap())
         val unsupported = runCatching { com.uacspoofer.mobile.mci.XrayUnsupported.all(app) }.getOrDefault(emptySet())
-        library?.customProfiles?.forEach { p ->
-            val sub = subs.firstOrNull { p.id in it.profileIds }
+        val subOf = HashMap<String, com.uacspoofer.mobile.profiles.Subscription>()
+        subs.forEach { sub -> sub.profileIds.forEach { id -> subOf.putIfAbsent(id, sub) } }
+        library?.customProfiles?.forEachIndexed { index, p ->
+            val sub = subOf[p.id]
             val code = p.country.countryCode.orEmpty().uppercase(Locale.ROOT)
             out += FastRow(
                 key = "cfg:${p.id}",
-                engine = EngineMode.XRAY_CF,
+                engine = ConfigEngine.engineFor(p),
                 source = if (sub != null) RowSource.SUBSCRIPTION else RowSource.CONFIG,
                 countryCode = code,
                 title = p.name,
@@ -207,6 +301,12 @@ object FastestRepository {
                 pingMs = cache[p.id],
                 measuring = measuring,
                 unsupported = p.rawUri.isNotBlank() && com.uacspoofer.mobile.mci.XrayUnsupported.key(p.rawUri) in unsupported,
+                protocol = p.protocol.wireName,
+                dupKey = duplicateKey(p),
+                host = realEndpoint(p).first,
+                port = realEndpoint(p).second,
+                order = index,
+                subscriptionId = sub?.id.orEmpty(),
             )
         }
         if (rubahSignedIn(app)) {
@@ -237,15 +337,39 @@ object FastestRepository {
         out
     }
 
-    private suspend fun measureConfigs(app: Context) {
+    /** Same server, port, credentials and transport: the same config whatever its name. */
+    /**
+     * The server a config really points at. Imported links are stored behind the local bridge
+     * (127.0.0.1:40443), so the host and port are read back from the original link.
+     */
+    internal fun realEndpoint(p: com.uacspoofer.mobile.profiles.ProxyProfile): Pair<String, Int> {
+        com.uacspoofer.mobile.profiles.DirectCompatProfileParser.parseRaw(p)?.let { d ->
+            if (d.address.isNotBlank() && d.port in 1..65_535) return d.address to d.port
+        }
+        if (p.rawUri.isNotBlank() && !p.rawUri.startsWith("vmess://", ignoreCase = true)) {
+            runCatching {
+                val u = java.net.URI(p.rawUri.trim().substringBefore('#'))
+                val h = u.host?.removePrefix("[")?.removeSuffix("]").orEmpty()
+                if (h.isNotBlank() && u.port in 1..65_535) return h to u.port
+            }
+        }
+        return p.serverHost to p.serverPort
+    }
+
+    internal fun duplicateKey(p: com.uacspoofer.mobile.profiles.ProxyProfile): String =
+        listOf(p.protocol.wireName, realEndpoint(p).first.lowercase(Locale.ROOT), realEndpoint(p).second.toString(), p.credential, p.network, p.security, p.sni.lowercase(Locale.ROOT), p.host.lowercase(Locale.ROOT), p.path, p.serviceName)
+            .joinToString("|")
+
+    private suspend fun measureConfigs(app: Context, only: Set<String>? = null) {
         val tester = ProfileLatencyTester(app)
         val cache = ProfileLatencyCache(app)
         val library = runCatching { ProfileStore(app).snapshot() }.getOrNull() ?: return
+        val profiles = library.customProfiles.filter { only == null || it.id in only }
         // Each measurement runs its own temporary Xray; two at a time halves the sweep on
         // the usual 2-4 core phone without starving the UI (was strictly one by one).
         val gate = kotlinx.coroutines.sync.Semaphore(CONFIG_PARALLEL)
         kotlinx.coroutines.coroutineScope {
-            for (p in library.customProfiles) {
+            for (p in profiles) {
                 launch {
                     gate.acquire()
                     try {
@@ -253,6 +377,7 @@ object FastestRepository {
                         val ms = capped(PING_CAP_MS) { tester.measure(p) }
                         if (ms != null) runCatching { cache.put(p.id, ms) }
                         publish("cfg:${p.id}", ms)
+                        mutable.update { it.copy(testDone = it.testDone + 1) }
                     } finally {
                         gate.release()
                     }

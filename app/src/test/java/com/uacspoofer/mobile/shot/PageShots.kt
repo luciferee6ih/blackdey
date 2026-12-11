@@ -83,7 +83,7 @@ class PageShots {
             rec.add(RecentLocation(EngineMode.XRAY_CF, "DE", "", lib.customProfiles.firstOrNull()?.id.orEmpty(), "Frankfurt WS", System.currentTimeMillis() - 3_600_000L))
         }
         val cfg = lib.customProfiles.mapIndexed { i, p ->
-            FastRow("c:" + p.id, EngineMode.XRAY_CF, if (p.name.contains("Tokyo")) RowSource.SUBSCRIPTION else RowSource.CONFIG, codeOf(p.name), p.name, "Xray", profileId = p.id, pingMs = 88L + i * 57L)
+            FastRow("c:" + p.id, EngineMode.XRAY_CF, if (p.name.contains("Tokyo")) RowSource.SUBSCRIPTION else RowSource.CONFIG, codeOf(p.name), p.name, "Xray", profileId = p.id, pingMs = 88L + i * 57L, protocol = p.protocol.wireName, order = i, subscriptionId = if (p.name.contains("Tokyo")) "sub1" else "")
         }
         val moz = listOf("CH" to 142L, "SE" to 171L, "US" to 236L, "GB" to 189L, "FR" to 160L).map { (c, ms) ->
             FastRow("f:$c", EngineMode.FOXY_FIREFOX, RowSource.RUBAH, c, c, "Firefox VPN", pingMs = ms)
@@ -128,13 +128,11 @@ class PageShots {
     @Test fun tabSpeedDark() = shot("tab-speed-dark", dark = true, connected = false) { SimorghShell(ConnectionState.DISCONNECTED, {}, {}, {}, {}, {}, initialTab = 2) }
     @Test fun tabGuideDark() = shot("tab-guide-dark", dark = true, connected = false) { SimorghShell(ConnectionState.DISCONNECTED, {}, {}, {}, {}, {}, initialTab = 3) }
     @Test fun tabProfileDark() = shot("tab-profile-dark", dark = true, connected = false) { SimorghShell(ConnectionState.DISCONNECTED, {}, {}, {}, {}, {}, initialTab = 4) }
-    @Test fun serversFastestDark() = shot("servers-fastest-dark", dark = true, connected = false) { ServersTab(ConnectionState.DISCONNECTED, {}, {}, {}, page, initialTab = 0) }
-    @Test fun serversAllDark() = shot("servers-all-dark", dark = true, connected = false) { ServersTab(ConnectionState.DISCONNECTED, {}, {}, {}, page, initialTab = 1) }
-    @Test fun serversPrivateDark() = shot("servers-private-dark", dark = true, connected = false) { ServersTab(ConnectionState.DISCONNECTED, {}, {}, {}, page, initialTab = 2) }
-    @Test fun serversPrivateExpandedDark() = shot("servers-private-expanded-dark", dark = true, connected = false) { ServersTab(ConnectionState.DISCONNECTED, {}, {}, {}, page, initialTab = 2, initialExpanded = setOf("sub1", "loose")) }
-    @Test fun serversFavouritesDark() = shot("servers-favourites-dark", dark = true, connected = false) { ServersTab(ConnectionState.DISCONNECTED, {}, {}, {}, page, initialTab = 3) }
-    @Test fun serversRecentDark() = shot("servers-recent-dark", dark = true, connected = false) { ServersTab(ConnectionState.DISCONNECTED, {}, {}, {}, page, initialTab = 4) }
-    @Test fun serversAddSheetDark() = shot("servers-add-sheet-dark", dark = true, connected = false) { AddConfigSheet({}, {}, {}, {}, {}, {}, {}) }
+    @Test fun serversMineDark() = shot("servers-mine-dark", dark = true, connected = false) { ServersTab(ConnectionState.DISCONNECTED, {}, {}, {}, page, initialTab = 0) }
+    @Test fun serversFreeDark() = shot("servers-free-dark", dark = true, connected = false) { ServersTab(ConnectionState.DISCONNECTED, {}, {}, {}, page, initialTab = 1) }
+    @Test fun serversCountriesDark() = shot("servers-countries-dark", dark = true, connected = false) { ServersTab(ConnectionState.DISCONNECTED, {}, {}, {}, page, initialTab = 2) }
+    @Test fun serversMineExpandedDark() = shot("servers-mine-expanded-dark", dark = true, connected = false) { ServersTab(ConnectionState.DISCONNECTED, {}, {}, {}, page, initialTab = 0, initialExpanded = setOf("sub1", "loose")) }
+    @Test fun serversAddSheetDark() = shot("servers-add-sheet-dark", dark = true, connected = false) { AddConfigSheet({}, AddActions({}, {}, {}, {}, {}, {}, {}, {})) }
     @Test fun pageSettingsDark() = shot("page-settings-dark", dark = true, connected = false) { RouteHost(Route.SETTINGS, ConnectionState.DISCONNECTED, {}, {}, {}, {}, 24.dp, 0.dp) }
     @Test fun pagePersonalizeDark() = shot("page-personalize-dark", dark = true, connected = false) { RouteHost(Route.PERSONALIZE, ConnectionState.DISCONNECTED, {}, {}, {}, {}, 24.dp, 0.dp) }
     @Test fun pageAutoSettingsDark() = shot("page-auto-settings-dark", dark = true, connected = false) { RouteHost(Route.AUTO_SETTINGS, ConnectionState.DISCONNECTED, {}, {}, {}, {}, 24.dp, 0.dp) }

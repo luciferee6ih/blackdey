@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the QR photo the camera app writes for the servers screen's scan. -->
+<paths>
+    <cache-path name="qr" path="qr/" />
+</paths>
