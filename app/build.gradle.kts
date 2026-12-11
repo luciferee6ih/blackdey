@@ -39,8 +39,8 @@ android {
         applicationId = "app.simorgh.vpn"
         minSdk = 24
         targetSdk = 35
-        versionCode = 8
-        versionName = "1.0.4"
+        versionCode = 9
+        versionName = "1.0.5"
 
         buildConfigField("boolean", "TV_MODE", "false")
         buildConfigField(
