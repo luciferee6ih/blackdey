@@ -1,0 +1,12 @@
+{
+ "exact": {
+  "همان آیکون": "Same as icon",
+  "لوگوی شروع همان آیکونی است که برای برنامه انتخاب کرده‌اید.": "The splash logo is the icon you chose for the app.",
+  "لوگوی شروع برنامه، جدا از آیکون روی صفحهٔ گوشی.": "Splash logo, separate from the home-screen icon.",
+  "برگشت به آیکون برنامه": "Back to the app icon",
+  "مات": "Frosted",
+  "گنبد": "Dome",
+  "برگشت به گنبد": "Back to the dome",
+  "موتور گیر کرد و متوقف شد؛ دوباره لمس کنید یا موتور دیگری انتخاب کنید": "The engine got stuck and was stopped; tap again or pick another engine"
+ }
+}

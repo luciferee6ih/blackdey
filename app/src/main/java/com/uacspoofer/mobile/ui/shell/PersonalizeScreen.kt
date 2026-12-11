@@ -68,7 +68,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 /**
  * «شخصی‌سازی»: everything about the look in one place, applied live (each change goes to
  * ShellPrefsStore and the whole UI recomposes from it). Rewritten from the old app's screen:
- * design, language, appearance, main colour (swatches + a custom colour), glass intensity,
+ * design, language, appearance, main colour (swatches + a custom colour), corner radius,
  * corners, text size, compact mode, the connect button, the top of home, home cards (show, hide,
  * reorder), the app icon, the splash logo, the bottom bar, animations, and reset.
  */
@@ -196,9 +196,6 @@ fun PersonalizeScreen(onBack: () -> Unit, contentPadding: PaddingValues) {
         item(key = "surf-t") { SectionTitle("سطح‌ها و متن") }
         item(key = "surf") {
             Column(Modifier.fillMaxWidth().sxCard(sx).padding(14.dp)) {
-                SliderRow("شدت شیشه", "${(p.glass * 100).roundToInt()}%", p.glass, 0f..1f, "کم", "زیاد") { v -> store.update { it.copy(glass = v) } }
-                SText("روی نوار پایین اثر دارد؛ در طرح ۲ پشت نوار شناور محو می‌شود.", size = 11.5.sp, color = sx.textFaint, maxLines = 2)
-                DividerLine(Modifier.padding(vertical = 12.dp))
                 SliderRow("گردی گوشه‌ها", "${p.radius} dp", p.radius.toFloat(), 0f..28f, "0", "28") { v -> store.update { it.copy(radius = v.roundToInt()) } }
                 DividerLine(Modifier.padding(vertical = 12.dp))
                 SText("اندازه‌ی متن", size = 15.sp, weight = FontWeight.SemiBold)
@@ -248,19 +245,38 @@ fun PersonalizeScreen(onBack: () -> Unit, contentPadding: PaddingValues) {
         // ---- top of home
         item(key = "hero-t") { SectionTitle("ظاهر بالای صفحه") }
         item(key = "hero") {
+            // Design 2 draws its own dome; only "dome" or a photo applies there.
+            val classic = p.design == UiDesign.CLASSIC
+            val heroOptions = if (classic) listOf(HeroStyle.ARCS, HeroStyle.IMAGE) else HeroStyle.entries
             Row(Modifier.fillMaxWidth().sxCard(sx).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                HeroStyle.entries.forEach { h ->
-                    val on = h == p.hero
+                heroOptions.forEach { h ->
+                    val on = if (classic) (h == HeroStyle.IMAGE) == (p.hero == HeroStyle.IMAGE) else h == p.hero
                     OptionTile(on, Modifier.weight(1f), {
                         if (h == HeroStyle.IMAGE && !HeroImageStore.hasImage(context)) {
                             pickHero.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
                         } else store.update { it.copy(hero = h) }
                     }) {
-                        CompositionLocalProvider(LocalSx provides sx.copy(hero = h)) {
-                            HeroArcs(com.uacspoofer.mobile.core.ConnectionState.CONNECTED, Modifier.size(width = 64.dp, height = 36.dp).clip(RoundedCornerShape(9.dp)))
+                        if (classic && h != HeroStyle.IMAGE) {
+                            Canvas(Modifier.size(width = 64.dp, height = 36.dp).clip(RoundedCornerShape(9.dp))) {
+                                drawRect(sx.surfaceHigh)
+                                val c = androidx.compose.ui.geometry.Offset(size.width / 2, size.height * 1.05f)
+                                drawCircle(sx.accent.copy(alpha = 0.18f), size.width * 0.55f, c)
+                                drawCircle(sx.accent.copy(alpha = 0.30f), size.width * 0.38f, c)
+                                drawCircle(sx.accent, size.width * 0.16f, c, style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
+                            }
+                        } else if (classic) {
+                            // Photo slot in the design's own colours (the arcs art is design 1's).
+                            Box(
+                                Modifier.size(width = 64.dp, height = 36.dp).clip(RoundedCornerShape(9.dp)).background(sx.surfaceHigh),
+                                contentAlignment = Alignment.Center,
+                            ) { Icon(Icons.Outlined.Image, null, tint = sx.textDim, modifier = Modifier.size(20.dp)) }
+                        } else {
+                            CompositionLocalProvider(LocalSx provides sx.copy(hero = h)) {
+                                HeroArcs(com.uacspoofer.mobile.core.ConnectionState.CONNECTED, Modifier.size(width = 64.dp, height = 36.dp).clip(RoundedCornerShape(9.dp)))
+                            }
                         }
                         Spacer(Modifier.height(6.dp))
-                        SText(h.fa, size = 12.sp, color = if (on) sx.accent else sx.textDim, weight = if (on) FontWeight.Bold else FontWeight.Normal)
+                        SText(if (classic && h != HeroStyle.IMAGE) "گنبد" else h.fa, size = 12.sp, color = if (on) sx.accent else sx.textDim, weight = if (on) FontWeight.Bold else FontWeight.Normal)
                     }
                 }
             }
@@ -271,7 +287,7 @@ fun PersonalizeScreen(onBack: () -> Unit, contentPadding: PaddingValues) {
                     pickHero.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
                 }
                 RowDivider()
-                SRow(Icons.Outlined.Delete, "حذف عکس", "برگشت به سه کمان") {
+                SRow(Icons.Outlined.Delete, "حذف عکس", if (p.design == UiDesign.CLASSIC) "برگشت به گنبد" else "برگشت به سه کمان") {
                     HeroImageStore.clear(context)
                     store.update { it.copy(hero = HeroStyle.ARCS) }
                 }
@@ -319,24 +335,46 @@ fun PersonalizeScreen(onBack: () -> Unit, contentPadding: PaddingValues) {
             androidx.compose.runtime.LaunchedEffect(p.logo) {
                 if (p.logo == LogoChoice.CUSTOM) LogoStore.ensureLoaded(context)
             }
-            Row(Modifier.fillMaxWidth().sxCard(sx).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                LogoChoice.entries.forEach { choice ->
-                    val on = choice == p.logo
-                    OptionTile(on, Modifier.weight(1f), {
-                        if (choice == LogoChoice.CUSTOM && !LogoStore.hasImage(context)) {
-                            pickLogo.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
-                        } else {
-                            store.update { it.copy(logo = choice) }
+            Column(Modifier.fillMaxWidth().sxCard(sx).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                LogoChoice.entries.chunked(4).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { choice ->
+                            val on = choice == p.logo
+                            OptionTile(on, Modifier.weight(1f), {
+                                if (choice == LogoChoice.CUSTOM && !LogoStore.hasImage(context)) {
+                                    pickLogo.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                } else {
+                                    store.update { it.copy(logo = choice) }
+                                }
+                            }) {
+                                val art = rememberAppIconBitmap(choice.iconFor(p.appIcon), 120)
+                                if (choice == LogoChoice.CUSTOM && customLogo == null) {
+                                    // Nothing picked yet: an empty slot that says "add a picture".
+                                    Box(
+                                        Modifier.size(40.dp).clip(CircleShape).border(1.5.dp, sx.stroke, CircleShape)
+                                            .background(sx.surfaceHigh.copy(alpha = 0.6f)),
+                                        contentAlignment = Alignment.Center,
+                                    ) { Icon(Icons.Outlined.Image, null, tint = sx.textDim, modifier = Modifier.size(20.dp)) }
+                                } else {
+                                    val image = if (choice == LogoChoice.CUSTOM) customLogo else art
+                                    Canvas(Modifier.size(40.dp)) {
+                                        drawChosenLogo(image, center, size.minDimension * 0.48f, sx.accent, sx.onAccent)
+                                    }
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                SText(choice.fa, size = 11.5.sp, color = if (on) sx.accent else sx.textDim, weight = if (on) FontWeight.Bold else FontWeight.Normal, maxLines = 2, align = androidx.compose.ui.text.style.TextAlign.Center)
+                            }
                         }
-                    }) {
-                        Canvas(Modifier.size(36.dp)) {
-                            drawChosenLogo(choice, customLogo, center, size.minDimension * 0.45f, sx.accent, sx.onAccent)
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        SText(choice.fa, size = 12.sp, color = if (on) sx.accent else sx.textDim, weight = if (on) FontWeight.Bold else FontWeight.Normal)
+                        repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
+        }
+        item(key = "logo-f") {
+            SText(
+                if (p.logo == LogoChoice.FOLLOW_APP) "لوگوی شروع همان آیکونی است که برای برنامه انتخاب کرده‌اید." else "لوگوی شروع برنامه، جدا از آیکون روی صفحهٔ گوشی.",
+                size = 12.sp, color = sx.textFaint, maxLines = 2, modifier = Modifier.padding(horizontal = 8.dp),
+            )
         }
         if (p.logo == LogoChoice.CUSTOM) item(key = "logo-img") {
             SGroup {
@@ -344,9 +382,9 @@ fun PersonalizeScreen(onBack: () -> Unit, contentPadding: PaddingValues) {
                     pickLogo.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
                 }
                 RowDivider()
-                SRow(Icons.Outlined.Delete, "حذف لوگوی سفارشی", "برگشت به سپر") {
+                SRow(Icons.Outlined.Delete, "حذف لوگوی سفارشی", "برگشت به آیکون برنامه") {
                     LogoStore.clear(context)
-                    store.update { it.copy(logo = LogoChoice.SHIELD) }
+                    store.update { it.copy(logo = LogoChoice.FOLLOW_APP) }
                 }
             }
         }
@@ -548,27 +586,7 @@ internal fun AppIconGrid(modifier: Modifier = Modifier) {
 private fun AppIconOption(icon: AppIcon, selected: Boolean, onClick: () -> Unit) {
     val sx = LocalSx.current
     val context = LocalContext.current
-    val res = when (icon) {
-        AppIcon.DEFAULT -> com.uacspoofer.mobile.R.mipmap.ic_launcher
-        AppIcon.SHIELD -> com.uacspoofer.mobile.R.mipmap.ic_launcher_icon1
-        AppIcon.POWER -> com.uacspoofer.mobile.R.mipmap.ic_launcher_icon2
-        AppIcon.PRISM -> com.uacspoofer.mobile.R.mipmap.ic_launcher_icon3
-        AppIcon.NEON -> com.uacspoofer.mobile.R.mipmap.ic_launcher_icon4
-        AppIcon.NIGHT -> com.uacspoofer.mobile.R.mipmap.ic_launcher_icon5
-    }
-    // Adaptive icons are not drawable by painterResource; rasterise once.
-    val bitmap = remember(res) {
-        runCatching {
-            androidx.core.content.ContextCompat.getDrawable(context, res)?.let { d ->
-                val px = 168
-                val bmp = android.graphics.Bitmap.createBitmap(px, px, android.graphics.Bitmap.Config.ARGB_8888)
-                val canvas = android.graphics.Canvas(bmp)
-                d.setBounds(0, 0, px, px)
-                d.draw(canvas)
-                bmp.asImageBitmap()
-            }
-        }.getOrNull()
-    }
+    val bitmap = rememberAppIconBitmap(icon)
     val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Column(
         Modifier.pressScale(press, 0.92f).clip(RoundedCornerShape(16.dp)).sxClick(press, onClick).padding(6.dp),

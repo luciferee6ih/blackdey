@@ -57,6 +57,8 @@ fun BlackdeyIntro(onDone: () -> Unit) {
     LaunchedEffect(prefs.logo) {
         if (prefs.logo == LogoChoice.CUSTOM) LogoStore.ensureLoaded(context)
     }
+    val iconArt = rememberAppIconBitmap(prefs.logo.iconFor(prefs.appIcon), 288)
+    val logoImage = if (prefs.logo == LogoChoice.CUSTOM) customLogo ?: iconArt else iconArt
 
     val lowRam = remember(context) { isLowRamDevice(context) }
     val power = remember(context) { PowerMode.current(context) }
@@ -216,8 +218,7 @@ fun BlackdeyIntro(onDone: () -> Unit) {
                         }
 
                         drawChosenLogo(
-                            choice = prefs.logo,
-                            custom = customLogo,
+                            image = logoImage,
                             center = curCenter,
                             radius = curRadius,
                             accent = sx.accent.copy(alpha = logoAlpha),
@@ -308,21 +309,20 @@ private fun DrawScope.drawRocketVector(pos: Offset, deg: Float, sizePx: Float, b
 }
 
 internal fun DrawScope.drawChosenLogo(
-    choice: LogoChoice,
-    custom: ImageBitmap?,
+    image: ImageBitmap?,
     center: Offset,
     radius: Float,
     accent: Color,
     onAccent: Color,
     alpha: Float = 1f,
 ) {
-    if (choice == LogoChoice.CUSTOM && custom != null) {
+    if (image != null) {
         val oval = Path().apply { addOval(Rect(center.x - radius, center.y - radius, center.x + radius, center.y + radius)) }
         clipPath(oval) {
-            val side = minOf(custom.width, custom.height)
+            val side = minOf(image.width, image.height)
             drawImage(
-                custom,
-                srcOffset = IntOffset((custom.width - side) / 2, (custom.height - side) / 2),
+                image,
+                srcOffset = IntOffset((image.width - side) / 2, (image.height - side) / 2),
                 srcSize = IntSize(side, side),
                 dstOffset = IntOffset((center.x - radius).toInt(), (center.y - radius).toInt()),
                 dstSize = IntSize((radius * 2).toInt().coerceAtLeast(1), (radius * 2).toInt().coerceAtLeast(1)),
@@ -331,43 +331,22 @@ internal fun DrawScope.drawChosenLogo(
         }
         return
     }
-    val effective = if (choice == LogoChoice.CUSTOM) LogoChoice.SHIELD else choice
-    when (effective) {
-        LogoChoice.SHIELD -> {
-            val u = radius * 0.78f
-            val shield = Path().apply {
-                moveTo(center.x, center.y - u * 1.05f)
-                lineTo(center.x + u * 0.9f, center.y - u * 0.72f)
-                cubicTo(center.x + u * 0.9f, center.y + u * 0.22f, center.x + u * 0.46f, center.y + u * 0.78f, center.x, center.y + u * 1.08f)
-                cubicTo(center.x - u * 0.46f, center.y + u * 0.78f, center.x - u * 0.9f, center.y + u * 0.22f, center.x - u * 0.9f, center.y - u * 0.72f)
-                close()
-            }
-            drawPath(shield, accent)
-            val check = Path().apply {
-                moveTo(center.x - u * 0.36f, center.y + u * 0.04f)
-                lineTo(center.x - u * 0.08f, center.y + u * 0.34f)
-                lineTo(center.x + u * 0.40f, center.y - u * 0.26f)
-            }
-            drawPath(check, onAccent, style = Stroke(width = u * 0.20f, cap = StrokeCap.Round))
-        }
-        LogoChoice.ROCKET -> {
-            drawCircle(accent.copy(alpha = 0.16f * alpha), radius, center)
-            drawRocketVector(center, 35f, radius * 0.62f, accent, onAccent)
-        }
-        LogoChoice.BIRD -> {
-            val u = radius * 0.85f
-            val bird = Path().apply {
-                moveTo(center.x - u * 0.92f, center.y - u * 0.15f)
-                cubicTo(center.x - u * 0.45f, center.y - u * 0.85f, center.x - u * 0.05f, center.y - u * 0.35f, center.x + u * 0.08f, center.y - u * 0.12f)
-                cubicTo(center.x + u * 0.28f, center.y - u * 0.68f, center.x + u * 0.68f, center.y - u * 0.82f, center.x + u * 0.92f, center.y - u * 0.22f)
-                cubicTo(center.x + u * 0.56f, center.y + u * 0.12f, center.x + u * 0.32f, center.y + u * 0.55f, center.x, center.y + u * 0.82f)
-                cubicTo(center.x - u * 0.32f, center.y + u * 0.55f, center.x - u * 0.56f, center.y + u * 0.12f, center.x - u * 0.92f, center.y - u * 0.15f)
-                close()
-            }
-            drawPath(bird, accent)
-        }
-        LogoChoice.CUSTOM -> Unit
+    // No artwork could be loaded: a plain shield in the accent colour.
+    val u = radius * 0.78f
+    val shield = Path().apply {
+        moveTo(center.x, center.y - u * 1.05f)
+        lineTo(center.x + u * 0.9f, center.y - u * 0.72f)
+        cubicTo(center.x + u * 0.9f, center.y + u * 0.22f, center.x + u * 0.46f, center.y + u * 0.78f, center.x, center.y + u * 1.08f)
+        cubicTo(center.x - u * 0.46f, center.y + u * 0.78f, center.x - u * 0.9f, center.y + u * 0.22f, center.x - u * 0.9f, center.y - u * 0.72f)
+        close()
     }
+    drawPath(shield, accent)
+    val check = Path().apply {
+        moveTo(center.x - u * 0.36f, center.y + u * 0.04f)
+        lineTo(center.x - u * 0.08f, center.y + u * 0.34f)
+        lineTo(center.x + u * 0.40f, center.y - u * 0.26f)
+    }
+    drawPath(check, onAccent, style = Stroke(width = u * 0.20f, cap = StrokeCap.Round))
 }
 
 private fun seg(t: Float, a: Float, b: Float): Float = ((t - a) / (b - a)).coerceIn(0f, 1f)

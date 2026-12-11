@@ -12,7 +12,25 @@ enum class ButtonStyle(val fa: String) { SOFT("نرم"), RING("حلقه"), FILLE
 enum class AnimLevel(val fa: String) { FULL("کامل"), REDUCED("کم"), OFF("خاموش") }
 /** Hero look behind the power button. */
 enum class HeroStyle(val fa: String) { ARCS("سه کمان"), SOLID("یک‌رنگ"), MINIMAL("ساده"), IMAGE("عکس") }
-enum class LogoChoice(val fa: String) { SHIELD("سپر"), ROCKET("موشک"), BIRD("سیمرغ"), CUSTOM("سفارشی") }
+/**
+ * Logo of the start animation. It follows the app icon set: by default whichever launcher icon is
+ * chosen, or one of them fixed, or a picture from the gallery. (The old shield / rocket / bird
+ * values of earlier builds read as [FOLLOW_APP].)
+ */
+enum class LogoChoice(val fa: String, val icon: AppIcon?) {
+    FOLLOW_APP("همان آیکون", null),
+    TULIP("لاله", AppIcon.DEFAULT),
+    SIMORGH_SHIELD("سپر سیمرغ", AppIcon.SHIELD),
+    SIMORGH_POWER("دکمهٔ سیمرغ", AppIcon.POWER),
+    SIMORGH_PRISM("سیمرغ هندسی", AppIcon.PRISM),
+    SIMORGH_NEON("نئون", AppIcon.NEON),
+    SIMORGH_NIGHT("شب پرستاره", AppIcon.NIGHT),
+    CUSTOM("سفارشی", null),
+    ;
+
+    /** The launcher icon this logo draws; [CUSTOM] falls back to it when no picture is saved. */
+    fun iconFor(appIcon: AppIcon): AppIcon = icon ?: appIcon
+}
 /**
  * The two app designs: «طراحی ۱» (the default Blackdey UI) and «طراحی ۲», the old app's layout (dome and
  * power ring, floating glass tab bar, engine cubes). Older saved values (Aurora, Liquid Glass) read
@@ -45,7 +63,7 @@ enum class AppIcon(val fa: String, val alias: String) {
     }
 }
 /** Bottom bar of design 1: flat or frosted. (The liquid-glass pill was removed for now; a saved value reads as frosted.) */
-enum class GlassStyle(val fa: String) { OFF("خاموش"), SOFT("ملایم") }
+enum class GlassStyle(val fa: String) { OFF("ساده"), SOFT("مات") }
 /** Home cards in their default order. The small ones pair up two to a row (see homeRows). */
 enum class HomeCard(val fa: String) {
     LOCATION("مکان انتخابی"), SHORTCUTS("مکان هوشمند و اخیر"), MAP("نقشه"), SPEED("دانلود و آپلود"),
@@ -63,7 +81,7 @@ data class ShellPrefs(
     val button: ButtonStyle = ButtonStyle.SOFT,
     val anim: AnimLevel = AnimLevel.FULL,
     val hero: HeroStyle = HeroStyle.ARCS,
-    val logo: LogoChoice = LogoChoice.SHIELD,
+    val logo: LogoChoice = LogoChoice.FOLLOW_APP,
     val glassStyle: GlassStyle = GlassStyle.OFF,
     val design: UiDesign = UiDesign.BLACKDEY,
     /** Map pan/pulse. Still capped by the power mode (SAVER: pan only, ULTRA: static). */
@@ -75,8 +93,14 @@ data class ShellPrefs(
     val textScale: Float get() = TEXT_SCALES[textStep.coerceIn(0, 3)]
 
     companion object {
-        /** ExpressVPN-style green; the dark theme uses its bright variant. */
+        /** Blackdey green; the dark theme uses its bright variant. */
         const val DEFAULT_ACCENT = 0xFF1F7A5C
+        /**
+         * Frost of the bottom bars. The glass-intensity slider is gone for now (the glass design
+         * was dropped); a stored value is kept but not read, so an old 0% cannot leave design 2's
+         * floating bar unfrosted.
+         */
+        const val DEFAULT_GLASS = 0.6f
         /** The 1.0.2 default; stored prefs with it move to the new default. */
         const val OLD_DEFAULT_ACCENT = 0xFF3ED6B0
         val DEFAULT_HIDDEN = emptySet<HomeCard>()
@@ -155,7 +179,7 @@ class ShellPrefsStore private constructor(context: Context) {
             button = enumOr(prefs.getString("button", null), ButtonStyle.SOFT),
             anim = enumOr(prefs.getString("anim", null), if (lowRam) AnimLevel.REDUCED else AnimLevel.FULL),
             hero = enumOr(prefs.getString(KEY_HERO, null), HeroStyle.ARCS),
-            logo = enumOr(prefs.getString(KEY_LOGO, null), LogoChoice.SHIELD),
+            logo = enumOr(prefs.getString(KEY_LOGO, null), LogoChoice.FOLLOW_APP),
             glassStyle = prefs.getString(KEY_GLASS_STYLE, null).let { if (it == "LIQUID") GlassStyle.SOFT else enumOr(it, GlassStyle.OFF) },
             design = enumOr(prefs.getString("ui_design", null), UiDesign.BLACKDEY),
             mapAnim = prefs.getBoolean(KEY_MAP_ANIM, true),

@@ -172,7 +172,7 @@ fun SimorghShellTheme(content: @Composable () -> Unit) {
             Skin.DARK -> darkColors(prefs, false, anim)
             Skin.AMOLED -> darkColors(prefs, true, anim)
             Skin.MONO -> monoColors(prefs, anim)
-        }.copy(hero = prefs.hero, mapAnim = prefs.mapAnim, glass = prefs.glass).withDesign(prefs)
+        }.copy(hero = prefs.hero, mapAnim = prefs.mapAnim, glass = ShellPrefs.DEFAULT_GLASS).withDesign(prefs)
     }
     // Every page (including the engine settings and tool pages) draws with these colours.
     remember(colors) { com.uacspoofer.mobile.ui.theme.UacThemeState.override = colors.toPagePalette(); 0 }
@@ -265,20 +265,33 @@ fun SText(
     latin: Boolean = false,
 ) {
     val sx = LocalSx.current
+    val shown = com.uacspoofer.mobile.ui.i18n.I18n.tr(text)
     Text(
-        text = com.uacspoofer.mobile.ui.i18n.I18n.tr(text),
+        text = shown,
         modifier = modifier,
         style = TextStyle(
             fontFamily = if (latin || com.uacspoofer.mobile.ui.i18n.I18n.english) FontFamily.Default else Vazir,
             fontSize = size * sx.textScale,
             fontWeight = weight,
             color = color,
-            textDirection = if (ltr) TextDirection.Ltr else TextDirection.Content,
+            textDirection = shellTextDirection(shown, ltr, com.uacspoofer.mobile.ui.i18n.I18n.english),
         ),
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
         textAlign = align,
     )
+}
+
+/**
+ * Paragraph direction for shell text. In Persian a sentence that merely starts with a Latin word
+ * ("URnetwork یک SOCKS5 محلی …") is still a Persian sentence: with Content direction it was laid
+ * out left-to-right (Latin run first, full stop on the wrong side). So any text with Persian
+ * letters is RTL in the Persian UI; Latin-only labels (names, addresses) keep their own direction.
+ */
+internal fun shellTextDirection(shown: String, ltr: Boolean, english: Boolean): TextDirection = when {
+    ltr -> TextDirection.Ltr
+    !english && shown.any { it in '\u0600'..'\u06FF' || it in '\uFB50'..'\uFDFF' || it in '\uFE70'..'\uFEFF' } -> TextDirection.Rtl
+    else -> TextDirection.Content
 }
 
 fun Modifier.sxCard(sx: SxColors, shape: Shape = RoundedCornerShape(sx.radius), highlight: Boolean = false): Modifier =

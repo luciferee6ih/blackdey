@@ -360,6 +360,9 @@ private fun ConnectStep(location: CurrentLocation) {
     }
     val text = buildString {
         append(engineName(engine))
+        // RLM: without it the seconds count joins the Latin engine name's run ("WARP · 34" then
+        // "ثانیه" on the wrong side) in the right-to-left line.
+        if (!com.uacspoofer.mobile.ui.i18n.I18n.english) append('\u200F')
         if (auto.active && auto.total > 1) append(" · ${auto.index} از ${auto.total}")
         if (percent > 0) append(" · $percent٪")
         append(" · $seconds ثانیه")
