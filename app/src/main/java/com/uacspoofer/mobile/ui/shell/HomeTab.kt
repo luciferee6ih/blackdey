@@ -403,8 +403,11 @@ internal fun LocationCard(state: ConnectionState, location: CurrentLocation, onO
     when {
         warp -> { title = SmartLocation.WARP_LABEL; subtitle = "مکان فعلی · خروجی Cloudflare" }
         location.selection.countryless && smart -> { title = "مستقیم (بدون سرور)"; subtitle = engineName(location.engine) }
-        smart && location.selection.engine.isXray && location.selection.profileName.isNotBlank() && !location.selection.autoEngine -> {
-            title = location.selection.profileName; subtitle = "کانفیگ انتخاب‌شده"
+        // A config picked on the servers screen: its name, with its country beside it (flag on the left).
+        location.engine.isXray && location.selection.profileName.isNotBlank() && !location.selection.autoEngine &&
+            location.selection.profileId != com.uacspoofer.mobile.profiles.ProxyProfile.AUTO_ID -> {
+            title = location.selection.profileName
+            subtitle = countryName(code).takeIf { it.isNotEmpty() }?.let { "کانفیگ انتخاب‌شده · $it" } ?: "کانفیگ انتخاب‌شده"
         }
         smart -> { title = "سریع‌ترین مکان"; subtitle = "مکان هوشمند" }
         mismatch.isNotEmpty() -> { title = placeLabel(code, null); subtitle = "مکان انتخاب‌شده · خروجی واقعی: ${countryName(mismatch)}" }

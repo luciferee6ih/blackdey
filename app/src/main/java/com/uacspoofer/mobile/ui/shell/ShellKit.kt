@@ -31,7 +31,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -154,7 +154,7 @@ internal fun SRow(
             Spacer(Modifier.width(8.dp))
             trailing()
         } else if (onClick != null) {
-            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, null, tint = sx.textFaint, modifier = Modifier.size(22.dp))
+            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = sx.textFaint, modifier = Modifier.size(22.dp))
         }
     }
 }

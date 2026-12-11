@@ -1,16 +1,24 @@
 package com.uacspoofer.mobile.ui.shell
 
-import com.uacspoofer.mobile.ui.tour.TourIds
-import com.uacspoofer.mobile.ui.tour.tourTarget
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,39 +35,34 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Checklist
+import androidx.compose.material.icons.outlined.CleaningServices
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentPaste
-import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.NetworkPing
 import androidx.compose.material.icons.outlined.Place
-import androidx.compose.material.icons.outlined.PowerSettingsNew
 import androidx.compose.material.icons.outlined.QrCodeScanner
+import androidx.compose.material.icons.outlined.Redeem
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.Sync
-import androidx.compose.material.icons.outlined.Key
-import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.Checklist
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.RadioButtonUnchecked
-import androidx.compose.material.icons.outlined.SelectAll
+import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -68,8 +71,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -77,43 +80,67 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.uacspoofer.mobile.core.ConnectionState
 import com.uacspoofer.mobile.engine.EngineMode
+import com.uacspoofer.mobile.engine.EngineModeStore
 import com.uacspoofer.mobile.engine.foxy.FoxyAccount
 import com.uacspoofer.mobile.engine.foxy.FoxyAccountState
 import com.uacspoofer.mobile.engine.foxy.FoxyErrors
 import com.uacspoofer.mobile.engine.pow.PowRegions
 import com.uacspoofer.mobile.engine.tor.TorExitCountry
 import com.uacspoofer.mobile.profiles.ProfileStore
+import com.uacspoofer.mobile.profiles.ProxyProfile
 import com.uacspoofer.mobile.profiles.Subscription
 import com.uacspoofer.mobile.profiles.SubscriptionManager
 import com.uacspoofer.mobile.profiles.SubscriptionStore
 import com.uacspoofer.mobile.simorgh.LocationState
-import com.uacspoofer.mobile.simorgh.RecentLocations
 import com.uacspoofer.mobile.simorgh.SelectionActions
 import com.uacspoofer.mobile.simorgh.Target
 import com.uacspoofer.mobile.simorgh.countryName
+import com.uacspoofer.mobile.simorgh.servers.ConfigSort
 import com.uacspoofer.mobile.simorgh.servers.FastRow
 import com.uacspoofer.mobile.simorgh.servers.FastestRepository
 import com.uacspoofer.mobile.simorgh.servers.RowSource
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import com.uacspoofer.mobile.simorgh.servers.ServerList
+import com.uacspoofer.mobile.simorgh.servers.TestKind
 import com.uacspoofer.mobile.ui.FoxySignInScreen
+import com.uacspoofer.mobile.ui.i18n.tr
+import com.uacspoofer.mobile.ui.tour.TourIds
+import com.uacspoofer.mobile.ui.tour.tourScrollHost
+import com.uacspoofer.mobile.ui.tour.tourTarget
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class ServerTab(val fa: String) { FAST("پرسرعت‌ها"), ALL("همه"), PRIVATE("اشتراک خصوصی"), FAV("علاقه‌مندی‌ها"), RECENT("اخیر") }
+/*
+ * «سرورها و کانفیگ‌ها»: one screen for every way out.
+ *  - کانفیگ‌های من: the user's own configs, then each subscription (traffic, expiry, last update);
+ *  - رایگان: public free feeds and free SOCKS proxies, kept apart from the user's own;
+ *  - کشورها: every country with each way out to it (configs, Firefox VPN, engine exits), with flags.
+ * Every list can be searched, filtered by protocol, sorted, tested (real delay or TCP), cleaned of
+ * dead or repeated configs, and multi-selected. Tests run only while the screen is in front.
+ */
 
-/** Group key of configs that came from no subscription. */
+/** Sections of the screen (the index is what routes pass as initialTab). */
+private enum class Section(val fa: String) { MINE("کانفیگ‌های من"), FREE("رایگان"), COUNTRIES("کشورها") }
+
+/** Index of «کانفیگ‌های من», for routes that open the configs list. */
+internal const val SERVERS_TAB_PRIVATE = 0
+/** Index of «کشورها», for an engine's country picker. */
+internal const val SERVERS_TAB_ALL = 2
+
+/** Group key of the user's own configs (not from a subscription). */
 private const val LOOSE_GROUP = "loose"
 
 /** Favourite country codes, persisted (read off the main thread). */
@@ -127,24 +154,21 @@ internal object FavouriteCountries {
     }
 }
 
-private val Favourites = FavouriteCountries
-
-/** Index of the «اشتراک خصوصی» tab, for routes that open the configs list. */
-internal const val SERVERS_TAB_PRIVATE = 2
-internal const val SERVERS_TAB_ALL = 1
-
-private sealed interface ManageConfirm {
-    data class Profile(val id: String, val name: String) : ManageConfirm
-    data class Sub(val s: Subscription) : ManageConfirm
-    data class Bulk(val profiles: Set<String>, val subs: Set<String>) : ManageConfirm
+private sealed interface Ask {
+    data class Profiles(val ids: Set<String>, val title: String, val text: String) : Ask
+    data class Sub(val s: Subscription) : Ask
 }
 
 /** A country with every way out we know for it (configs, Mozilla, engine exits). */
 private data class CountryGroup(val code: String, val items: List<FastRow>, val engineOnly: List<EngineMode>) {
-    val best: Long? get() = items.mapNotNull { it.pingMs }.minOrNull()
+    val best: Long? get() = items.mapNotNull { it.bestMs }.minOrNull()
     val count: Int get() = items.size + engineOnly.size
 }
 
+/** One collapsing group of configs as the list draws it. */
+private data class ConfigGroup(val key: String, val sub: Subscription?, val rows: List<FastRow>, val total: Int)
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ServersTab(
     state: ConnectionState,
@@ -162,40 +186,69 @@ internal fun ServersTab(
     val context = LocalContext.current
     val sx = LocalSx.current
     val scope = rememberCoroutineScope()
+    val clock = rememberEnterClock()
+    val listState = rememberLazyListState()
     val fastest by FastestRepository.state.collectAsStateWithLifecycle()
     val location by LocationState.current.collectAsStateWithLifecycle()
     val account = remember(context) { FoxyAccount.get(context) }
     val accountStatus by account.status.collectAsStateWithLifecycle()
-    var tab by rememberSaveable { mutableStateOf(ServerTab.entries[initialTab.coerceIn(0, ServerTab.entries.lastIndex)]) }
+    val wide = com.uacspoofer.mobile.ui.LocalWideShell.current
+    val animate = sx.anim != AnimLevel.OFF
+
+    var section by rememberSaveable { mutableStateOf(Section.entries[initialTab.coerceIn(0, Section.entries.lastIndex)]) }
     var query by rememberSaveable { mutableStateOf("") }
+    var protocol by rememberSaveable { mutableStateOf<String?>(null) }
+    var sortName by rememberSaveable { mutableStateOf(ConfigSort.PING.name) }
+    val sort = ConfigSort.valueOf(sortName)
     var engineFilter by rememberSaveable { mutableStateOf(initialEngine?.id) }
     var favourites by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var expanded by remember { mutableStateOf<String?>(null) }
-    var openGroups by remember { mutableStateOf(initialExpanded) }
+    var expandedCountry by remember { mutableStateOf<String?>(null) }
+    // Own groups start open, free feeds start closed (or as [initialExpanded] says); this holds
+    // the groups the user flipped away from that.
+    var toggled by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var selecting by rememberSaveable { mutableStateOf(false) }
+    var marked by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var subs by remember { mutableStateOf<List<Subscription>>(emptyList()) }
+    var freeSubIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var refreshing by remember { mutableStateOf<String?>(null) }
+    var refreshingAll by remember { mutableStateOf(false) }
+    var toast by remember { mutableStateOf<String?>(null) }
+    var addOpen by remember { mutableStateOf(false) }
+    var subDialog by remember { mutableStateOf(false) }
+    var manualDialog by remember { mutableStateOf(false) }
+    var actionsFor by remember { mutableStateOf<FastRow?>(null) }
+    var qrFor by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var editor by remember { mutableStateOf<EditorState?>(null) }
+    var ask by remember { mutableStateOf<Ask?>(null) }
+    var phoneImport by remember { mutableStateOf(false) }
+    var pendingBest by remember { mutableStateOf<Set<String>?>(null) }
     var signingIn by rememberSaveable { mutableStateOf(false) }
     var signBusy by remember { mutableStateOf(false) }
     var signMessage by remember { mutableStateOf<String?>(null) }
-    var toast by remember { mutableStateOf<String?>(null) }
-    var subs by remember { mutableStateOf<List<Subscription>>(emptyList()) }
-    var refreshing by remember { mutableStateOf<String?>(null) }
-    var menuOpen by remember { mutableStateOf(false) }
-    val recent by remember(context) { RecentLocations.get(context) }.items.collectAsStateWithLifecycle()
-    // Config management (was a separate page): multi-select, copy, delete, edit, refresh all.
-    var selecting by rememberSaveable { mutableStateOf(false) }
-    var marked by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var markedSubs by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var editor by remember { mutableStateOf<EditorState?>(null) }
-    var confirm by remember { mutableStateOf<ManageConfirm?>(null) }
-    var phoneImport by remember { mutableStateOf(false) }
-    var refreshingAll by remember { mutableStateOf(false) }
-    var sortByPing by rememberSaveable { mutableStateOf(true) }
     var harvesting by remember { mutableStateOf(false) }
     var harvestProgress by remember { mutableStateOf<String?>(null) }
     var harvestJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-    val wide = com.uacspoofer.mobile.ui.LocalWideShell.current
-    androidx.activity.compose.BackHandler(enabled = selecting) { selecting = false; marked = emptySet(); markedSubs = emptySet() }
+    androidx.activity.compose.BackHandler(enabled = selecting) { selecting = false; marked = emptySet() }
 
-    fun reloadSubs() { scope.launch { subs = withContext(Dispatchers.IO) { runCatching { SubscriptionStore(context).all() }.getOrDefault(emptyList()) } } }
+    fun isOpen(key: String, free: Boolean): Boolean = (key in initialExpanded || !free) != (key in toggled)
+    @Suppress("UNUSED_PARAMETER")
+    fun toggle(key: String, free: Boolean) {
+        toggled = if (key in toggled) toggled - key else toggled + key
+    }
+
+    fun reloadSubs() {
+        scope.launch {
+            val (all, free) = withContext(Dispatchers.IO) {
+                val list = runCatching { SubscriptionStore(context).all() }.getOrDefault(emptyList())
+                val ids = runCatching {
+                    com.uacspoofer.mobile.v2free.FreeConfigFeeds.FEEDS.mapNotNull { com.uacspoofer.mobile.v2free.FreeFeedsManager.subscriptionId(context, it.id) }.toSet()
+                }.getOrDefault(emptySet())
+                list to ids
+            }
+            subs = all
+            freeSubIds = free
+        }
+    }
 
     fun changed() {
         LocationState.bumpProfiles()
@@ -203,47 +256,14 @@ internal fun ServersTab(
         FastestRepository.loadCached(context)
     }
 
-    fun profileLinks(ids: Set<String>): List<String> {
-        val all = runCatching { ProfileStore(context).snapshot().customProfiles }.getOrDefault(emptyList())
-        return all.filter { it.id in ids }.map { p ->
-            p.rawUri.trim().takeIf { com.uacspoofer.mobile.profiles.ProfileUriParser.extractUris(it).size == 1 }
-                ?: com.uacspoofer.mobile.profiles.ProfileUriParser.canonicalUri(p)
-        }
-    }
-
-    fun copyMarked() {
-        val links = profileLinks(marked) + subs.filter { it.id in markedSubs }.map { it.url }
-        if (links.isEmpty()) { toast = "موردی انتخاب نشده"; return }
-        copyToClipboard(context, "Blackdey configurations", links.joinToString("\n"))
-        toast = "${links.size} مورد کپی شد"
-    }
-
-    fun refreshAll() {
-        if (subs.isEmpty() || refreshingAll) return
-        refreshingAll = true
-        scope.launch {
-            val (ok, failed) = withContext(Dispatchers.IO) { runCatching { SubscriptionManager.refreshAll(context) }.getOrDefault(0 to subs.size) }
-            refreshingAll = false
-            changed()
-            toast = if (failed == 0) "$ok اشتراک به‌روز شد" else "$ok اشتراک به‌روز شد، $failed ناموفق"
-        }
-    }
-
-    fun openEditor(profileId: String) {
-        scope.launch {
-            val p = withContext(Dispatchers.IO) { runCatching { ProfileStore(context).snapshot().customProfiles.firstOrNull { it.id == profileId } }.getOrNull() }
-                ?: return@launch
-            editor = EditorState(p.id, p.name, p.rawUri.ifBlank { com.uacspoofer.mobile.profiles.ProfileUriParser.canonicalUri(p) })
-        }
-    }
-
     LaunchedEffect(Unit) {
-        favourites = withContext(Dispatchers.IO) { Favourites.read(context) }
+        favourites = withContext(Dispatchers.IO) { FavouriteCountries.read(context) }
         FastestRepository.loadCached(context)
         reloadSubs()
         if (runCatching { account.hasStoredSession() }.getOrDefault(false)) runCatching { account.refreshStatus() }
     }
-    // Pings and on-demand proxy harvest run only while this screen is visible.
+    // Tests and the proxy harvest run only while this screen is in front: leaving it or sending the
+    // app to the background stops them (nothing keeps measuring unseen).
     DisposableEffect(Unit) {
         onDispose {
             FastestRepository.cancel()
@@ -251,14 +271,36 @@ internal fun ServersTab(
             harvestJob = null
         }
     }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        if (FastestRepository.state.value.running) FastestRepository.cancel()
+        harvestJob?.cancel()
+    }
     LaunchedEffect(accountStatus.state) {
         if (accountStatus.state == FoxyAccountState.SIGNED_IN) FastestRepository.loadCached(context)
     }
     LaunchedEffect(toast) {
         if (toast != null) {
-            kotlinx.coroutines.delay(2_600L)
+            kotlinx.coroutines.delay(2_800L)
             toast = null
         }
+    }
+
+    // ------------------------------------------------------------------ links and import
+
+    fun linksOf(ids: Collection<String>): List<String> {
+        val all = runCatching { ProfileStore(context).snapshot().customProfiles }.getOrDefault(emptyList())
+        val wanted = ids.toSet()
+        return all.filter { it.id in wanted }.map { p ->
+            p.rawUri.trim().takeIf { com.uacspoofer.mobile.profiles.ProfileUriParser.extractUris(it).size == 1 }
+                ?: com.uacspoofer.mobile.profiles.ProfileUriParser.canonicalUri(p)
+        }
+    }
+
+    fun shareText(text: String) {
+        runCatching {
+            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+            context.startActivity(Intent.createChooser(send, tr("اشتراک‌گذاری")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure { toast = "برنامه‌ای برای اشتراک‌گذاری پیدا نشد" }
     }
 
     fun importText(text: String) {
@@ -287,11 +329,14 @@ internal fun ServersTab(
             } catch (_: Throwable) {
                 "وارد کردن ناموفق بود"
             }
-            LocationState.bumpProfiles()
-            reloadSubs()
-            FastestRepository.loadCached(context)
+            changed()
         }
     }
+
+    fun clipboardText(): String = runCatching {
+        context.getSystemService(ClipboardManager::class.java)?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()
+    }.getOrNull().orEmpty()
+
     val fileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) scope.launch {
             val bytes = withContext(Dispatchers.IO) {
@@ -317,350 +362,451 @@ internal fun ServersTab(
             if (text == null) toast = "کد QR در تصویر پیدا نشد" else importText(text)
         }
     }
+    // Camera: a full-size photo from the phone's camera app (a preview thumbnail is too small for a
+    // dense code), decoded at a reduced size off the main thread like a picked image.
+    val cameraUri = remember { qrPhotoUri(context) }
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val uri = cameraUri
+        if (ok && uri != null) scope.launch {
+            val text = withContext(Dispatchers.Default) { decodeQr(context, uri) }
+            if (text == null) toast = "کد QR در عکس پیدا نشد؛ نزدیک‌تر و واضح‌تر بگیرید" else importText(text)
+        }
+    }
+    fun openCamera() {
+        val uri = cameraUri
+        if (uri == null || runCatching { cameraLauncher.launch(uri) }.isFailure) toast = "دوربین در دسترس نیست؛ از «QR از عکس» استفاده کنید"
+    }
 
-    // Grouping/sorting hundreds of rows (with country-name lookups) runs off the main thread.
+    // ------------------------------------------------------------------ lists
+
+    val configs = remember(fastest.rows) { ServerList.configs(fastest.rows) }
+    val tabConfigs = remember(configs, freeSubIds, section) {
+        when (section) {
+            Section.MINE -> configs.filter { it.subscriptionId !in freeSubIds }
+            Section.FREE -> configs.filter { it.subscriptionId.isNotEmpty() && it.subscriptionId in freeSubIds }
+            Section.COUNTRIES -> configs
+        }
+    }
+    val shown = remember(tabConfigs, query, protocol, sort) {
+        ServerList.sort(ServerList.filter(tabConfigs, query, protocol) { "${countryName(it)} ${countryName(it, false)}" }, sort)
+    }
+    val protocols = remember(tabConfigs) { ServerList.protocolsIn(tabConfigs) }
+    val groups = remember(shown, tabConfigs, subs, freeSubIds, section) {
+        val bySub = shown.groupBy { it.subscriptionId }
+        val totals = tabConfigs.groupingBy { it.subscriptionId }.eachCount()
+        when (section) {
+            Section.MINE -> buildList {
+                if (totals[""] != null) add(ConfigGroup(LOOSE_GROUP, null, bySub[""].orEmpty(), totals[""] ?: 0))
+                subs.filter { it.id !in freeSubIds }.forEach { s -> add(ConfigGroup(s.id, s, bySub[s.id].orEmpty(), totals[s.id] ?: 0)) }
+            }
+            Section.FREE -> subs.filter { it.id in freeSubIds }.map { s -> ConfigGroup(s.id, s, bySub[s.id].orEmpty(), totals[s.id] ?: 0) }
+            Section.COUNTRIES -> emptyList()
+        }
+    }
     val gephExits by remember(context) { com.uacspoofer.mobile.engine.geph.GephStore.get(context) }.exits.collectAsStateWithLifecycle()
-    LaunchedEffect(engineFilter) {
+    LaunchedEffect(engineFilter, section) {
         // Geph's exit list comes from the network; fetch it once when its countries are asked for.
-        if (engineFilter == EngineMode.GEPH.id && gephExits.isEmpty() && com.uacspoofer.mobile.engine.geph.GephEngine.available(context)) {
+        if (section == Section.COUNTRIES && engineFilter == EngineMode.GEPH.id && gephExits.isEmpty() &&
+            com.uacspoofer.mobile.engine.geph.GephEngine.available(context)
+        ) {
             withContext(Dispatchers.IO) { com.uacspoofer.mobile.engine.geph.GephProbe.refreshExits(context) }
         }
     }
-    val groups by androidx.compose.runtime.produceState(emptyList<CountryGroup>(), fastest.rows, engineFilter, gephExits) {
-        value = withContext(Dispatchers.Default) { buildGroups(context, fastest.rows, engineFilter) }
+    // Grouping hundreds of rows by country (with name lookups) runs off the main thread.
+    val countries by produceState(emptyList<CountryGroup>(), fastest.rows, engineFilter, gephExits) {
+        value = withContext(Dispatchers.Default) { buildCountries(context, fastest.rows, engineFilter) }
     }
-    val q = query.trim()
-    fun matches(code: String, extra: String = "") = q.isEmpty() || countryName(code).contains(q, true) ||
-        countryName(code, false).contains(q, true) || code.equals(q, true) || extra.contains(q, true)
+
+    // ------------------------------------------------------------------ actions
+
+    val sel = location.selection
+    val chosenId = if (sel.engine.isXray && !sel.autoEngine && sel.profileId != ProxyProfile.AUTO_ID) sel.profileId else ""
+    val connectedId = if (location.connection == ConnectionState.CONNECTED && location.engine.isXray) chosenId else ""
 
     fun apply(target: Target) {
         SelectionActions.apply(context, target, onConnect)
         if (closeOnPick) { onBack(); return }
         toast = "در حال اتصال با ${target.engine.fa}" + (countryName(target.countryCode).takeIf { it.isNotEmpty() }?.let { " · $it" } ?: "")
     }
+
     fun applyRow(row: FastRow) {
         if (selecting && row.profileId.isNotEmpty()) {
             marked = if (row.profileId in marked) marked - row.profileId else marked + row.profileId
             return
         }
-        apply(Target(row.engine, if (row.engine.isXray) "" else row.countryCode, row.profileId))
+        if (row.unsupported) { toast = "این کانفیگ با هسته‌ی فعلی اجرا نمی‌شود"; return }
+        apply(Target(row.engine, if (row.profileId.isNotEmpty()) "" else row.countryCode, row.profileId))
     }
-    val rowActions = RowActions(
-        selecting = selecting,
-        marked = marked,
-        onCopy = { id -> profileLinks(setOf(id)).firstOrNull()?.let { copyToClipboard(context, "Blackdey configuration", it); toast = "کانفیگ کپی شد" } },
-        onEdit = { id -> openEditor(id) },
-        onDelete = { row -> confirm = ManageConfirm.Profile(row.profileId, row.title) },
+
+    fun startSelecting(row: FastRow? = null) {
+        selecting = true
+        if (row != null && row.profileId.isNotEmpty()) marked = marked + row.profileId
+    }
+
+    fun test(ids: Collection<String>, kind: TestKind) {
+        val set = ids.toSet()
+        if (set.isEmpty()) { toast = "کانفیگی برای تست نیست"; return }
+        if (fastest.running) FastestRepository.cancel()
+        FastestRepository.testConfigs(context, set, kind)
+    }
+
+    fun choose(row: FastRow) {
+        val target = Target(row.engine, "", row.profileId)
+        if (location.connection == ConnectionState.CONNECTED || location.connection == ConnectionState.CONNECTING) {
+            SelectionActions.apply(context, target, onConnect)
+        } else {
+            SelectionActions.select(context, target)
+            runCatching { EngineModeStore.get(context).setMode(row.engine) }
+        }
+        toast = "بهترین انتخاب شد: ${row.title}"
+    }
+
+    fun pickBest(ids: Set<String>) {
+        val rows = configs.filter { it.profileId in ids }
+        val best = ServerList.best(rows)
+        if (best != null) { choose(best); return }
+        // Nothing measured yet: test these, then pick.
+        pendingBest = ids
+        test(ids, TestKind.REAL)
+        toast = "اول تست می‌گیرم، بعد بهترین را انتخاب می‌کنم"
+    }
+    LaunchedEffect(fastest.running) {
+        val ids = pendingBest ?: return@LaunchedEffect
+        if (fastest.running) return@LaunchedEffect
+        pendingBest = null
+        val best = ServerList.best(FastestRepository.state.value.rows.filter { it.profileId in ids })
+        if (best != null) choose(best) else toast = "هیچ کانفیگی جواب نداد"
+    }
+
+    fun deleteProfiles(ids: Set<String>) {
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    ProfileStore(context).deleteMany(ids)
+                    com.uacspoofer.mobile.profiles.ProfileLatencyCache(context).removeAll(ids)
+                }
+            }
+            marked = marked - ids
+            if (marked.isEmpty()) selecting = false
+            changed()
+            toast = "${ids.size} کانفیگ حذف شد"
+        }
+    }
+
+    /** Detach configs from their subscription: they stay as the user's own. */
+    fun moveToMine(ids: Set<String>) {
+        scope.launch {
+            val moved = withContext(Dispatchers.IO) {
+                runCatching {
+                    val store = SubscriptionStore(context)
+                    var n = 0
+                    store.all().forEach { s ->
+                        val keep = s.profileIds.filter { it !in ids }
+                        if (keep.size != s.profileIds.size) {
+                            n += s.profileIds.size - keep.size
+                            store.upsert(s.copy(profileIds = keep))
+                        }
+                    }
+                    n
+                }.getOrDefault(0)
+            }
+            marked = emptySet(); selecting = false
+            changed()
+            toast = if (moved > 0) "$moved کانفیگ به کانفیگ‌های من آمد" else "این‌ها از قبل جزو کانفیگ‌های شما هستند"
+        }
+    }
+
+    fun refreshSub(sub: Subscription) {
+        refreshing = sub.id
+        scope.launch {
+            toast = try {
+                val r = withContext(Dispatchers.IO) { SubscriptionManager.importOrRefresh(context, sub.url, sub.id) }
+                "«${r.subscription.name}» به‌روز شد: ${r.addedCount} کانفیگ"
+            } catch (c: CancellationException) { throw c } catch (_: Throwable) { "به‌روزرسانی اشتراک ناموفق بود" }
+            refreshing = null
+            changed()
+        }
+    }
+
+    fun refreshAll() {
+        val mine = subs.filter { it.id !in freeSubIds }
+        if (mine.isEmpty() || refreshingAll) return
+        refreshingAll = true
+        scope.launch {
+            val (ok, failed) = withContext(Dispatchers.IO) {
+                runCatching { SubscriptionManager.refreshAll(context, mine.mapTo(hashSetOf()) { it.id }) }.getOrDefault(0 to mine.size)
+            }
+            refreshingAll = false
+            changed()
+            toast = if (failed == 0) "$ok اشتراک به‌روز شد" else "$ok اشتراک به‌روز شد، $failed ناموفق"
+        }
+    }
+
+    fun openEditor(profileId: String) {
+        scope.launch {
+            val p = withContext(Dispatchers.IO) { runCatching { ProfileStore(context).snapshot().customProfiles.firstOrNull { it.id == profileId } }.getOrNull() }
+                ?: return@launch
+            editor = EditorState(p.id, p.name, p.rawUri.ifBlank { com.uacspoofer.mobile.profiles.ProfileUriParser.canonicalUri(p) })
+        }
+    }
+
+    fun askDelete(ids: Set<String>, name: String? = null) {
+        if (ids.isEmpty()) return
+        ask = Ask.Profiles(ids, if (name != null) "حذف «$name»؟" else "حذف ${ids.size} کانفیگ؟", "از گوشی حذف می‌شود.")
+    }
+
+    fun rowActions(row: FastRow) = ConfigActions(
+        onConnect = { applyRow(row) },
+        onTest = { test(listOf(row.profileId), TestKind.REAL) },
+        onEdit = { openEditor(row.profileId) },
+        onShare = { linksOf(listOf(row.profileId)).firstOrNull()?.let { shareText(it) } },
+        onQr = { linksOf(listOf(row.profileId)).firstOrNull()?.let { qrFor = row.title to it } },
+        onCopy = { linksOf(listOf(row.profileId)).firstOrNull()?.let { copyToClipboard(context, "Blackdey configuration", it); toast = "لینک کپی شد" } },
+        onMove = if (row.subscriptionId.isNotEmpty()) ({ moveToMine(setOf(row.profileId)) }) else null,
+        onDelete = { askDelete(setOf(row.profileId), row.title) },
     )
 
+    // ------------------------------------------------------------------ list
+
+    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyColumn(
+            Modifier.fillMaxSize().tourScrollHost(TourIds.HOST_SERVERS, listState),
+            state = listState,
+            contentPadding = PaddingValues(
+                start = 16.dp, end = 16.dp,
+                top = contentPadding.calculateTopPadding(),
+                bottom = contentPadding.calculateBottomPadding() + 84.dp,
+            ),
+        ) {
             item(key = "title") {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    RoundIconButtonFlat(Icons.AutoMirrored.Outlined.ArrowBack, onBack, description = "بازگشت")
-                    ScreenTitle("سرورها و کانفیگ‌ها", Modifier.weight(1f)) {
-                        RoundIconButton(Icons.Outlined.QrCodeScanner, { runCatching { qrLauncher.launch("image/*") } })
-                        RoundIconButton(Icons.Outlined.Add, { menuOpen = true }, Modifier.tourTarget(TourIds.SERVERS_ADD), tint = sx.accent)
+                ServersTitle("سرورها و کانفیگ‌ها", onBack) {
+                    ServersTitleButton(Icons.Outlined.QrCodeScanner, "اسکن QR", onClick = { openCamera() })
+                    ServersTitleButton(Icons.Outlined.Add, "افزودن", Modifier.tourTarget(TourIds.SERVERS_ADD), accent = true) { addOpen = true }
+                }
+            }
+            item(key = "current") {
+                val row = configs.firstOrNull { it.profileId == chosenId && chosenId.isNotEmpty() }
+                val (title, subtitle) = when {
+                    chosenId.isNotEmpty() && sel.profileName.isNotBlank() -> sel.profileName to "کانفیگ انتخاب‌شده"
+                    sel.autoEngine -> "خودکار" to "موتور و مکان را برنامه انتخاب می‌کند"
+                    sel.countryCode.isNotEmpty() -> countryName(sel.countryCode) to "مکان انتخاب‌شده · ${sel.engine.fa}"
+                    else -> "سریع‌ترین مکان" to "موتور ${sel.engine.fa}"
+                }
+                Box(Modifier.padding(top = 4.dp).enterStagger(0, clock)) {
+                    CurrentChoiceCard(
+                        title, subtitle, sel.countryCode, row?.protocol.orEmpty(), row,
+                        connected = state == ConnectionState.CONNECTED,
+                        onConnect = if (state == ConnectionState.DISCONNECTED || state == ConnectionState.ERROR) ({ onConnect(); if (closeOnPick) onBack() }) else null,
+                    )
+                }
+            }
+            item(key = "sections") {
+                Box(Modifier.padding(top = 12.dp).enterStagger(1, clock)) {
+                    ServersSections(Section.entries.map { it.fa }, section.ordinal) {
+                        section = Section.entries[it]; selecting = false; marked = emptySet(); protocol = null
                     }
                 }
             }
-            item(key = "search") { SearchField(query) { query = it } }
-            item(key = "tabs") {
-                Row(Modifier.fillMaxWidth().sxCard(sx).padding(6.dp)) {
-                    ServerTab.entries.forEach { t ->
-                        val on = t == tab
-                        Row(
-                            Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
-                                .background(if (on) sx.accent.copy(alpha = 0.16f) else androidx.compose.ui.graphics.Color.Transparent)
-                                .sxClick { tab = t }.padding(vertical = 10.dp, horizontal = 2.dp),
-                            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            SText(t.fa, size = 12.sp, weight = if (on) FontWeight.Bold else FontWeight.Medium, color = if (on) sx.accent else sx.textDim, maxLines = 1)
-                        }
-                    }
-                }
-            }
-            when (tab) {
-                ServerTab.FAST -> {
-                    item(key = "foxy-banner") {
-                        FoxyBanner(accountStatus.state == FoxyAccountState.SIGNED_IN) { signingIn = true }
-                    }
-                    item(key = "fast-head") {
-                        Row(Modifier.fillMaxWidth().padding(top = 6.dp, start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            SText("مرتب بر اساس پینگ", size = 16.sp, weight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                            val measured = fastest.rows.count { it.pingMs != null }
-                            SText(
-                                "$measured سرور" + if (fastest.lastRunMs > 0) " · ${timeAgoFa(fastest.lastRunMs)}" else "",
-                                size = 12.sp, color = sx.textDim,
-                            )
-                        }
-                    }
-                    val rows = fastest.sorted.filter { matches(it.countryCode, it.title + " " + it.tag) }
-                    if (rows.isEmpty()) {
-                        item(key = "fast-empty") {
-                            EmptyCard(
-                                if (fastest.running) "در حال پینگ گرفتن…" else "هنوز سروری اندازه‌گیری نشده. «پینگ همه» را بزنید یا کانفیگ اضافه کنید.",
-                            )
-                        }
-                    }
-                    items(rows, key = { it.key }, contentType = { "fast" }) { row ->
-                        FastRowCard(row, row.countryCode in favourites, active = isActive(location, row), onStar = {
-                            favourites = favourites.toggle(row.countryCode); Favourites.write(context, favourites)
-                        }) { applyRow(row) }
-                    }
-                }
-                ServerTab.ALL -> {
-                    item(key = "engines") {
-                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            SChip("همه موتورها", selected = engineFilter == null) { engineFilter = null }
-                            listOf(EngineMode.XRAY_CF, EngineMode.FOXY_FIREFOX, EngineMode.TOR_WEBTUNNEL, EngineMode.UAC_POW, EngineMode.GEPH).forEach { m ->
-                                SChip(m.fa, selected = engineFilter == m.id) { engineFilter = if (engineFilter == m.id) null else m.id }
-                            }
-                        }
-                    }
-                    val pickerEngine = EngineMode.byId(engineFilter)?.takeIf { !it.isXray }
-                    if (pickerEngine != null) item(key = "auto-exit") {
-                        Row(
-                            Modifier.fillMaxWidth().sxCard(sx).sxClick { apply(Target(pickerEngine, "")) }.padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            IconBox(Icons.Outlined.Bolt)
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                SText("خودکار · ${pickerEngine.fa}", size = 15.sp, weight = FontWeight.Bold)
-                                SText("بدون کشور ثابت؛ سریع‌ترین خروجی همین موتور", size = 12.sp, color = sx.textDim)
-                            }
-                        }
-                    }
-                    val best = fastest.sorted.firstOrNull { it.pingMs != null }
-                    if (best != null) item(key = "best") { BestCard(best) { applyRow(best) } }
-                    item(key = "countries-head") {
-                        SectionTitle("کشورها") {
-                            Icon(Icons.AutoMirrored.Outlined.Sort, null, tint = sx.accent, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(4.dp))
-                            SText("مرتب‌سازی: پینگ", size = 12.5.sp, color = sx.accent)
-                        }
-                    }
-                    val list = groups.filter { matches(it.code) }
-                    items(list, key = { "c:" + it.code }, contentType = { "country" }) { g ->
-                        CountryCard(
-                            g, g.code in favourites, expanded == g.code,
-                            onToggle = { expanded = if (expanded == g.code) null else g.code },
-                            onStar = { favourites = favourites.toggle(g.code); Favourites.write(context, favourites) },
-                            onRow = { applyRow(it) },
-                            onEngine = { apply(Target(it, g.code)) },
+            when (section) {
+                Section.MINE, Section.FREE -> configSection(
+                    free = section == Section.FREE,
+                    clock = clock,
+                    animate = animate,
+                    hasAny = tabConfigs.isNotEmpty(),
+                    shown = shown,
+                    groups = groups,
+                    protocols = protocols,
+                    query = query, onQuery = { query = it },
+                    protocol = protocol, onProtocol = { protocol = it },
+                    sort = sort, onSort = { sortName = it.name },
+                    selecting = selecting, marked = marked,
+                    testing = fastest.running,
+                    refreshingAll = refreshingAll, hasSubs = subs.any { it.id !in freeSubIds },
+                    isOpen = { key, free -> isOpen(key, free) }, onToggle = { key, free -> toggle(key, free) },
+                    refreshing = refreshing,
+                    chosenId = chosenId, connectedId = connectedId,
+                    onRow = { applyRow(it) }, onLong = { startSelecting(it) }, onMore = { actionsFor = it },
+                    onSwipeDelete = { askDelete(setOf(it.profileId), it.title) },
+                    onSwipeShare = { actionsFor = it },
+                    onTestAll = { if (fastest.running) FastestRepository.cancel() else test(shown.map { it.profileId }, TestKind.REAL) },
+                    onTcpAll = { test(shown.map { it.profileId }, TestKind.TCP) },
+                    onBest = { pickBest(shown.mapTo(linkedSetOf()) { it.profileId }) },
+                    onDead = {
+                        val ids = ServerList.deadIds(shown)
+                        if (ids.isEmpty()) toast = "کانفیگ خرابی پیدا نشد؛ اول «تست همه» را بزنید"
+                        else ask = Ask.Profiles(ids, "حذف ${ids.size} کانفیگ خراب؟", "کانفیگ‌هایی که در آخرین تست جواب ندادند یا با هسته اجرا نمی‌شوند حذف می‌شوند.")
+                    },
+                    onDuplicates = {
+                        val ids = ServerList.duplicateIds(configs)
+                        if (ids.isEmpty()) toast = "کانفیگ تکراری پیدا نشد"
+                        else ask = Ask.Profiles(ids, "حذف ${ids.size} کانفیگ تکراری؟", "از هر سرور فقط یکی نگه داشته می‌شود (کانفیگ خودتان، بعد سریع‌ترین).")
+                    },
+                    onSelectMode = { startSelecting() },
+                    onRefreshAll = { refreshAll() },
+                    onAdd = { addOpen = true },
+                    onPaste = { importText(clipboardText()) },
+                    onAddSub = { subDialog = true },
+                    selectionBar = {
+                        SelectionBar(
+                            count = marked.size,
+                            onAll = {
+                                val all = shown.mapTo(linkedSetOf()) { it.profileId }
+                                marked = if (marked.containsAll(all)) marked - all else marked + all
+                            },
+                            onTest = { test(marked, TestKind.REAL) },
+                            onCopy = {
+                                val links = linksOf(marked)
+                                if (links.isNotEmpty()) { copyToClipboard(context, "Blackdey configurations", links.joinToString("\n")); toast = "${links.size} لینک کپی شد" }
+                            },
+                            onShare = { linksOf(marked).takeIf { it.isNotEmpty() }?.let { shareText(it.joinToString("\n")) } },
+                            onMove = if (configs.any { it.profileId in marked && it.subscriptionId.isNotEmpty() }) ({ moveToMine(marked) }) else null,
+                            onDelete = { askDelete(marked) },
+                            onClose = { selecting = false; marked = emptySet() },
                         )
-                    }
-                }
-                ServerTab.PRIVATE -> {
-                    item(key = "my-head") {
-                        SectionTitle("کانفیگ‌ها و اشتراک‌های من") {
-                            SChip("افزودن", icon = Icons.Outlined.Add, selected = true) { menuOpen = true }
-                        }
-                    }
-                    item(key = "my-tools") {
-                        if (selecting) {
-                            Row(
-                                Modifier.fillMaxWidth().sxCard(sx, highlight = true).padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                SText("${marked.size + markedSubs.size} انتخاب‌شده", size = 13.5.sp, weight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                                RoundIconButtonFlat(Icons.Outlined.SelectAll, {
-                                    val all = fastest.rows.filter { it.source == RowSource.CONFIG || it.source == RowSource.SUBSCRIPTION }.mapTo(linkedSetOf()) { it.profileId }
-                                    val allSubs = subs.mapTo(linkedSetOf()) { it.id }
-                                    if (marked == all && markedSubs == allSubs) { marked = emptySet(); markedSubs = emptySet() } else { marked = all; markedSubs = allSubs }
-                                }, description = "انتخاب همه")
-                                RoundIconButtonFlat(Icons.Outlined.ContentCopy, { copyMarked() }, description = "کپی انتخاب‌شده‌ها")
-                                RoundIconButtonFlat(Icons.Outlined.Delete, {
-                                    if (marked.isNotEmpty() || markedSubs.isNotEmpty()) confirm = ManageConfirm.Bulk(marked, markedSubs)
-                                }, description = "حذف انتخاب‌شده‌ها", tint = sx.bad)
-                                RoundIconButtonFlat(Icons.Outlined.Close, { selecting = false; marked = emptySet(); markedSubs = emptySet() }, description = "لغو")
-                            }
+                    },
+                    subHeader = { g, pos ->
+                        val sub = g.sub
+                        if (sub == null) {
+                            GroupHeaderCard(
+                                icon = Icons.Outlined.Key,
+                                title = "کانفیگ‌های تکی",
+                                status = countLine(g.rows.size, g.total),
+                                statusBad = false,
+                                open = isOpen(g.key, false), pos = pos, busy = false, sub = null,
+                                onToggle = { toggle(g.key, false) }, onRefresh = null,
+                                menu = listOf(
+                                    "تست همه‌ی این گروه" to { test(g.rows.map { it.profileId }, TestKind.REAL) },
+                                    "انتخاب همه‌ی این گروه" to { selecting = true; marked = marked + g.rows.map { it.profileId } },
+                                ),
+                            )
                         } else {
-                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                SChip("مرتب‌سازی: کمترین پینگ", icon = Icons.AutoMirrored.Outlined.Sort, selected = sortByPing) { sortByPing = true }
-                                SChip("ترتیب افزودن", selected = !sortByPing) { sortByPing = false }
-                                if (subs.isNotEmpty()) SChip(if (refreshingAll) "در حال به‌روزرسانی…" else "به‌روزرسانی همه", icon = Icons.Outlined.Refresh) { refreshAll() }
-                                SChip("انتخاب چندتایی", icon = Icons.Outlined.Checklist) { selecting = true }
-                            }
+                            val free = sub.id in freeSubIds
+                            val busy = refreshing == sub.id || (refreshingAll && !free)
+                            GroupHeaderCard(
+                                icon = if (free) Icons.Outlined.Redeem else Icons.Outlined.Sync,
+                                title = sub.name.ifBlank { "اشتراک" },
+                                status = subStatus(sub, g.rows.size, g.total),
+                                statusBad = sub.lastError != null,
+                                open = isOpen(g.key, free), pos = pos, busy = busy, sub = if (free) null else sub,
+                                onToggle = { toggle(g.key, free) },
+                                onRefresh = { refreshSub(sub) },
+                                menu = buildList {
+                                    add("تست همه‌ی این گروه" to { test(g.rows.map { it.profileId }, TestKind.REAL) })
+                                    add("انتخاب بهترین این گروه" to { pickBest(g.rows.mapTo(linkedSetOf()) { it.profileId }) })
+                                    add("انتخاب همه‌ی این گروه" to { selecting = true; marked = marked + g.rows.map { it.profileId } })
+                                    if (!free) {
+                                        add("کپی لینک اشتراک" to { copyToClipboard(context, "Blackdey subscription", sub.url); toast = "لینک اشتراک کپی شد" })
+                                        add("QR لینک اشتراک" to { qrFor = sub.name.ifBlank { "اشتراک" } to sub.url })
+                                    }
+                                },
+                                destructive = if (free) null else ("حذف اشتراک" to { ask = Ask.Sub(sub) }),
+                                iconTint = if (free) sx.good else sx.accent,
+                            )
                         }
-                    }
-                    val mine = fastest.rows.filter { it.source == RowSource.CONFIG || it.source == RowSource.SUBSCRIPTION }
-                    val byProfile = mine.associateBy { it.profileId }
-                    val inSubs = subs.flatMap { it.profileIds }.toSet()
-                    fun List<FastRow>.ordered() = if (sortByPing) sortedForPing() else this
-                    val loose = mine.filter { it.profileId !in inSubs && matches(it.countryCode, it.title) }.ordered()
-                    if (mine.isEmpty() && subs.isEmpty()) item(key = "no-configs") { EmptyCard("کانفیگی نداری. با + از کلیپ‌بورد، فایل یا تصویر QR اضافه کن.") }
-                    items(subs, key = { "sub:" + it.id }, contentType = { "sub" }) { sub ->
-                        val rows = sub.profileIds.mapNotNull { byProfile[it] }.filter { matches(it.countryCode, it.title) }.ordered()
-                        val open = sub.id in openGroups
-                        ConfigGroup(
-                            open = open,
-                            onToggle = { openGroups = if (open) openGroups - sub.id else openGroups + sub.id },
-                            header = {
-                                SubscriptionHeader(
-                                    sub, rows.size.coerceAtLeast(sub.profileIds.size), refreshing == sub.id || refreshingAll, open,
-                                    marked = if (selecting) sub.id in markedSubs else null,
-                                    onMark = { markedSubs = if (sub.id in markedSubs) markedSubs - sub.id else markedSubs + sub.id },
-                                    onCopy = { copyToClipboard(context, "Blackdey subscription", sub.url); toast = "لینک اشتراک کپی شد" },
-                                    onDelete = { confirm = ManageConfirm.Sub(sub) },
-                                ) {
-                                    refreshing = sub.id
-                                    scope.launch {
-                                        toast = try {
-                                            val r = withContext(Dispatchers.IO) { SubscriptionManager.importOrRefresh(context, sub.url, sub.id) }
-                                            "«${r.subscription.name}» به‌روز شد: ${r.addedCount} کانفیگ"
-                                        } catch (c: CancellationException) { throw c } catch (_: Throwable) { "به‌روزرسانی اشتراک ناموفق بود" }
-                                        refreshing = null
-                                        reloadSubs()
-                                        FastestRepository.loadCached(context)
+                    },
+                    freeExtras = {
+                        FreeFeedsGroup(subs = subs, onChanged = { changed() }, onToast = { toast = it })
+                    },
+                    harvest = {
+                        HarvestCard(
+                            harvesting = harvesting, progress = harvestProgress,
+                            onToggle = {
+                                if (harvesting) {
+                                    harvestJob?.cancel(); harvestJob = null; harvesting = false; harvestProgress = null
+                                    toast = "جمع‌آوری متوقف شد"
+                                } else if (!com.uacspoofer.mobile.tools.ProxyHarvestRunner.isBundled(context)) {
+                                    toast = "افزونه‌ی ProxyHarvest نصب نیست"
+                                    AddonNav.openManager()
+                                } else {
+                                    harvesting = true
+                                    harvestProgress = "در حال دریافت فهرست پراکسی‌ها…"
+                                    harvestJob = scope.launch {
+                                        try {
+                                            val count = com.uacspoofer.mobile.tools.ProxyHarvestRunner.harvestAndImport(context) { line -> scope.launch { harvestProgress = line } }
+                                            changed()
+                                            toast = if (count > 0) "$count پراکسی SOCKS5 اضافه شد" else "پراکسی سالمی پیدا نشد"
+                                        } catch (_: CancellationException) {
+                                            // stopped, or the screen was left
+                                        } catch (t: Throwable) {
+                                            toast = "خطا در جمع‌آوری پراکسی"
+                                        } finally {
+                                            harvesting = false; harvestProgress = null; harvestJob = null
+                                        }
                                     }
                                 }
                             },
-                            rows = rows, location = location,
-                            actions = rowActions, onRow = { applyRow(it) },
                         )
-                    }
-                    if (loose.isNotEmpty()) item(key = "loose") {
-                        val open = LOOSE_GROUP in openGroups
-                        ConfigGroup(
-                            open = open,
-                            onToggle = { openGroups = if (open) openGroups - LOOSE_GROUP else openGroups + LOOSE_GROUP },
-                            header = { LooseHeader(loose.size, open) },
-                            rows = loose, location = location,
-                            actions = rowActions, onRow = { applyRow(it) },
-                        )
-                    }
-                    item(key = "proxyharvest") {
-                        SGroup(
-                            title = "پراکسی‌های رایگان SOCKS5",
-                            footer = "فقط با لمس شما اجرا می‌شود (حداکثر ۳ دقیقه) و با خروج از صفحه متوقف می‌گردد.",
-                        ) {
-                            Column(Modifier.padding(14.dp)) {
-                                SButton(
-                                    text = if (harvesting) "توقف جمع‌آوری" else "جمع‌آوری پراکسی رایگان",
-                                    onClick = {
-                                        if (harvesting) {
-                                            harvestJob?.cancel()
-                                            harvestJob = null
-                                            harvesting = false
-                                            harvestProgress = null
-                                            toast = "جمع‌آوری متوقف شد"
-                                            return@SButton
-                                        }
-                                        if (!com.uacspoofer.mobile.tools.ProxyHarvestRunner.isBundled(context)) {
-                                            toast = "افزونهٔ ProxyHarvest نصب نیست"
-                                            AddonNav.openManager()
-                                            return@SButton
-                                        }
-                                        harvesting = true
-                                        harvestProgress = "در حال دریافت فهرست پراکسی‌ها…"
-                                        harvestJob = scope.launch {
-                                            try {
-                                                val count = com.uacspoofer.mobile.tools.ProxyHarvestRunner.harvestAndImport(context) { line ->
-                                                    scope.launch { harvestProgress = line }
-                                                }
-                                                changed()
-                                                toast = if (count > 0) "$count پراکسی SOCKS5 اضافه شد" else "پراکسی سالمی پیدا نشد"
-                                            } catch (_: CancellationException) {
-                                                // Cancelled on stop or screen leave
-                                            } catch (t: Throwable) {
-                                                toast = "خطا در جمع‌آوری: ${t.message.orEmpty().take(100)}"
-                                            } finally {
-                                                harvesting = false
-                                                harvestProgress = null
-                                                harvestJob = null
-                                            }
-                                        }
-                                    },
-                                    primary = !harvesting,
-                                    icon = if (harvesting) Icons.Outlined.Close else Icons.Outlined.Bolt,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                                if (harvesting) {
-                                    Spacer(Modifier.height(8.dp))
-                                    LinearProgressIndicator(
-                                        Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)),
-                                        color = sx.accent,
-                                        trackColor = sx.surfaceHigh,
-                                    )
-                                    harvestProgress?.let { p ->
-                                        Spacer(Modifier.height(6.dp))
-                                        SText(p, size = 11.5.sp, color = sx.textDim, maxLines = 2, ltr = true)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    item(key = "free-feeds") {
-                        FreeFeedsGroup(
-                            subs = subs,
-                            onChanged = { changed() },
-                            onToast = { toast = it },
-                        )
-                    }
-                }
-                ServerTab.FAV -> {
-                    val list = groups.filter { it.code in favourites && matches(it.code) }
-                    if (list.isEmpty()) item(key = "fav-empty") { EmptyCard("کشوری را با ستاره علاقه‌مندی کن تا اینجا بیاید.") }
-                    items(list, key = { "f:" + it.code }, contentType = { "country" }) { g ->
-                        CountryCard(
-                            g, true, expanded == g.code,
-                            onToggle = { expanded = if (expanded == g.code) null else g.code },
-                            onStar = { favourites = favourites.toggle(g.code); Favourites.write(context, favourites) },
-                            onRow = { applyRow(it) },
-                            onEngine = { apply(Target(it, g.code)) },
-                        )
-                    }
-                }
-                ServerTab.RECENT -> {
-                    if (recent.isEmpty()) item(key = "recent-empty") { EmptyCard("هنوز اتصالی ثبت نشده.") }
-                    items(recent, key = { "r:${it.engine.id}:${it.selectedCode}:${it.profileId}" }, contentType = { "recent" }) { r ->
-                        val code = r.countryCode.ifEmpty { r.selectedCode }
-                        Row(
-                            Modifier.fillMaxWidth().sxCard(sx).sxClick { apply(Target(r.engine, r.selectedCode, r.profileId)) }.padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            FlagBox(code, 24.dp)
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                SText(countryName(code).ifEmpty { r.profileName.ifEmpty { "خودکار" } }, size = 15.sp, weight = FontWeight.Bold)
-                                SText("${relativeDayFa(r.atMs)} · موتور ${r.engine.fa}", size = 12.sp, color = sx.textDim)
-                            }
-                            Icon(Icons.Outlined.History, null, tint = sx.textDim)
-                        }
-                    }
-                }
+                    },
+                )
+                Section.COUNTRIES -> countriesSection(
+                    clock = clock, animate = animate,
+                    countries = countries, favourites = favourites, query = query, onQuery = { query = it },
+                    engineFilter = engineFilter, onEngine = { engineFilter = it },
+                    expanded = expandedCountry, onExpand = { expandedCountry = if (expandedCountry == it) null else it },
+                    foxySignedIn = accountStatus.state == FoxyAccountState.SIGNED_IN,
+                    testing = fastest.running,
+                    onSignIn = { signingIn = true },
+                    onPingAll = { if (fastest.running) FastestRepository.cancel() else FastestRepository.pingAll(context) },
+                    onStar = { code -> favourites = favourites.toggle(code); FavouriteCountries.write(context, favourites) },
+                    onRow = { applyRow(it) },
+                    onEngineExit = { engine, code -> apply(Target(engine, code)) },
+                )
             }
         }
-        // Ping-all FAB, bottom start (left in RTL? start = right) -> place at bottom end like the mockup (left).
-        val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        Row(
-            Modifier.align(Alignment.BottomEnd).padding(bottom = bottom + 24.dp, end = 18.dp)
-                .clip(RoundedCornerShape(24.dp)).background(sx.accent)
-                .sxClick { if (fastest.running) FastestRepository.cancel() else FastestRepository.pingAll(context) }
-                .padding(horizontal = 22.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
+
+        // Running test: progress and stop, at the bottom; gone when nothing runs.
+        AnimatedVisibility(
+            fastest.running,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = bottomInset + 20.dp).zIndex(2f),
+            enter = if (animate) fadeIn() + slideInVertically { it / 2 } else EnterTransition.None,
+            exit = if (animate) fadeOut() + slideOutVertically { it / 2 } else ExitTransition.None,
         ) {
-            SText(if (fastest.running) "توقف پینگ" else "پینگ همه", size = 15.sp, weight = FontWeight.Bold, color = sx.onAccent)
-            Spacer(Modifier.width(8.dp))
-            Icon(if (fastest.running) Icons.Outlined.Sync else Icons.Outlined.NetworkPing, null, tint = sx.onAccent)
-        }
-        AnimatedVisibility(toast != null, modifier = Modifier.align(Alignment.TopCenter).padding(top = 90.dp).zIndex(3f)) {
-            Box(Modifier.clip(RoundedCornerShape(14.dp)).background(sx.surfaceHigh).padding(horizontal = 16.dp, vertical = 10.dp)) {
-                SText(toast.orEmpty(), size = 13.sp, maxLines = 2)
+            val press = remember { MutableInteractionSource() }
+            Row(
+                Modifier.pressScale(press, 0.94f).clip(RoundedCornerShape(24.dp)).background(sx.accent)
+                    .sxClick(press) { FastestRepository.cancel(); pendingBest = null }
+                    .padding(horizontal = 20.dp, vertical = 13.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Outlined.Speed, null, tint = sx.onAccent, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                val label = if (fastest.testing == TestKind.TCP) "پینگ TCP" else "تست تأخیر"
+                SText(label, size = 14.5.sp, weight = FontWeight.Bold, color = sx.onAccent)
+                if (fastest.testTotal > 0) {
+                    Spacer(Modifier.width(8.dp))
+                    SText("${fastest.testDone.coerceAtMost(fastest.testTotal)}/${fastest.testTotal}", size = 14.sp, color = sx.onAccent, ltr = true)
+                }
+                Spacer(Modifier.width(12.dp))
+                Box(Modifier.size(1.dp, 18.dp).background(sx.onAccent.copy(alpha = 0.4f)))
+                Spacer(Modifier.width(12.dp))
+                SText("توقف", size = 14.5.sp, weight = FontWeight.Bold, color = sx.onAccent)
             }
         }
-        if (menuOpen) {
+        AnimatedVisibility(
+            toast != null,
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = contentPadding.calculateTopPadding() + 60.dp, start = 24.dp, end = 24.dp).zIndex(3f),
+            enter = if (animate) fadeIn() + slideInVertically { -it / 2 } else EnterTransition.None,
+            exit = if (animate) fadeOut() else ExitTransition.None,
+        ) {
+            Box(Modifier.clip(RoundedCornerShape(14.dp)).background(sx.surfaceHigh).padding(horizontal = 16.dp, vertical = 10.dp)) {
+                SText(toast.orEmpty(), size = 13.sp, maxLines = 3)
+            }
+        }
+
+        if (addOpen) {
             AddConfigSheet(
-                onDismiss = { menuOpen = false },
-                onClipboard = {
-                    val cm = context.getSystemService(ClipboardManager::class.java)
-                    importText(runCatching { cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString() }.getOrNull().orEmpty())
-                },
-                onFile = { runCatching { fileLauncher.launch(arrayOf("text/*", "application/octet-stream", "*/*")) } },
-                onQr = { runCatching { qrLauncher.launch("image/*") } },
-                onText = { importText(it) },
+                onDismiss = { addOpen = false },
+                actions = AddActions(
+                    onClipboard = { importText(clipboardText()) },
+                    onCamera = { openCamera() },
+                    onQrImage = { runCatching { qrLauncher.launch("image/*") } },
+                    onFile = { runCatching { fileLauncher.launch(arrayOf("text/*", "application/octet-stream", "*/*")) } },
+                    onSubscription = { subDialog = true },
+                    onManual = { manualDialog = true },
+                    onText = { importText(it) },
+                    onShare = { onOpen(Route.SHARE) },
+                ),
                 argoUrl = com.uacspoofer.mobile.engine.argo.Argo.collectorUrl(context),
                 onArgoRefresh = { url ->
                     scope.launch {
@@ -668,13 +814,20 @@ internal fun ServersTab(
                             if (!com.uacspoofer.mobile.engine.argo.Argo.setCollectorUrl(context, url)) "آدرس Collector معتبر نیست"
                             else com.uacspoofer.mobile.engine.argo.Argo.refreshCollector(context)
                         }
-                        LocationState.bumpProfiles()
-                        reloadSubs()
-                        FastestRepository.loadCached(context)
+                        changed()
                     }
                 },
-                onManage = { tab = ServerTab.PRIVATE; selecting = true },
-                onShare = { onOpen(Route.SHARE) },
+            )
+        }
+        if (subDialog) SubscriptionUrlDialog(onAdd = { importText(it) }, onDismiss = { subDialog = false })
+        if (manualDialog) ManualConfigDialog(onSave = { importText(it) }, onDismiss = { manualDialog = false })
+        actionsFor?.let { row -> ConfigActionsSheet(row, rowActions(row)) { actionsFor = null } }
+        qrFor?.let { (title, link) ->
+            QrShareDialog(
+                title = title, link = link,
+                onCopy = { copyToClipboard(context, "Blackdey", link); toast = "لینک کپی شد" },
+                onShare = { shareText(link) },
+                onDismiss = { qrFor = null },
             )
         }
         editor?.let { e ->
@@ -682,7 +835,7 @@ internal fun ServersTab(
                 state = e,
                 onDismiss = { editor = null },
                 onPaste = {
-                    val text = runCatching { context.getSystemService(ClipboardManager::class.java)?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString() }.getOrNull().orEmpty()
+                    val text = clipboardText()
                     editor = if (text.isBlank()) e.copy(error = "کلیپ‌بورد خالی است")
                     else e.copy(uri = com.uacspoofer.mobile.profiles.ProfileUriParser.extractUris(text).firstOrNull() ?: text.trim(), error = null)
                 },
@@ -700,47 +853,20 @@ internal fun ServersTab(
                 },
             )
         }
-        when (val c = confirm) {
-            is ManageConfirm.Profile -> SConfirmDialog("حذف «${c.name}»؟", "این کانفیگ از گوشی حذف می‌شود.", "حذف", {
-                confirm = null
+        when (val a = ask) {
+            is Ask.Profiles -> SConfirmDialog(a.title, a.text, "حذف", { ask = null; deleteProfiles(a.ids) }, { ask = null }, destructive = true)
+            is Ask.Sub -> SConfirmDialog("حذف اشتراک «${a.s.name}»؟", "لینک اشتراک و همه‌ی کانفیگ‌هایی که آورده از گوشی حذف می‌شوند.", "حذف", {
+                ask = null
                 scope.launch {
-                    withContext(Dispatchers.IO) { runCatching { ProfileStore(context).delete(c.id); com.uacspoofer.mobile.profiles.ProfileLatencyCache(context).remove(c.id) } }
-                    changed(); toast = "کانفیگ حذف شد"
-                }
-            }, { confirm = null }, destructive = true)
-            is ManageConfirm.Sub -> SConfirmDialog("حذف اشتراک «${c.s.name}»؟", "لینک اشتراک و همه‌ی کانفیگ‌هایی که آورده از گوشی حذف می‌شوند.", "حذف", {
-                confirm = null
-                scope.launch {
-                    withContext(Dispatchers.IO) { runCatching { SubscriptionManager.delete(context, c.s.id); com.uacspoofer.mobile.profiles.ProfileLatencyCache(context).removeAll(c.s.profileIds.toSet()) } }
+                    withContext(Dispatchers.IO) {
+                        runCatching {
+                            SubscriptionManager.delete(context, a.s.id)
+                            com.uacspoofer.mobile.profiles.ProfileLatencyCache(context).removeAll(a.s.profileIds.toSet())
+                        }
+                    }
                     changed(); toast = "اشتراک حذف شد"
                 }
-            }, { confirm = null }, destructive = true)
-            is ManageConfirm.Bulk -> SConfirmDialog(
-                "حذف ${c.profiles.size + c.subs.size} مورد؟",
-                buildString {
-                    if (c.profiles.isNotEmpty()) append("${c.profiles.size} کانفیگ")
-                    if (c.subs.isNotEmpty()) { if (isNotEmpty()) append(" و "); append("${c.subs.size} اشتراک (با کانفیگ‌هایشان)") }
-                    append(" از گوشی حذف می‌شود.")
-                },
-                "حذف",
-                {
-                    confirm = null
-                    scope.launch {
-                        withContext(Dispatchers.IO) {
-                            runCatching {
-                                var lib = if (c.subs.isNotEmpty()) SubscriptionManager.deleteMany(context, c.subs) else ProfileStore(context).snapshot()
-                                val left = c.profiles intersect lib.customProfiles.mapTo(hashSetOf()) { it.id }
-                                if (left.isNotEmpty()) lib = ProfileStore(context).deleteMany(left)
-                                com.uacspoofer.mobile.profiles.ProfileLatencyCache(context).removeAll(c.profiles)
-                            }
-                        }
-                        marked = emptySet(); markedSubs = emptySet(); selecting = false
-                        changed(); toast = "حذف شد"
-                    }
-                },
-                { confirm = null },
-                destructive = true,
-            )
+            }, { ask = null }, destructive = true)
             null -> Unit
         }
         if (phoneImport) PhoneImportDialog(onImported = { importText(it) }, onDismiss = { phoneImport = false }, onFailed = {
@@ -774,16 +900,245 @@ internal fun ServersTab(
 
 private fun Set<String>.toggle(code: String): Set<String> = if (code in this) this - code else this + code
 
-private fun isActive(location: com.uacspoofer.mobile.simorgh.CurrentLocation, row: FastRow): Boolean {
-    if (location.connection != ConnectionState.CONNECTED || location.engine != row.engine) return false
-    return when (row.source) {
-        RowSource.CONFIG, RowSource.SUBSCRIPTION -> row.profileId == location.selection.profileId
-        RowSource.RUBAH -> row.countryCode == location.selection.countryCode
-        RowSource.LIVE -> true
+private fun countLine(shown: Int, total: Int): String = if (shown == total) "$total کانفیگ" else "$shown از $total کانفیگ"
+
+private fun subStatus(sub: Subscription, shown: Int, total: Int): String = when {
+    sub.lastError != null -> "آخرین به‌روزرسانی ناموفق بود · ${countLine(shown, total)}"
+    sub.updatedAt > 0 -> "${countLine(shown, total)} · به‌روزرسانی ${timeAgoFa(sub.updatedAt)}"
+    else -> countLine(shown, total)
+}
+
+/** Items of «کانفیگ‌های من» and «رایگان». */
+@OptIn(ExperimentalFoundationApi::class)
+private fun LazyListScope.configSection(
+    free: Boolean,
+    clock: EnterClock,
+    animate: Boolean,
+    hasAny: Boolean,
+    shown: List<FastRow>,
+    groups: List<ConfigGroup>,
+    protocols: List<String>,
+    query: String,
+    onQuery: (String) -> Unit,
+    protocol: String?,
+    onProtocol: (String?) -> Unit,
+    sort: ConfigSort,
+    onSort: (ConfigSort) -> Unit,
+    selecting: Boolean,
+    marked: Set<String>,
+    testing: Boolean,
+    refreshingAll: Boolean,
+    hasSubs: Boolean,
+    isOpen: (String, Boolean) -> Boolean,
+    onToggle: (String, Boolean) -> Unit,
+    refreshing: String?,
+    chosenId: String,
+    connectedId: String,
+    onRow: (FastRow) -> Unit,
+    onLong: (FastRow) -> Unit,
+    onMore: (FastRow) -> Unit,
+    onSwipeDelete: (FastRow) -> Unit,
+    onSwipeShare: (FastRow) -> Unit,
+    onTestAll: () -> Unit,
+    onTcpAll: () -> Unit,
+    onBest: () -> Unit,
+    onDead: () -> Unit,
+    onDuplicates: () -> Unit,
+    onSelectMode: () -> Unit,
+    onRefreshAll: () -> Unit,
+    onAdd: () -> Unit,
+    onPaste: () -> Unit,
+    onAddSub: () -> Unit,
+    selectionBar: @Composable () -> Unit,
+    subHeader: @Composable (ConfigGroup, RowPos) -> Unit,
+    freeExtras: @Composable () -> Unit,
+    harvest: @Composable () -> Unit,
+) {
+    if (free) {
+        item(key = "free-note") {
+            Box(Modifier.padding(top = 14.dp).enterStagger(2, clock)) {
+                SNote("کانفیگ‌های رایگان عمومی‌اند و هر کسی آن‌ها را دارد؛ برای کارهای حساس (بانک، رمزها) استفاده نکنید.", tone = LocalSx.current.warn)
+            }
+        }
+        item(key = "free-feeds") { Box(Modifier.padding(top = 4.dp).enterStagger(3, clock)) { freeExtras() } }
+        item(key = "harvest") { Box(Modifier.padding(top = 12.dp).enterStagger(4, clock)) { harvest() } }
+    }
+    if (!hasAny) {
+        if (!free) item(key = "empty") {
+            Box(Modifier.padding(top = 16.dp).enterStagger(2, clock)) { EmptyMine(onAdd, onPaste, onAddSub) }
+        }
+        return
+    }
+    item(key = "search") {
+        Box(Modifier.padding(top = if (free) 4.dp else 14.dp).enterStagger(2, clock)) {
+            ServersSearch(query, "جستجوی نام، کشور یا پروتکل", onQuery)
+        }
+    }
+    item(key = "filters") {
+        Box(Modifier.padding(top = 10.dp).enterStagger(3, clock)) {
+            ChipRow {
+                SortChip(sort, onSort)
+                if (protocols.size > 1) {
+                    SChip("همه", selected = protocol == null) { onProtocol(null) }
+                    protocols.forEach { p -> SChip(ServerList.protocolLabel(p), selected = protocol == p) { onProtocol(if (protocol == p) null else p) } }
+                }
+            }
+        }
+    }
+    if (selecting) {
+        stickyHeader(key = "selection") { selectionBar() }
+    } else {
+        item(key = "tools") {
+            var cleanOpen by remember { mutableStateOf(false) }
+            Box(Modifier.padding(top = 8.dp).enterStagger(4, clock)) {
+                ChipRow {
+                    ToolChip(if (testing) "توقف تست" else "تست همه", if (testing) Icons.Outlined.Close else Icons.Outlined.Speed, onTestAll)
+                    ToolChip("پینگ TCP", Icons.Outlined.NetworkPing, onTcpAll, enabled = !testing)
+                    ToolChip("بهترین", Icons.Outlined.WorkspacePremium, onBest)
+                    Box {
+                        ToolChip("پاک‌سازی", Icons.Outlined.CleaningServices, { cleanOpen = true })
+                        DropdownMenu(cleanOpen, { cleanOpen = false }) {
+                            DropdownMenuItem({ SText("حذف کانفیگ‌های خراب") }, { cleanOpen = false; onDead() })
+                            DropdownMenuItem({ SText("حذف تکراری‌ها") }, { cleanOpen = false; onDuplicates() })
+                        }
+                    }
+                    ToolChip("انتخاب", Icons.Outlined.Checklist, onSelectMode)
+                    if (!free && hasSubs) ToolChip(if (refreshingAll) "در حال به‌روزرسانی…" else "به‌روزرسانی اشتراک‌ها", Icons.Outlined.Refresh, onRefreshAll, enabled = !refreshingAll)
+                }
+            }
+        }
+    }
+    if (shown.isEmpty()) {
+        item(key = "no-match") { Box(Modifier.padding(top = 14.dp)) { ServersEmpty("چیزی با این جستجو پیدا نشد.") } }
+    }
+    groups.forEach { g ->
+        val open = isOpen(g.key, free)
+        val rows = if (open) g.rows else emptyList()
+        item(key = "g:" + g.key, contentType = "group") {
+            val sx = LocalSx.current
+            Box(Modifier.padding(top = if (sx.classic) 18.dp else 14.dp).animateRowItem(this, animate)) {
+                subHeader(g, if (sx.classic && rows.isNotEmpty()) RowPos.FIRST else RowPos.SINGLE)
+            }
+        }
+        itemsIndexed(rows, key = { _, r -> r.key }, contentType = { _, _ -> "config" }) { i, row ->
+            val sx = LocalSx.current
+            val pos = when {
+                !sx.classic -> RowPos.SINGLE
+                i == rows.lastIndex -> RowPos.LAST
+                else -> RowPos.MIDDLE
+            }
+            ConfigRowItem(
+                row = row, pos = pos,
+                chosen = row.profileId == chosenId,
+                connected = row.profileId == connectedId && connectedId.isNotEmpty(),
+                selecting = selecting, checked = row.profileId in marked,
+                showSource = false,
+                onClick = { onRow(row) }, onLongClick = { onLong(row) }, onMore = { onMore(row) },
+                onSwipeDelete = { onSwipeDelete(row) }, onSwipeShare = { onSwipeShare(row) },
+                modifier = Modifier.padding(top = if (sx.classic) 0.dp else 8.dp).animateRowItem(this, animate),
+            )
+        }
+        if (open && g.rows.isEmpty()) {
+            item(key = "ge:" + g.key) {
+                Box(Modifier.padding(top = 8.dp)) { ServersEmpty(if (g.total == 0) "این گروه هنوز کانفیگی ندارد؛ به‌روزرسانی را بزنید." else "در این گروه چیزی با این فیلتر نیست.") }
+            }
+        }
     }
 }
 
-private fun buildGroups(context: Context, rows: List<FastRow>, engineFilter: String?): List<CountryGroup> {
+/** Placement and fade of list rows, skipped with animations off. */
+private fun Modifier.animateRowItem(scope: LazyItemScope, animate: Boolean): Modifier =
+    if (animate) with(scope) { this@animateRowItem.animateItem() } else this
+
+@Composable
+private fun EmptyMine(onAdd: () -> Unit, onPaste: () -> Unit, onAddSub: () -> Unit) {
+    val sx = LocalSx.current
+    Column(Modifier.fillMaxWidth().serversCard().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        IconBox(Icons.Outlined.Key, size = 52.dp)
+        Spacer(Modifier.height(12.dp))
+        SText("هنوز کانفیگی ندارید", size = 16.sp, weight = FontWeight.Bold)
+        Spacer(Modifier.height(4.dp))
+        SText("لینک کانفیگ یا اشتراکی که دارید را کپی کنید و «از کلیپ‌بورد» را بزنید.", size = 13.sp, color = sx.textDim, maxLines = 3, align = androidx.compose.ui.text.style.TextAlign.Center)
+        Spacer(Modifier.height(14.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SButton("از کلیپ‌بورد", onPaste, Modifier.weight(1f), icon = Icons.Outlined.ContentPaste)
+            SButton("راه‌های دیگر", onAdd, Modifier.weight(1f), primary = false, icon = Icons.Outlined.Add)
+        }
+        Spacer(Modifier.height(8.dp))
+        SButton("افزودن لینک اشتراک", onAddSub, Modifier.fillMaxWidth(), primary = false)
+    }
+}
+
+/** Items of «کشورها». */
+private fun LazyListScope.countriesSection(
+    clock: EnterClock,
+    animate: Boolean,
+    countries: List<CountryGroup>,
+    favourites: Set<String>,
+    query: String,
+    onQuery: (String) -> Unit,
+    engineFilter: String?,
+    onEngine: (String?) -> Unit,
+    expanded: String?,
+    onExpand: (String) -> Unit,
+    foxySignedIn: Boolean,
+    testing: Boolean,
+    onSignIn: () -> Unit,
+    onPingAll: () -> Unit,
+    onStar: (String) -> Unit,
+    onRow: (FastRow) -> Unit,
+    onEngineExit: (EngineMode, String) -> Unit,
+) {
+    item(key = "c-search") { Box(Modifier.padding(top = 14.dp).enterStagger(2, clock)) { ServersSearch(query, "جستجوی کشور", onQuery) } }
+    item(key = "engines") {
+        Box(Modifier.padding(top = 10.dp).enterStagger(3, clock)) {
+            ChipRow {
+                SChip("همه موتورها", selected = engineFilter == null) { onEngine(null) }
+                listOf(EngineMode.XRAY_CF, EngineMode.FOXY_FIREFOX, EngineMode.TOR_WEBTUNNEL, EngineMode.UAC_POW, EngineMode.GEPH).forEach { m ->
+                    SChip(m.fa, selected = engineFilter == m.id) { onEngine(if (engineFilter == m.id) null else m.id) }
+                }
+            }
+        }
+    }
+    if (!foxySignedIn && (engineFilter == null || engineFilter == EngineMode.FOXY_FIREFOX.id)) {
+        item(key = "foxy") { Box(Modifier.padding(top = 10.dp).enterStagger(4, clock)) { FoxyBanner(false, onSignIn) } }
+    }
+    val pickerEngine = EngineMode.byId(engineFilter)?.takeIf { !it.isXray }
+    if (pickerEngine != null) item(key = "auto-exit") {
+        Row(
+            Modifier.padding(top = 10.dp).fillMaxWidth().serversCard(highlight = true).sxClick { onEngineExit(pickerEngine, "") }.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconBox(Icons.Outlined.Bolt)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                SText("خودکار · ${pickerEngine.fa}", size = 15.sp, weight = FontWeight.Bold)
+                SText("بدون کشور ثابت؛ سریع‌ترین خروجی همین موتور", size = 12.sp, color = LocalSx.current.textDim, maxLines = 2)
+            }
+        }
+    }
+    item(key = "c-head") {
+        ServersLabel("کشورها") {
+            ToolChip(if (testing) "توقف" else "پینگ همه", if (testing) Icons.Outlined.Close else Icons.Outlined.NetworkPing, onPingAll)
+        }
+    }
+    val q = query.trim()
+    val list = countries
+        .filter { q.isEmpty() || countryName(it.code).contains(q, true) || countryName(it.code, false).contains(q, true) || it.code.equals(q, true) }
+        .sortedBy { if (it.code in favourites) 0 else 1 }
+    if (list.isEmpty()) item(key = "c-empty") { ServersEmpty("کشوری پیدا نشد.") }
+    itemsIndexed(list, key = { _, g -> "c:" + g.code }, contentType = { _, _ -> "country" }) { i, g ->
+        Box(Modifier.padding(top = 8.dp).enterStagger(5 + i, clock).animateRowItem(this, animate)) {
+            CountryCard(
+                g, g.code in favourites, expanded == g.code, animate,
+                onToggle = { onExpand(g.code) }, onStar = { onStar(g.code) },
+                onRow = onRow, onEngine = { onEngineExit(it, g.code) },
+            )
+        }
+    }
+}
+
+private fun buildCountries(context: Context, rows: List<FastRow>, engineFilter: String?): List<CountryGroup> {
     val filtered = rows.filter { engineFilter == null || it.engine.id == engineFilter }.filter { it.countryCode.length == 2 }
     val byCode = filtered.groupBy { it.countryCode }
     val engineCodes = HashMap<String, MutableList<EngineMode>>()
@@ -791,9 +1146,7 @@ private fun buildGroups(context: Context, rows: List<FastRow>, engineFilter: Str
         TorExitCountry.RECOMMENDED.forEach { engineCodes.getOrPut(it.uppercase()) { mutableListOf() } += EngineMode.TOR_WEBTUNNEL }
     }
     if (engineFilter == null || engineFilter == EngineMode.UAC_POW.id) {
-        val cached = runCatching { com.uacspoofer.mobile.engine.pow.PowEngineStore.get(context).snapshot() }.getOrNull()
         PowRegions.options(emptyList()).forEach { engineCodes.getOrPut(it.uppercase()) { mutableListOf() } += EngineMode.UAC_POW }
-        cached?.let { }
     }
     if (engineFilter == null || engineFilter == EngineMode.GEPH.id) {
         // Only the countries this Geph account may use: a free account sees free exits only.
@@ -804,9 +1157,15 @@ private fun buildGroups(context: Context, rows: List<FastRow>, engineFilter: Str
         }
     }
     val codes = (byCode.keys + engineCodes.keys).distinct()
-    return codes.map { CountryGroup(it, byCode[it].orEmpty().sortedBy { r -> r.pingMs ?: Long.MAX_VALUE }, engineCodes[it].orEmpty()) }
+    return codes.map { CountryGroup(it, byCode[it].orEmpty().sortedBy { r -> r.bestMs ?: Long.MAX_VALUE }, engineCodes[it].orEmpty()) }
         .sortedWith(compareBy({ it.best == null }, { it.best ?: Long.MAX_VALUE }, { countryName(it.code) }))
 }
+
+/** File the camera app writes the QR photo to (shared through this app's file provider). */
+private fun qrPhotoUri(context: Context): Uri? = runCatching {
+    val dir = java.io.File(context.cacheDir, "qr").apply { mkdirs() }
+    androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".qrfiles", java.io.File(dir, "scan.jpg"))
+}.getOrNull()
 
 internal fun decodeQr(context: Context, uri: Uri): String? = runCatching {
     // Read the size first and decode a camera photo at a power-of-two sample: a 12 MP picture
@@ -833,178 +1192,117 @@ internal fun decodeQr(context: Context, uri: Uri): String? = runCatching {
 }.getOrNull()
 
 @Composable
-private fun SearchField(value: String, onChange: (String) -> Unit) {
-    val sx = LocalSx.current
-    Row(Modifier.fillMaxWidth().sxCard(sx).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Outlined.Search, null, tint = sx.textDim)
-        Spacer(Modifier.width(10.dp))
-        Box(Modifier.weight(1f)) {
-            if (value.isEmpty()) SText("جستجوی کشور، شهر یا کانفیگ", color = sx.textDim, size = 15.sp)
-            BasicTextField(
-                value = value, onValueChange = onChange, singleLine = true,
-                textStyle = TextStyle(color = sx.text, fontSize = 15.sp, fontFamily = Vazir),
-                cursorBrush = SolidColor(sx.accent), modifier = Modifier.fillMaxWidth(),
-            )
-        }
-    }
-}
-
-@Composable
-private fun EmptyCard(text: String) {
-    val sx = LocalSx.current
-    Box(Modifier.fillMaxWidth().sxCard(sx).padding(20.dp), contentAlignment = Alignment.Center) {
-        SText(text, color = sx.textDim, size = 13.5.sp, maxLines = 3)
-    }
-}
-
-@Composable
 private fun FoxyBanner(signedIn: Boolean, onSignIn: () -> Unit) {
     val sx = LocalSx.current
     val tone = if (signedIn) sx.good else sx.warn
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(sx.radius + 6.dp)).background(tone.copy(alpha = 0.10f)).padding(14.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(sx.radius.coerceAtMost(20.dp))).background(tone.copy(alpha = 0.10f)).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconBox(if (signedIn) EngineMode.FOXY_FIREFOX.icon else Icons.Outlined.Info, tint = tone, size = 40.dp)
         Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            if (signedIn) {
-                SText("فایرفاکس: وارد شده", size = 14.sp, weight = FontWeight.Bold)
-                SText("کشورهای موزیلا به فهرست اضافه شدند", size = 12.sp, color = sx.textDim)
-            } else {
-                SText("بعد از ورود با اکانت فایرفاکس خودت، کشورهای موزیلا هم اضافه می‌شوند", size = 13.sp, maxLines = 2)
-            }
-        }
-        if (signedIn) {
-            SChip("فعال", icon = Icons.Outlined.CheckCircle, color = sx.good)
-        } else {
-            Box(Modifier.clip(RoundedCornerShape(12.dp)).background(sx.warn).sxClick(onSignIn).padding(horizontal = 16.dp, vertical = 8.dp)) {
-                SText("ورود", size = 14.sp, weight = FontWeight.Bold, color = androidx.compose.ui.graphics.Color(0xFF2A1A00))
-            }
+        SText("با اکانت فایرفاکس خودتان وارد شوید تا کشورهای موزیلا هم اضافه شوند", size = 13.sp, maxLines = 3, modifier = Modifier.weight(1f))
+        Spacer(Modifier.width(8.dp))
+        Box(Modifier.clip(RoundedCornerShape(12.dp)).background(sx.warn).sxClick(onSignIn).padding(horizontal = 16.dp, vertical = 8.dp)) {
+            SText("ورود", size = 14.sp, weight = FontWeight.Bold, color = Color(0xFF2A1A00))
         }
     }
 }
 
 @Composable
-private fun SourceTag(row: FastRow) {
-    val sx = LocalSx.current
-    val color = when (row.source) {
-        RowSource.RUBAH -> androidx.compose.ui.graphics.Color(0xFFF2A65A)
-        RowSource.CONFIG, RowSource.SUBSCRIPTION -> androidx.compose.ui.graphics.Color(0xFF7FB2FF)
-        RowSource.LIVE -> sx.accent
-    }
-    val icon = when (row.source) {
-        RowSource.RUBAH -> EngineMode.FOXY_FIREFOX.icon
-        RowSource.CONFIG -> Icons.Outlined.Key
-        RowSource.SUBSCRIPTION -> Icons.Outlined.Sync
-        RowSource.LIVE -> row.engine.icon
-    }
-    SChip(row.tag, icon = icon, color = color)
-}
-
-@Composable
-private fun FastRowCard(row: FastRow, favourite: Boolean, active: Boolean, onStar: () -> Unit, onClick: () -> Unit) {
-    val sx = LocalSx.current
-    Row(
-        Modifier.fillMaxWidth().sxCard(sx, highlight = active).sxClick(onClick).padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        FlagBox(row.countryCode, 28.dp)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            val name = countryName(row.countryCode)
-            SText(
-                if (row.source == RowSource.CONFIG || row.source == RowSource.SUBSCRIPTION) {
-                    if (name.isNotEmpty()) "$name · ${row.title}" else row.title
-                } else {
-                    name.ifEmpty { row.title }
-                },
-                size = 15.sp, weight = FontWeight.Bold,
-            )
-            Spacer(Modifier.height(4.dp))
-            SourceTag(row)
-        }
-        PingPill(row.pingMs, measuring = row.measuring, failed = row.failed && row.pingMs == null)
-        Spacer(Modifier.width(6.dp))
-        Icon(
-            if (favourite) Icons.Outlined.Star else Icons.Outlined.StarBorder, "علاقه‌مندی",
-            tint = if (favourite) sx.warn else sx.textFaint,
-            modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).sxClick(onStar).padding(5.dp),
-        )
-    }
-}
-
-@Composable
-private fun BestCard(row: FastRow, onClick: () -> Unit) {
-    val sx = LocalSx.current
-    Row(Modifier.fillMaxWidth().sxCard(sx, highlight = true).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconBox(Icons.Outlined.Bolt)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            SText("سریع‌ترین سرور", size = 16.sp, weight = FontWeight.Bold)
-            SText(listOf(countryName(row.countryCode), row.tag).filter { it.isNotEmpty() }.joinToString(" · "), size = 12.5.sp, color = sx.textDim)
-        }
-        PingPill(row.pingMs)
-        Spacer(Modifier.width(10.dp))
-        Box(
-            Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(sx.accent).sxClick(onClick),
-            contentAlignment = Alignment.Center,
-        ) { Icon(Icons.Outlined.PowerSettingsNew, "اتصال", tint = sx.onAccent) }
-    }
-}
-
-private fun List<FastRow>.sortedForPing(): List<FastRow> =
-    sortedWith(compareBy({ it.pingMs == null }, { it.pingMs ?: Long.MAX_VALUE }))
-
-/** A collapsible card: [header] always, the config rows only while [open]. */
-@Composable
-private fun ConfigGroup(
+private fun CountryCard(
+    g: CountryGroup,
+    favourite: Boolean,
     open: Boolean,
+    animate: Boolean,
     onToggle: () -> Unit,
-    header: @Composable () -> Unit,
-    rows: List<FastRow>,
-    location: com.uacspoofer.mobile.simorgh.CurrentLocation,
-    actions: RowActions,
+    onStar: () -> Unit,
     onRow: (FastRow) -> Unit,
+    onEngine: (EngineMode) -> Unit,
 ) {
     val sx = LocalSx.current
-    Column(Modifier.fillMaxWidth().sxCard(sx)) {
-        Box(Modifier.fillMaxWidth().sxClick(onToggle)) { header() }
-        AnimatedVisibility(open) {
-            Column(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp).clip(RoundedCornerShape(sx.radius)).background(sx.surfaceHigh.copy(alpha = 0.45f))) {
-                if (rows.isEmpty()) {
-                    SText("کانفیگی در این گروه نیست", size = 12.5.sp, color = sx.textDim, modifier = Modifier.padding(14.dp))
-                }
-                rows.forEachIndexed { i, row ->
+    val press = remember { MutableInteractionSource() }
+    Column(Modifier.fillMaxWidth().pressScale(press, 0.985f).serversCard()) {
+        Row(Modifier.fillMaxWidth().sxClick(press, onToggle).padding(start = 14.dp, end = 8.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            FlagBox(g.code, 28.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                SText(countryName(g.code), size = 15.sp, weight = FontWeight.Bold)
+                SText("${g.count} مسیر", size = 12.sp, color = sx.textDim)
+            }
+            if (g.best != null) PingPill(g.best)
+            Icon(
+                if (favourite) Icons.Outlined.Star else Icons.Outlined.StarBorder, tr("علاقه‌مندی"),
+                tint = if (favourite) sx.warn else sx.textFaint,
+                modifier = Modifier.size(38.dp).clip(CircleShape).sxClick(onStar).padding(8.dp),
+            )
+            Icon(Icons.Outlined.ExpandMore, null, tint = sx.textDim, modifier = Modifier.size(24.dp).rotate(if (open) 180f else 0f))
+        }
+        AnimatedVisibility(
+            open,
+            enter = if (animate) expandVertically() + fadeIn() else EnterTransition.None,
+            exit = if (animate) shrinkVertically() + fadeOut() else ExitTransition.None,
+        ) {
+            Column(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 10.dp).clip(RoundedCornerShape(sx.radius.coerceAtMost(18.dp))).background(sx.surfaceHigh.copy(alpha = 0.5f))) {
+                g.items.forEachIndexed { i, row ->
                     if (i > 0) DividerLine()
-                    ConfigRow(row, isActive(location, row), actions) { onRow(row) }
+                    Row(Modifier.fillMaxWidth().sxClick { onRow(row) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(if (row.source == RowSource.RUBAH) row.engine.icon else Icons.Outlined.Place, null, tint = sx.textDim, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        SText(if (row.source == RowSource.RUBAH) "موزیلا" else row.title, size = 14.sp, modifier = Modifier.weight(1f))
+                        if (row.protocol.isNotEmpty()) ProtocolChip(row.protocol) else SChip(row.engine.fa)
+                        Spacer(Modifier.width(6.dp))
+                        DelayChip(row)
+                    }
+                }
+                g.engineOnly.forEachIndexed { i, engine ->
+                    if (g.items.isNotEmpty() || i > 0) DividerLine()
+                    Row(Modifier.fillMaxWidth().sxClick { onEngine(engine) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(engine.icon, null, tint = sx.textDim, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        SText("خروجی ${engine.fa}", size = 14.sp, modifier = Modifier.weight(1f))
+                        SText("پینگ بعد از اتصال", size = 11.5.sp, color = sx.textFaint)
+                    }
                 }
             }
         }
     }
 }
 
+/** Free SOCKS proxies, collected only on a tap. */
 @Composable
-private fun LooseHeader(count: Int, open: Boolean) {
+private fun HarvestCard(harvesting: Boolean, progress: String?, onToggle: () -> Unit) {
     val sx = LocalSx.current
-    Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconBox(Icons.Outlined.Key)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            SText("کانفیگ‌های تکی", size = 15.sp, weight = FontWeight.Bold)
-            SText("$count کانفیگ", size = 12.sp, color = sx.textDim)
+    Column(Modifier.fillMaxWidth().serversCard().padding(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconBox(Icons.Outlined.Bolt, size = 40.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                SText("پراکسی‌های رایگان SOCKS5", size = 15.sp, weight = FontWeight.Bold)
+                SText("فقط با لمس شما (حداکثر ۳ دقیقه)؛ با خروج از صفحه متوقف می‌شود", size = 12.sp, color = sx.textDim, maxLines = 2)
+            }
         }
-        Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, if (open) "بستن" else "باز کردن", tint = sx.textDim)
+        Spacer(Modifier.height(10.dp))
+        SButton(
+            text = if (harvesting) "توقف جمع‌آوری" else "جمع‌آوری پراکسی رایگان",
+            onClick = onToggle, primary = !harvesting,
+            icon = if (harvesting) Icons.Outlined.Close else Icons.Outlined.Bolt,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (harvesting) {
+            Spacer(Modifier.height(8.dp))
+            LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)), color = sx.accent, trackColor = sx.surfaceHigh)
+            progress?.let {
+                Spacer(Modifier.height(6.dp))
+                SText(it, size = 11.5.sp, color = sx.textDim, maxLines = 2, ltr = true)
+            }
+        }
     }
 }
 
-/** Header of one subscription group: name, count, used/total bar, expiry, refresh and menu. */
+/** The public free feeds: each can be switched on or off; on ones refresh on their own schedule. */
 @Composable
-private fun FreeFeedsGroup(
-    subs: List<Subscription>,
-    onChanged: () -> Unit,
-    onToast: (String) -> Unit,
-) {
+private fun FreeFeedsGroup(subs: List<Subscription>, onChanged: () -> Unit, onToast: (String) -> Unit) {
     val context = LocalContext.current
     val sx = LocalSx.current
     val scope = rememberCoroutineScope()
@@ -1018,264 +1316,56 @@ private fun FreeFeedsGroup(
     }
     var busyFeeds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var refreshingNow by remember { mutableStateOf(false) }
-
     val subById = remember(subs) { subs.associateBy { it.id } }
-
-    SGroup(
-        title = "سرورهای رایگان (عمومی)",
-        footer = "این سرورها عمومی و ناشناس‌اند؛ برای کارهای حساس استفاده نکنید.",
-    ) {
-        SRow(
-            icon = Icons.Outlined.Refresh,
-            title = if (refreshingNow) "در حال به‌روزرسانی…" else "به‌روزرسانی حالا",
-            subtitle = "دریافت تازه‌ترین کانفیگ‌های فیدهای فعال",
-            onClick = if (!refreshingNow) {
-                {
-                    refreshingNow = true
-                    scope.launch {
-                        val (ok, failed) = com.uacspoofer.mobile.v2free.FreeFeedsManager.refreshEnabledNow(context)
-                        refreshingNow = false
-                        onChanged()
-                        onToast(if (failed == 0) "$ok فید رایگان به‌روز شد" else "$ok فید به‌روز شد، $failed ناموفق")
-                    }
+    Column(Modifier.fillMaxWidth()) {
+        ServersLabel("منبع‌های رایگان") {
+            ToolChip(if (refreshingNow) "در حال دریافت…" else "به‌روزرسانی", Icons.Outlined.Refresh, {
+                refreshingNow = true
+                scope.launch {
+                    val (ok, failed) = com.uacspoofer.mobile.v2free.FreeFeedsManager.refreshEnabledNow(context)
+                    refreshingNow = false
+                    onChanged()
+                    onToast(if (failed == 0) "$ok منبع رایگان به‌روز شد" else "$ok منبع به‌روز شد، $failed ناموفق")
                 }
-            } else null,
-        )
-        com.uacspoofer.mobile.v2free.FreeConfigFeeds.FEEDS.forEach { feed ->
-            RowDivider(inset = 14.dp)
-            val checked = feed.id in enabledIds
-            val busy = feed.id in busyFeeds
-            val subId = com.uacspoofer.mobile.v2free.FreeFeedsManager.subscriptionId(context, feed.id)
-            val sub = subId?.let { subById[it] }
-            val status = when {
-                busy -> "در حال دریافت…"
-                !checked -> "غیرفعال"
-                sub != null && sub.lastError != null -> "خطا در دریافت"
-                sub != null -> "${sub.profileIds.size} کانفیگ · ${timeAgoFa(sub.updatedAt)}"
-                else -> "در انتظار به‌روزرسانی"
-            }
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        SText(feed.name, size = 14.5.sp, weight = FontWeight.SemiBold)
-                        if (feed.iranFocused) STag("ایران")
-                    }
-                    Spacer(Modifier.height(2.dp))
-                    SText(status, size = 12.sp, color = if (sub?.lastError != null) sx.bad else sx.textDim)
+            }, enabled = !refreshingNow)
+        }
+        Column(Modifier.fillMaxWidth().serversCard()) {
+            com.uacspoofer.mobile.v2free.FreeConfigFeeds.FEEDS.forEachIndexed { i, feed ->
+                if (i > 0) RowDivider(inset = 14.dp)
+                val checked = feed.id in enabledIds
+                val busy = feed.id in busyFeeds
+                val sub = com.uacspoofer.mobile.v2free.FreeFeedsManager.subscriptionId(context, feed.id)?.let { subById[it] }
+                val status = when {
+                    busy -> "در حال دریافت…"
+                    !checked -> "خاموش"
+                    sub != null && sub.lastError != null -> "دریافت ناموفق بود"
+                    sub != null -> "${sub.profileIds.size} کانفیگ · ${timeAgoFa(sub.updatedAt)}"
+                    else -> "در انتظار به‌روزرسانی"
                 }
-                Spacer(Modifier.width(8.dp))
-                SToggle(
-                    checked = checked,
-                    enabled = !busy && !refreshingNow,
-                    onChange = { next ->
-                        enabledIds = if (next) enabledIds + feed.id else enabledIds - feed.id
-                        busyFeeds = busyFeeds + feed.id
-                        scope.launch {
-                            val ok = com.uacspoofer.mobile.v2free.FreeFeedsManager.toggleFeed(context, feed, next)
-                            busyFeeds = busyFeeds - feed.id
-                            onChanged()
-                            if (next && !ok) onToast("دریافت ${feed.name} ناموفق بود")
+                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            SText(feed.name, size = 14.5.sp, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f, fill = false))
+                            if (feed.iranFocused) STag("ایران")
                         }
-                    },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SubscriptionHeader(
-    sub: Subscription,
-    count: Int,
-    busy: Boolean,
-    open: Boolean,
-    marked: Boolean?,
-    onMark: () -> Unit,
-    onCopy: () -> Unit,
-    onDelete: () -> Unit,
-    onRefresh: () -> Unit,
-) {
-    val sx = LocalSx.current
-    val context = LocalContext.current
-    var menu by remember { mutableStateOf(false) }
-    val usage = subscriptionUsageFa(sub)
-    val expiry = subscriptionExpiryFa(sub)
-    Column(Modifier.fillMaxWidth().padding(14.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (marked != null) {
-                Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).sxClick(onMark), contentAlignment = Alignment.Center) { MarkIcon(marked) }
-            } else {
-                IconBox(Icons.Outlined.Sync)
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                SText(sub.name.ifBlank { "اشتراک" }, size = 15.sp, weight = FontWeight.Bold)
-                SText(
-                    "$count کانفیگ" + (if (sub.updatedAt > 0) " · به‌روزرسانی ${timeAgoFa(sub.updatedAt)}" else ""),
-                    size = 12.sp, color = sx.textDim,
-                )
-            }
-            Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(sx.surfaceHigh).sxClick { if (!busy) onRefresh() }, contentAlignment = Alignment.Center) {
-                Icon(if (busy) Icons.Outlined.Sync else Icons.Outlined.Refresh, "به‌روزرسانی", tint = sx.text)
-            }
-            Box {
-                Icon(Icons.Outlined.MoreVert, "گزینه‌ها", tint = sx.textDim, modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).sxClick { menu = true }.padding(6.dp))
-                DropdownMenu(menu, { menu = false }) {
-                    DropdownMenuItem({ SText("به‌روزرسانی") }, { menu = false; if (!busy) onRefresh() })
-                    DropdownMenuItem({ SText("کپی لینک اشتراک") }, { menu = false; onCopy() })
-                    DropdownMenuItem({ SText("حذف اشتراک", color = sx.bad) }, { menu = false; onDelete() })
-                }
-            }
-            Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, if (open) "بستن" else "باز کردن", tint = sx.textDim)
-        }
-        if (busy) {
-            Spacer(Modifier.height(8.dp))
-            LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)), color = sx.accent, trackColor = sx.surfaceHigh)
-        }
-        if (usage != null || expiry != null) {
-            Spacer(Modifier.height(10.dp))
-            // The bar fills with what was USED (empty for a fresh plan), coloured as it runs out.
-            sub.usedFraction?.let { used ->
-                val tone = when { used >= 0.9f -> sx.bad; used >= 0.75f -> sx.warn; else -> sx.accent }
-                LinearProgressIndicator(
-                    progress = { used },
-                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
-                    color = tone, trackColor = sx.surfaceHigh,
-                )
-                Spacer(Modifier.height(6.dp))
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SText(usage.orEmpty(), size = 12.sp, color = sx.textDim, modifier = Modifier.weight(1f), maxLines = 2)
-                if (expiry != null) {
-                    val tone = if (expiry.second) sx.warn else sx.textDim
-                    Icon(Icons.Outlined.CalendarMonth, null, tint = tone, modifier = Modifier.size(15.dp))
-                    Spacer(Modifier.width(4.dp))
-                    SText(expiry.first, size = 12.sp, color = tone)
-                }
-            }
-        }
-        if (sub.unsupportedCount > 0) {
-            Spacer(Modifier.height(6.dp))
-            SText(
-                "${com.uacspoofer.mobile.vpn.TrafficFormat.faDigits(sub.unsupportedCount.toString())} کانفیگ این اشتراک پشتیبانی نمی‌شود و وارد نشد",
-                size = 12.sp, color = sx.warn, maxLines = 2,
-            )
-        }
-        sub.lastError?.let {
-            Spacer(Modifier.height(4.dp))
-            SText("آخرین به‌روزرسانی ناموفق: $it", size = 11.sp, color = sx.warn, maxLines = 2)
-        }
-    }
-}
-
-@Composable
-private fun ConfigRow(row: FastRow, active: Boolean, actions: RowActions, onClick: () -> Unit) {
-    val sx = LocalSx.current
-    var menu by remember { mutableStateOf(false) }
-    Row(
-        Modifier.fillMaxWidth().background(if (active) sx.accent.copy(alpha = 0.08f) else androidx.compose.ui.graphics.Color.Transparent)
-            .sxClick(onClick).padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (actions.selecting) {
-            Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { MarkIcon(row.profileId in actions.marked) }
-        } else {
-            IconBox(if (row.source == RowSource.SUBSCRIPTION) Icons.Outlined.Sync else Icons.Outlined.Key, size = 40.dp)
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            SText(row.title, size = 14.5.sp, weight = FontWeight.Bold)
-            SText(
-                listOf(countryName(row.countryCode), "Xray", if (row.source == RowSource.SUBSCRIPTION) row.tag.removeSuffix(" · Xray") else "").filter { it.isNotEmpty() }.joinToString(" · "),
-                size = 12.sp, color = sx.textDim,
-            )
-        }
-        if (row.unsupported) STag("پشتیبانی نمی‌شود", sx.bad)
-        else PingPill(row.pingMs, measuring = row.measuring, failed = row.failed && row.pingMs == null)
-        if (!actions.selecting) Box {
-            Icon(Icons.Outlined.MoreVert, "مدیریت", tint = sx.textDim, modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).sxClick { menu = true }.padding(6.dp))
-            DropdownMenu(menu, { menu = false }) {
-                DropdownMenuItem({ SText("کپی کانفیگ") }, { menu = false; actions.onCopy(row.profileId) })
-                DropdownMenuItem({ SText("ویرایش") }, { menu = false; actions.onEdit(row.profileId) })
-                DropdownMenuItem({ SText("حذف", color = sx.bad) }, { menu = false; actions.onDelete(row) })
-            }
-        }
-    }
-}
-
-/** Per-row config actions of the «اشتراک خصوصی» tab. */
-private class RowActions(
-    val selecting: Boolean,
-    val marked: Set<String>,
-    val onCopy: (String) -> Unit,
-    val onEdit: (String) -> Unit,
-    val onDelete: (FastRow) -> Unit,
-)
-
-@Composable
-private fun MarkIcon(on: Boolean) {
-    val sx = LocalSx.current
-    Icon(
-        if (on) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
-        if (on) "انتخاب‌شده" else "انتخاب‌نشده",
-        tint = if (on) sx.accent else sx.textFaint,
-        modifier = Modifier.size(24.dp),
-    )
-}
-
-@Composable
-private fun CountryCard(
-    g: CountryGroup,
-    favourite: Boolean,
-    open: Boolean,
-    onToggle: () -> Unit,
-    onStar: () -> Unit,
-    onRow: (FastRow) -> Unit,
-    onEngine: (EngineMode) -> Unit,
-) {
-    val sx = LocalSx.current
-    Column(Modifier.fillMaxWidth().sxCard(sx)) {
-        Row(Modifier.fillMaxWidth().sxClick(onToggle).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            FlagBox(g.code, 28.dp)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                SText(countryName(g.code), size = 15.sp, weight = FontWeight.Bold)
-                SText("${g.count} مسیر", size = 12.sp, color = sx.textDim)
-            }
-            if (g.best != null) PingPill(g.best)
-            Icon(
-                if (favourite) Icons.Outlined.Star else Icons.Outlined.StarBorder, "علاقه‌مندی",
-                tint = if (favourite) sx.warn else sx.textFaint,
-                modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).sxClick(onStar).padding(5.dp),
-            )
-            Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, tint = sx.textDim)
-        }
-        AnimatedVisibility(open) {
-            Column(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 10.dp).clip(RoundedCornerShape(sx.radius)).background(sx.surfaceHigh.copy(alpha = 0.5f))) {
-                g.items.forEachIndexed { i, row ->
-                    if (i > 0) DividerLine()
-                    Row(Modifier.fillMaxWidth().sxClick { onRow(row) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.Place, null, tint = sx.textDim, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(8.dp))
-                        SText(if (row.source == RowSource.RUBAH) "موزیلا" else row.title, size = 14.sp, modifier = Modifier.weight(1f))
-                        SChip(row.engine.fa)
-                        Spacer(Modifier.width(6.dp))
-                        PingPill(row.pingMs, measuring = row.measuring)
+                        Spacer(Modifier.height(2.dp))
+                        SText(status, size = 12.sp, color = if (sub?.lastError != null && checked) sx.warn else sx.textDim)
                     }
-                }
-                g.engineOnly.forEach { engine ->
-                    if (g.items.isNotEmpty() || engine != g.engineOnly.first()) DividerLine()
-                    Row(Modifier.fillMaxWidth().sxClick { onEngine(engine) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(engine.icon, null, tint = sx.textDim, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(8.dp))
-                        SText("خروجی ${engine.fa}", size = 14.sp, modifier = Modifier.weight(1f))
-                        SText("پینگ بعد از اتصال", size = 11.5.sp, color = sx.textFaint)
-                    }
+                    Spacer(Modifier.width(8.dp))
+                    SToggle(
+                        checked = checked,
+                        enabled = !busy && !refreshingNow,
+                        onChange = { next ->
+                            enabledIds = if (next) enabledIds + feed.id else enabledIds - feed.id
+                            busyFeeds = busyFeeds + feed.id
+                            scope.launch {
+                                val ok = com.uacspoofer.mobile.v2free.FreeFeedsManager.toggleFeed(context, feed, next)
+                                busyFeeds = busyFeeds - feed.id
+                                onChanged()
+                                if (next && !ok) onToast("دریافت ${feed.name} ناموفق بود")
+                            }
+                        },
+                    )
                 }
             }
         }

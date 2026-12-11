@@ -28,7 +28,7 @@ import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Autorenew
 import androidx.compose.material.icons.outlined.CleaningServices
@@ -205,7 +205,7 @@ private fun AutoCard(selected: Boolean, chain: String, running: Boolean, onPick:
                 SText("ترتیب و گزینه‌های Auto", size = 14.sp, weight = FontWeight.SemiBold, color = sx.accent)
                 SText(chain.ifEmpty { "هیچ موتوری در Auto نیست" }, size = 12.sp, color = sx.textDim, maxLines = 2, ltr = true)
             }
-            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, null, tint = sx.textFaint)
+            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = sx.textFaint)
         }
     }
 }

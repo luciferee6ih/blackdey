@@ -1,0 +1,326 @@
+{
+ "exact": {
+  "QR لینک اشتراک": "Subscription link QR",
+  "VLESS، VMess، Trojan، Shadowsocks، SOCKS، WireGuard یا لینک اشتراک": "VLESS, VMess, Trojan, Shadowsocks, SOCKS, WireGuard or a subscription link",
+  "آدرس سرور را بنویسید": "Enter the server address",
+  "اختیاری": "Optional",
+  "از اشتراک جدا و پیش کانفیگ‌های خودتان نگه داشته می‌شود": "Taken out of the subscription and kept with your own configs",
+  "از هر سرور فقط یکی نگه داشته می‌شود (کانفیگ خودتان، بعد سریع‌ترین).": "One config per server is kept (your own first, then the fastest).",
+  "از گوشی حذف می‌شود.": "It will be removed from this phone.",
+  "اسکن QR": "Scan QR",
+  "اسکن QR با دوربین": "Scan QR with camera",
+  "اشتراک Collector؛ خالی یعنی خاموش": "Collector subscription; empty means off",
+  "اشتراک‌گذاری لینک": "Share link",
+  "افزودن اشتراک": "Add subscription",
+  "افزودن لینک اشتراک": "Add a subscription link",
+  "افزونه‌ی ProxyHarvest نصب نیست": "The ProxyHarvest add-on is not installed",
+  "انتخاب بهترین این گروه": "Pick the best in this group",
+  "انتخاب همه‌ی این گروه": "Select this whole group",
+  "انتقال به کانفیگ‌های من": "Move to my configs",
+  "اول تست می‌گیرم، بعد بهترین را انتخاب می‌کنم": "Testing first, then picking the best",
+  "این لینک اشتراک نیست (باید با https:// شروع شود)": "This is not a subscription link (it must start with https://)",
+  "این لینک برای QR خیلی بلند است": "This link is too long for a QR code",
+  "این کانفیگ با هسته‌ی فعلی اجرا نمی‌شود": "This config cannot run on the current core",
+  "این گروه هنوز کانفیگی ندارد؛ به‌روزرسانی را بزنید.": "This group has no configs yet; tap update.",
+  "با اکانت فایرفاکس خودتان وارد شوید تا کشورهای موزیلا هم اضافه شوند": "Sign in with your own Firefox account to add Mozilla countries too",
+  "با دوربین گوشی دیگر اسکن کنید": "Scan it with another phone's camera",
+  "با هسته‌ی موقت، فقط همین یکی": "With a temporary core, just this one",
+  "برای Reality کلید عمومی لازم است": "Reality needs a public key",
+  "برنامه‌ای برای اشتراک‌گذاری پیدا نشد": "No app found to share with",
+  "به‌روزرسانی اشتراک‌ها": "Update subscriptions",
+  "تازه‌ترین": "Newest",
+  "تست تأخیر": "Delay test",
+  "تست تأخیر واقعی": "Real delay test",
+  "تست همه": "Test all",
+  "تست همه‌ی این گروه": "Test this whole group",
+  "جستجوی نام، کشور یا پروتکل": "Search name, country or protocol",
+  "حجم، تاریخ انقضا و زمان به‌روزرسانی اگر سرور بگوید نشان داده می‌شود.": "Traffic, expiry and update time are shown when the server provides them.",
+  "خطا در جمع‌آوری پراکسی": "Proxy collection failed",
+  "در این گروه چیزی با این فیلتر نیست.": "Nothing in this group matches the filter.",
+  "دریافت ناموفق بود": "Download failed",
+  "ذخیره و به‌روزرسانی": "Save and update",
+  "راه‌های دیگر": "Other ways",
+  "رایگان": "Free",
+  "رمز": "Password",
+  "رمز (اختیاری)": "Password (optional)",
+  "رمز را بنویسید": "Enter the password",
+  "روش رمزگذاری": "Encryption method",
+  "ساخت دستی": "Create manually",
+  "لینک اشتراکی که فروشنده یا پنل داده": "The subscription link your seller or panel gave you",
+  "لینک کانفیگ یا اشتراکی که دارید را کپی کنید و «از کلیپ‌بورد» را بزنید.": "Copy a config or subscription link you have and tap “From clipboard”.",
+  "لینک کپی شد": "Link copied",
+  "مثلاً سرور آلمان": "e.g. Germany server",
+  "مسیر (path)": "Path",
+  "منبع‌های رایگان": "Free sources",
+  "نام": "Name",
+  "نام سرویس": "Service name",
+  "نام کاربری (اختیاری)": "Username (optional)",
+  "نام یا لینک": "Name or link",
+  "نمایش QR": "Show QR",
+  "نوع انتقال": "Transport",
+  "هاست (Host)": "Host",
+  "هنوز کانفیگی ندارید": "You have no configs yet",
+  "هیچ کانفیگی جواب نداد": "No config answered",
+  "پاک کردن": "Clear",
+  "پاک‌سازی": "Clean up",
+  "پورت": "Port",
+  "پورت باید عددی بین ۱ تا ۶۵۵۳۵ باشد": "Port must be a number from 1 to 65535",
+  "پینگ TCP": "TCP ping",
+  "چیزی با این جستجو پیدا نشد.": "Nothing matches this search.",
+  "کانفیگ تکراری پیدا نشد": "No duplicate configs found",
+  "کانفیگ خرابی پیدا نشد؛ اول «تست همه» را بزنید": "No dead configs found; tap “Test all” first",
+  "کانفیگی برای تست نیست": "No configs to test",
+  "کانفیگ‌های رایگان عمومی‌اند و هر کسی آن‌ها را دارد؛ برای کارهای حساس (بانک، رمزها) استفاده نکنید.": "Free configs are public and anyone can have them; do not use them for sensitive things (banking, passwords).",
+  "کانفیگ‌های من": "My configs",
+  "کانفیگ‌هایی که در آخرین تست جواب ندادند یا با هسته اجرا نمی‌شوند حذف می‌شوند.": "Configs that did not answer in the last test or cannot run on the core will be deleted.",
+  "کد QR در عکس پیدا نشد؛ نزدیک‌تر و واضح‌تر بگیرید": "No QR code found in the photo; take it closer and sharper",
+  "کشوری پیدا نشد.": "No country found.",
+  "کلید عمومی (pbk)": "Public key (pbk)",
+  "کمترین پینگ": "Lowest ping",
+  "کپی لینک": "Copy link",
+  "اتصال با این کانفیگ": "Connect with this config",
+  "ویرایش": "Edit",
+  "خاموش": "Off",
+  "کانفیگ‌های تکی": "Single configs",
+  "توقف تست": "Stop test",
+  "بهترین": "Best",
+  "انتخاب": "Select",
+  "توقف": "Stop",
+  "پینگ همه": "Ping all",
+  "حذف کانفیگ‌های خراب": "Delete dead configs",
+  "حذف تکراری‌ها": "Delete duplicates",
+  "مرتب: ": "Sort: ",
+  "کانفیگ انتخاب‌شده": "Selected config",
+  "مکان انتخاب‌شده": "Selected location",
+  "سریع‌ترین مکان": "Fastest location",
+  "خودکار": "Auto",
+  "موتور و مکان را برنامه انتخاب می‌کند": "The app picks the engine and location",
+  "ساخت دستی کانفیگ": "Create a config manually",
+  "شناسه (UUID)": "ID (UUID)",
+  "امنیت": "Security",
+  "بدون": "None",
+  "همه": "All",
+  "تست": "Test",
+  "کپی": "Copy",
+  "اشتراک": "Subscription",
+  "انتقال": "Move",
+  "حذف": "Delete",
+  "متصل": "Connected",
+  "انتخاب‌شده": "Selected",
+  "انتخاب‌نشده": "Not selected",
+  "گزینه‌ها": "Options",
+  "بستن": "Close",
+  "باز کردن": "Open",
+  "اتصال": "Connect",
+  "نام (اختیاری)": "Name (optional)",
+  "از کلیپ‌بورد": "From clipboard",
+  "QR از عکس": "QR from photo",
+  "از فایل": "From file",
+  "لینک اشتراک": "Subscription link",
+  "جستجوی کشور": "Search country",
+  "کشورها": "Countries",
+  "سرورها و کانفیگ‌ها": "Servers & configs",
+  "افزودن کانفیگ یا اشتراک": "Add a config or subscription",
+  "چسباندن لینک": "Paste a link",
+  "افزودن": "Add",
+  "اشتراک‌گذاری": "Share",
+  "کپی یا QR کانفیگ‌ها و اشتراک‌ها": "Copy or QR your configs and subscriptions",
+  "Argo (روی Xray)": "Argo (on Xray)",
+  "پراکسی‌های رایگان SOCKS5": "Free SOCKS5 proxies",
+  "فقط با لمس شما (حداکثر ۳ دقیقه)؛ با خروج از صفحه متوقف می‌شود": "Only when you tap (3 minutes at most); stops when you leave the page",
+  "توقف جمع‌آوری": "Stop collecting",
+  "جمع‌آوری پراکسی رایگان": "Collect free proxies",
+  "در حال دریافت فهرست پراکسی‌ها…": "Getting the proxy list…",
+  "جمع‌آوری متوقف شد": "Collection stopped",
+  "پراکسی سالمی پیدا نشد": "No working proxy found",
+  "در حال دریافت…": "Downloading…",
+  "در انتظار به‌روزرسانی": "Waiting for update",
+  "به‌روزرسانی": "Update",
+  "در حال به‌روزرسانی…": "Updating…",
+  "ایران": "Iran",
+  "موزیلا": "Mozilla",
+  "پینگ بعد از اتصال": "Ping after connecting",
+  "همه موتورها": "All engines",
+  "بدون کشور ثابت؛ سریع‌ترین خروجی همین موتور": "No fixed country; this engine's fastest exit",
+  "علاقه‌مندی": "Favourite",
+  "ورود": "Sign in",
+  "کپی لینک اشتراک": "Copy subscription link",
+  "حذف اشتراک": "Delete subscription",
+  "لینک اشتراک کپی شد": "Subscription link copied",
+  "دوربین در دسترس نیست؛ از «QR از عکس» استفاده کنید": "Camera not available; use “QR from photo”",
+  "کد QR در تصویر پیدا نشد": "No QR code found in the image",
+  "متنی برای وارد کردن پیدا نشد": "No text found to import",
+  "وارد کردن ناموفق بود": "Import failed",
+  "به‌روزرسانی اشتراک ناموفق بود": "Subscription update failed",
+  "اشتراک اشتراک حذف شد": "Subscription deleted",
+  "اشتراک حذف شد": "Subscription deleted",
+  "کانفیگ ذخیره شد": "Config saved",
+  "کلیپ‌بورد خالی است": "Clipboard is empty",
+  "آدرس Collector معتبر نیست": "Collector address is not valid",
+  "لینک اشتراک و همه‌ی کانفیگ‌هایی که آورده از گوشی حذف می‌شوند.": "The subscription link and all configs it brought will be removed from this phone.",
+  "ذخیره": "Save",
+  "انصراف": "Cancel",
+  "ورود به فایرفاکس انجام شد؛ کشورهای موزیلا اضافه می‌شوند": "Signed in to Firefox; Mozilla countries are being added",
+  "شبکه‌ی محلی پیدا نشد؛ گوشی و این دستگاه باید روی یک وای‌فای باشند.": "No local network found; the phone and this device must be on the same Wi-Fi.",
+  "بازگشت": "Back",
+  "لغو": "Cancel",
+  "این‌ها از قبل جزو کانفیگ‌های شما هستند": "These are already among your configs",
+  "آخرین به‌روزرسانی ناموفق بود": "Last update failed",
+  "همین حالا": "just now",
+  "حجم نامحدود": "Unlimited data"
+ },
+ "patterns": [
+  [
+   "^([۰-۹0-9٫.,]+) بایت$",
+   "{0} B"
+  ],
+  [
+   "^([۰-۹0-9٫.,]+) کیلوبایت$",
+   "{0} KB"
+  ],
+  [
+   "^([۰-۹0-9٫.,]+) مگابایت$",
+   "{0} MB"
+  ],
+  [
+   "^([۰-۹0-9٫.,]+) گیگابایت$",
+   "{0} GB"
+  ],
+  [
+   "^([۰-۹0-9٫.,]+) ترابایت$",
+   "{0} TB"
+  ],
+  [
+   "^(.+?) مصرف از (.+?) · (.+?) باقی‌مانده$",
+   "{0} used of {1} · {2} left"
+  ],
+  [
+   "^(.+?) مصرف از (.+?)$",
+   "{0} used of {1}"
+  ],
+  [
+   "^(.+?) باقی‌مانده از (.+?)$",
+   "{0} left of {1}"
+  ],
+  [
+   "^(.+?) مصرف‌شده · نامحدود$",
+   "{0} used · unlimited"
+  ],
+  [
+   "^(.+?) مصرف‌شده$",
+   "{0} used"
+  ],
+  [
+   "^(.+?) باقی‌مانده$",
+   "{0} left"
+  ],
+  [
+   "^(\\d+) کانفیگ اضافه شد$",
+   "{0} configs added"
+  ],
+  [
+   "^(\\d+) اشتراک به‌روز شد$",
+   "{0} subscriptions updated"
+  ],
+  [
+   "^(\\d+) اشتراک به‌روز شد، (\\d+) ناموفق$",
+   "{0} subscriptions updated, {1} failed"
+  ],
+  [
+   "^مرتب: (.+)$",
+   "Sort: {0}"
+  ],
+  [
+   "^(\\d+) انتخاب‌شده$",
+   "{0} selected"
+  ],
+  [
+   "^(\\d+) پراکسی SOCKS5 اضافه شد$",
+   "{0} SOCKS5 proxies added"
+  ],
+  [
+   "^(\\d+) کانفیگ به کانفیگ‌های من آمد$",
+   "{0} configs moved to my configs"
+  ],
+  [
+   "^(\\d+) منبع رایگان به‌روز شد$",
+   "{0} free sources updated"
+  ],
+  [
+   "^(\\d+) منبع به‌روز شد، (\\d+) ناموفق$",
+   "{0} sources updated, {1} failed"
+  ],
+  [
+   "^(\\d+) از (\\d+) کانفیگ$",
+   "{0} of {1} configs"
+  ],
+  [
+   "^(\\d+) کانفیگ$",
+   "{0} configs"
+  ],
+  [
+   "^(\\d+ (?:از \\d+ )?کانفیگ) · به‌روزرسانی (.+)$",
+   "{0} · updated {1}"
+  ],
+  [
+   "^آخرین به‌روزرسانی ناموفق بود · (.+)$",
+   "Last update failed · {0}"
+  ],
+  [
+   "^(\\d+) کانفیگ · (.+ پیش|همین حالا)$",
+   "{0} configs · {1}"
+  ],
+  [
+   "^(\\d+) مسیر$",
+   "{0} routes"
+  ],
+  [
+   "^(\\d+) کانفیگ حذف شد$",
+   "{0} configs deleted"
+  ],
+  [
+   "^(\\d+) لینک کپی شد$",
+   "{0} links copied"
+  ],
+  [
+   "^بهترین انتخاب شد: (.+)$",
+   "Best picked: {0}"
+  ],
+  [
+   "^حذف (\\d+) کانفیگ تکراری؟$",
+   "Delete {0} duplicate configs?"
+  ],
+  [
+   "^حذف (\\d+) کانفیگ خراب؟$",
+   "Delete {0} dead configs?"
+  ],
+  [
+   "^حذف (\\d+) کانفیگ؟$",
+   "Delete {0} configs?"
+  ],
+  [
+   "^خودکار · (.+)$",
+   "Auto · {0}"
+  ],
+  [
+   "^در حال اتصال با (.+)$",
+   "Connecting with {0}"
+  ],
+  [
+   "^مکان انتخاب‌شده · (.+)$",
+   "Selected location · {0}"
+  ],
+  [
+   "^کانفیگ انتخاب‌شده · (.+)$",
+   "Selected config · {0}"
+  ],
+  [
+   "^موتور (.+)$",
+   "{0} engine"
+  ],
+  [
+   "^خروجی (.+)$",
+   "{0} exit"
+  ]
+ ]
+}
