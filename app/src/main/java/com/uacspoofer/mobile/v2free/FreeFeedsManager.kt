@@ -19,10 +19,10 @@ import kotlinx.coroutines.withContext
  */
 internal object FreeFeedsManager {
     private const val PREFS = "v2free_v1"
-    private const val KEY_INIT = "init"
+    /** v2: the bundled feeds became the MIT list (2026-12-11); turn on its defaults once. */
+    private const val KEY_INIT = "init_v2"
     private const val KEY_LAST_AUTO = "last_auto_ms"
     private const val STALE_MS = 6L * 3600_000L
-    private val DEFAULT_ON = setOf("mahsa-mci", "mahsa-mtn")
     private val autoBusy = AtomicBoolean(false)
 
     private fun prefs(context: Context) =
@@ -32,7 +32,7 @@ internal object FreeFeedsManager {
         val p = prefs(context)
         if (p.getBoolean(KEY_INIT, false)) return
         val edit = p.edit().putBoolean(KEY_INIT, true)
-        DEFAULT_ON.forEach { edit.putBoolean(enabledKey(it), true) }
+        FreeConfigFeeds.feeds(context).filter { it.defaultOn }.forEach { edit.putBoolean(enabledKey(it.id), true) }
         edit.apply()
     }
 
@@ -72,7 +72,7 @@ internal object FreeFeedsManager {
 
     suspend fun refreshEnabledNow(context: Context): Pair<Int, Int> = withContext(Dispatchers.IO) {
         ensureDefaults(context)
-        val enabled = FreeConfigFeeds.FEEDS.filter { isEnabled(context, it.id) }
+        val enabled = FreeConfigFeeds.feeds(context).filter { isEnabled(context, it.id) }
         if (enabled.isEmpty()) return@withContext 0 to 0
         val gate = Semaphore(3)
         val results = coroutineScope {
@@ -85,13 +85,14 @@ internal object FreeFeedsManager {
         ok to (results.size - ok)
     }
 
+    /** Called from a connected session only (battery): refreshes the on feeds older than 6 h. */
     suspend fun syncIfStale(context: Context) = withContext(Dispatchers.IO) {
         ensureDefaults(context)
         val p = prefs(context)
         val now = System.currentTimeMillis()
         val last = p.getLong(KEY_LAST_AUTO, 0L)
         val store = SubscriptionStore(context)
-        val enabled = FreeConfigFeeds.FEEDS.filter { isEnabled(context, it.id) }
+        val enabled = FreeConfigFeeds.feeds(context).filter { isEnabled(context, it.id) }
         val anyMissing = enabled.any { subscriptionId(context, it.id)?.let(store::find) == null }
         val anyStale = enabled.any { feed ->
             val sub = subscriptionId(context, feed.id)?.let(store::find)

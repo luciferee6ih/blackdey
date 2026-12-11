@@ -6,30 +6,32 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Public, auto-updated free config lists (checked working 2026-12-10). Third-party servers:
- * the app tests each config before use and never trusts one blindly.
- * Each feed is read with a byte cap so a huge list never costs much data or memory.
+ * Public, auto-updated free config lists. Third-party servers: the app tests each config before
+ * use and never trusts one blindly. Each feed is read with a byte cap so a huge list never costs
+ * much data or memory. Which feeds exist is decided in one place, [FreeConfigSources].
  */
 object FreeConfigFeeds {
-    data class Feed(val id: String, val name: String, val path: String, val iranFocused: Boolean, val maxBytes: Int = 600_000)
-
-    /** path = "owner/repo/branch/file", mirrored as raw GitHub, then jsDelivr. */
-    val FEEDS = listOf(
-        Feed("mahsa-mci", "Mahsa · همراه اول", "mahsanet/MahsaFreeConfig/main/mci/sub_1.txt", true),
-        Feed("mahsa-mtn", "Mahsa · ایرانسل", "mahsanet/MahsaFreeConfig/main/mtn/sub_1.txt", true),
-        Feed("tgparse", "TGParse", "Surfboardv2ray/TGParse/main/splitted/mixed", true),
-        Feed("v2raycollector", "V2rayCollector", "MhdiTaheri/V2rayCollector/main/sub/mix", true),
-        Feed("barry-far", "barry-far", "barry-far/V2ray-Config/main/All_Configs_Sub.txt", false),
-        Feed("matin", "MatinGhanbari", "MatinGhanbari/v2ray-configs/main/subscriptions/v2ray/all_sub.txt", false),
-        Feed("nirevil", "NiREvil", "NiREvil/vless/main/sub/SSTime", true),
-        Feed("4n0nymou3", "multi-proxy", "4n0nymou3/multi-proxy-config-fetcher/main/configs/proxy_configs.txt", false),
-        Feed("shatak", "ConfigForge", "ShatakVPN/ConfigForge-V2Ray/main/configs/all.txt", false),
-        Feed("mohamadfg", "TG collector · vless", "mohamadfg-dev/telegram-v2ray-configs-collector/main/category/vless.txt", true),
+    data class Feed(
+        val id: String,
+        val name: String,
+        val path: String,
+        val iranFocused: Boolean,
+        val maxBytes: Int = 600_000,
+        /** Tried in order when [path] gives nothing (same "owner/repo/branch/file" form). */
+        val fallbacks: List<String> = emptyList(),
+        /** Switched on for a new install. */
+        val defaultOn: Boolean = false,
     )
 
-    fun mirrors(feed: Feed): List<String> {
-        val parts = feed.path.split('/', limit = 4)
-        if (parts.size < 4) return listOf("https://raw.githubusercontent.com/${feed.path}")
+    /** The feeds from [FreeConfigSources] (remote list when fetched, else the bundled one). */
+    fun feeds(context: android.content.Context): List<Feed> = FreeConfigSources.feeds(context)
+
+    /** path = "owner/repo/branch/file", mirrored as raw GitHub, then jsDelivr; fallbacks after. */
+    fun mirrors(feed: Feed): List<String> = (listOf(feed.path) + feed.fallbacks).flatMap(::mirrorsOf)
+
+    private fun mirrorsOf(path: String): List<String> {
+        val parts = path.split('/', limit = 4)
+        if (parts.size < 4) return listOf("https://raw.githubusercontent.com/$path")
         val (owner, repo, branch, file) = parts
         return listOf(
             "https://raw.githubusercontent.com/$owner/$repo/$branch/$file",
@@ -37,7 +39,6 @@ object FreeConfigFeeds {
             "https://fastly.jsdelivr.net/gh/$owner/$repo@$branch/$file",
         )
     }
-
     private val SCHEMES = listOf("vless://", "vmess://", "trojan://", "ss://", "hysteria2://", "hy2://", "tuic://")
 
     /** Plain or base64 list → config lines (deduped by everything before the #name). */

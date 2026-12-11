@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "note": "Free Xray config feeds. Edit this list (or the remote copy at FreeConfigSources.REMOTE_LIST_URL) to add or drop sources. path = owner/repo/branch/file on GitHub; fallbacks are tried in order when the path gives nothing. All bundled sources are MIT-licensed.",
+  "feeds": [
+    {"id": "radikal-top100", "name": "0xRadikal · Top 100", "path": "0xRadikal/Free-v2ray-Configs/main/top100.txt", "fallbacks": ["0xRadikal/Free-v2ray-Configs/main/verified/configs_base64.txt"], "iran": true, "default_on": true},
+    {"id": "4n0nymou3-tested", "name": "multi-proxy · tested", "path": "4n0nymou3/multi-proxy-config-fetcher/main/configs/proxy_configs_tested.txt", "iran": true, "default_on": true},
+    {"id": "matin-vless", "name": "MatinGhanbari · VLESS", "path": "MatinGhanbari/v2ray-configs/main/subscriptions/filtered/subs/vless.txt", "iran": false},
+    {"id": "matin-hy2", "name": "MatinGhanbari · Hysteria2", "path": "MatinGhanbari/v2ray-configs/main/subscriptions/filtered/subs/hysteria2.txt", "iran": false},
+    {"id": "psg-mix", "name": "PSG · mix", "path": "itsyebekhe/PSG/main/lite/subscriptions/xray/mix", "iran": true},
+    {"id": "psg-reality", "name": "PSG · Reality", "path": "itsyebekhe/PSG/main/lite/subscriptions/xray/reality", "iran": true},
+    {"id": "psg-cdn", "name": "PSG · CDN", "path": "itsyebekhe/PSG/main/lite/subscriptions/xray/cdn", "iran": true}
+  ]
+}

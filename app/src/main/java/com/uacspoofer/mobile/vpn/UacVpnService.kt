@@ -190,6 +190,7 @@ class UacVpnService : VpnService() {
     @Volatile private var autoReconnectAttempts = 0
     @Volatile private var autoReconnectJob: Job? = null
     @Volatile private var outlinePoolJob: Job? = null
+    @Volatile private var poolUpdateJob: Job? = null
     @Volatile private var disconnectJob: Job? = null
     @Volatile private var disconnectInFlight = false
     /** ChildProcesses clock when the current user disconnect began; cores started before it are reaped. */
@@ -1063,6 +1064,7 @@ class UacVpnService : VpnService() {
         NetworkGuardStore.markUserStopped()
         autoReconnectJob?.cancel()
         outlinePoolJob?.cancel()
+        poolUpdateJob?.cancel()
         ConnectRescueStore.hide()
         reconnectAfterDisconnect = false
         if (closeAppTasks) closeTasksAfterDisconnect = true
@@ -3655,6 +3657,7 @@ class UacVpnService : VpnService() {
         autoReconnectJob?.cancel()
         startLanShare()
         startOutlinePoolRefresh()
+        startPoolUpdate()
     }
 
     /**
@@ -3672,6 +3675,30 @@ class UacVpnService : VpnService() {
             if (session != generation.get() || !resourcesActive) return@launch
             val port = lanShareUpstreamPort()
             runCatching { OutlinePoolRefresh.refreshIfDue(this@UacVpnService, port) }
+                .onFailure { if (it is CancellationException) throw it }
+        }
+    }
+
+    /**
+     * Built-in pools (Argo / Amnezia / Outline), the free-config source list and the free Xray
+     * feeds, refreshed through the session that just came up. Each has its own clock (hours), so
+     * a reconnect inside that window costs nothing; one job at a time, after first traffic settles.
+     */
+    private fun startPoolUpdate() {
+        if (poolUpdateJob?.isActive == true) return
+        val session = generation.get()
+        poolUpdateJob = serviceScope.launch {
+            delay(POOL_UPDATE_DELAY_MS)
+            if (session != generation.get() || !resourcesActive ||
+                ConnectionStateStore.state.value != ConnectionState.CONNECTED
+            ) return@launch
+            val port = lanShareUpstreamPort()
+            runCatching { com.uacspoofer.mobile.pool.PoolUpdater.refreshAllIfDue(this@UacVpnService, port) }
+                .onFailure { if (it is CancellationException) throw it }
+            if (session != generation.get() || !resourcesActive) return@launch
+            runCatching { com.uacspoofer.mobile.v2free.FreeConfigSources.refreshListIfDue(this@UacVpnService, port) }
+            if (session != generation.get() || !resourcesActive) return@launch
+            runCatching { com.uacspoofer.mobile.v2free.FreeFeedsManager.syncIfStale(this@UacVpnService) }
                 .onFailure { if (it is CancellationException) throw it }
         }
     }
@@ -4101,6 +4128,7 @@ class UacVpnService : VpnService() {
         private const val TAG = "SMG-SNI"
         /** How long a fresh session runs before the Outline pool refresh asks Shadowmere through it. */
         private const val OUTLINE_POOL_REFRESH_DELAY_MS = 20_000L
+        private const val POOL_UPDATE_DELAY_MS = 45_000L
         /** Auto failover: cached configs tried before re-bootstrapping. */
         private const val AUTO_FAILOVER_TRIES = 3
         /** Lets the first page loads finish before the background speed sample starts. */

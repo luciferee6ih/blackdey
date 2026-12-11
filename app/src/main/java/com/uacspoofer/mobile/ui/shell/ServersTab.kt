@@ -241,7 +241,7 @@ internal fun ServersTab(
             val (all, free) = withContext(Dispatchers.IO) {
                 val list = runCatching { SubscriptionStore(context).all() }.getOrDefault(emptyList())
                 val ids = runCatching {
-                    com.uacspoofer.mobile.v2free.FreeConfigFeeds.FEEDS.mapNotNull { com.uacspoofer.mobile.v2free.FreeFeedsManager.subscriptionId(context, it.id) }.toSet()
+                    com.uacspoofer.mobile.v2free.FreeConfigFeeds.feeds(context).mapNotNull { com.uacspoofer.mobile.v2free.FreeFeedsManager.subscriptionId(context, it.id) }.toSet()
                 }.getOrDefault(emptySet())
                 list to ids
             }
@@ -1308,7 +1308,7 @@ private fun FreeFeedsGroup(subs: List<Subscription>, onChanged: () -> Unit, onTo
     val scope = rememberCoroutineScope()
     var enabledIds by remember {
         mutableStateOf(
-            com.uacspoofer.mobile.v2free.FreeConfigFeeds.FEEDS
+            com.uacspoofer.mobile.v2free.FreeConfigFeeds.feeds(context)
                 .filter { com.uacspoofer.mobile.v2free.FreeFeedsManager.isEnabled(context, it.id) }
                 .map { it.id }
                 .toSet(),
@@ -1330,7 +1330,7 @@ private fun FreeFeedsGroup(subs: List<Subscription>, onChanged: () -> Unit, onTo
             }, enabled = !refreshingNow)
         }
         Column(Modifier.fillMaxWidth().serversCard()) {
-            com.uacspoofer.mobile.v2free.FreeConfigFeeds.FEEDS.forEachIndexed { i, feed ->
+            com.uacspoofer.mobile.v2free.FreeConfigFeeds.feeds(context).forEachIndexed { i, feed ->
                 if (i > 0) RowDivider(inset = 14.dp)
                 val checked = feed.id in enabledIds
                 val busy = feed.id in busyFeeds
