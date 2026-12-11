@@ -27,7 +27,7 @@ class EngineChoiceChainTest {
         assertEquals(manual.size, manual.toSet().size)
         assertFalse(EngineChoice.AUTO in manual)
         assertEquals(
-            listOf("Xray", "WARP UAC · WARP", "WARP UAC · Psiphon", "DIRECT UAC", "Tor", "Cloudflare", "Geph", "Lantern",
+            listOf("Xray", "V2", "WARP", "Psiphon", "DIRECT UAC", "Tor", "Cloudflare", "Geph", "Lantern",
                 "Opera Proxy", "Fluxcore", "OpenRung", "SSTP Proxy", "Amnezia", "Outline", "OpenVPN", "Windscribe",
                 "Firefox VPN", "Tor Snowflake", "Lantern Unbounded", "Hysteria2 / TUIC", "DNS Tunnel"),
             manual.map { it.title },

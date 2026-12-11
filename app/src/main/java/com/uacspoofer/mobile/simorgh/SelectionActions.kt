@@ -67,8 +67,9 @@ object SelectionActions {
                 }
                 // The chain engines pick their exit themselves (exit check, Iranian exits last).
                 EngineMode.WARP_PSIPHON, EngineMode.DIRECT_TOR, EngineMode.DIRECT_PSIPHON, EngineMode.SNOWFLAKE, EngineMode.LANTERN, EngineMode.UNBOUNDED, EngineMode.DONATED_QUIC, EngineMode.DNSTT -> Unit
-                // V2: a config id picks the config to try first (the Servers screen passes it here).
-                EngineMode.V2 -> if (target.profileId.isNotEmpty()) com.uacspoofer.mobile.engine.v2.V2Engine.select(app, target.profileId)
+                // V2: a config id picks the config to try first (the Servers screen passes it here; a config
+                // from the config list is put on the V2 list first).
+                EngineMode.V2 -> if (target.profileId.isNotEmpty()) com.uacspoofer.mobile.simorgh.servers.ConfigEngine.selectOnV2(app, target.profileId)
             }
         }
         LocationState.bumpProfiles()

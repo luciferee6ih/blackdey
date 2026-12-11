@@ -25,8 +25,8 @@ enum class EngineChoice(
     AUTO("Auto", "انتخاب خودکار سریع‌ترین موتور سالم", null),
     XRAY("Xray", "VLESS، VMess، Trojan، Reality · کانفیگ و اشتراک خودتان", EngineMode.XRAY_CF),
     V2(EngineMode.V2.label, "کانفیگ خودتان با هر پروتکل: Hysteria2، TUIC، WireGuard، SS، Mieru و…", EngineMode.V2),
-    WARP("WARP UAC · WARP", "WireGuard / MASQUE روی شبکه‌ی کلودفلر", EngineMode.UAC_POW, PowEngineSettings.EXIT_WARP),
-    PSIPHON("WARP UAC · Psiphon", "بدون کانفیگ، مقاوم در فیلترینگ سنگین", EngineMode.UAC_POW, PowEngineSettings.EXIT_PSIPHON),
+    WARP("WARP", "WireGuard / MASQUE روی شبکه‌ی کلودفلر", EngineMode.UAC_POW, PowEngineSettings.EXIT_WARP),
+    PSIPHON("Psiphon", "بدون کانفیگ، مقاوم در فیلترینگ سنگین", EngineMode.UAC_POW, PowEngineSettings.EXIT_PSIPHON),
     DIRECT("DIRECT UAC", "بدون سرور، عبور مستقیم از فیلتر (DPI)", EngineMode.UAC_DIRECT),
     TOR("Tor", "پل‌های WebTunnel · بیشترین ناشناسی، سرعت کمتر", EngineMode.TOR_WEBTUNNEL),
     CLOUDFLARE(EngineMode.CLOUDFLARE.label, "ورکر VLESS خودتان یا WARP، با خروجی Psiphon یا Tor", EngineMode.CLOUDFLARE),
@@ -161,4 +161,4 @@ fun engineDisplayName(mode: EngineMode, powExit: String = PowEngineSettings.EXIT
 }
 
 /** Name of Psiphon running over WARP (WARP UAC's chain exit). */
-const val PSIPHON_OVER_WARP_TITLE = "WARP UAC · Psiphon + WARP"
+const val PSIPHON_OVER_WARP_TITLE = "Psiphon + WARP"

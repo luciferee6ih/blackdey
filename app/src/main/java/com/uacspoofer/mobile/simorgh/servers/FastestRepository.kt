@@ -290,17 +290,20 @@ object FastestRepository {
         library?.customProfiles?.forEachIndexed { index, p ->
             val sub = subOf[p.id]
             val code = p.country.countryCode.orEmpty().uppercase(Locale.ROOT)
+            val engine = ConfigEngine.engineFor(app, p, unsupported)
+            val core = if (engine == EngineMode.V2) "V2" else "Xray"
             out += FastRow(
                 key = "cfg:${p.id}",
-                engine = ConfigEngine.engineFor(p),
+                engine = engine,
                 source = if (sub != null) RowSource.SUBSCRIPTION else RowSource.CONFIG,
                 countryCode = code,
                 title = p.name,
-                tag = if (sub != null) "${sub.name.ifBlank { "اشتراک" }} · Xray" else "کانفیگ شخصی · Xray",
+                tag = if (sub != null) "${sub.name.ifBlank { "اشتراک" }} · $core" else "کانفیگ شخصی · $core",
                 profileId = p.id,
                 pingMs = cache[p.id],
                 measuring = measuring,
-                unsupported = p.rawUri.isNotBlank() && com.uacspoofer.mobile.mci.XrayUnsupported.key(p.rawUri) in unsupported,
+                // Xray could not start it and V2 cannot run it either (V2 rows are not marked).
+                unsupported = engine != EngineMode.V2 && ConfigEngine.xrayCannotRun(app, p, unsupported),
                 protocol = p.protocol.wireName,
                 dupKey = duplicateKey(p),
                 host = realEndpoint(p).first,
