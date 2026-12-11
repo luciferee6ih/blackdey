@@ -8,12 +8,7 @@ import java.net.Proxy
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withTimeoutOrNull
 
 data class ProbeResult(
@@ -92,6 +87,7 @@ class VpnConnectivityProbe(
         totalTimeoutMs = SCREENING_TOTAL_TIMEOUT_MS,
         readBytesPerTarget = SCREENING_READ_BYTES_PER_TARGET,
         network = null,
+        raceSingle = true,
     )
 
     suspend fun verifyConfirmation(settings: AdvancedSettingsData): ProbeResult = verifyTargets(
@@ -103,6 +99,7 @@ class VpnConnectivityProbe(
         totalTimeoutMs = CONFIRMATION_TOTAL_TIMEOUT_MS,
         readBytesPerTarget = CONFIRMATION_READ_BYTES_PER_TARGET,
         network = null,
+        raceSingle = true,
     )
 
     suspend fun verifyTunCandidate(network: Network? = null): ProbeResult = verifyTargets(
@@ -114,6 +111,7 @@ class VpnConnectivityProbe(
         totalTimeoutMs = TUN_CANDIDATE_TOTAL_TIMEOUT_MS,
         readBytesPerTarget = CONFIRMATION_READ_BYTES_PER_TARGET,
         network = network,
+        raceSingle = true,
     )
 
     suspend fun verifyTunRuntime(network: Network? = null): ProbeResult = verifyTargets(
@@ -137,6 +135,7 @@ class VpnConnectivityProbe(
         readBytesPerTarget: Int,
         network: Network?,
         socketTimeoutMs: Int = 4_000,
+        raceSingle: Boolean = false,
     ): ProbeResult =
         withTimeoutOrNull(totalTimeoutMs) {
             val startedNs = System.nanoTime()
@@ -145,27 +144,10 @@ class VpnConnectivityProbe(
             val successes = mutableListOf<String>()
             val failures = mutableListOf<String>()
             val latencySamples = mutableListOf<Long>()
-            val outcomes = if (attemptAllTargets) {
-                coroutineScope {
-                    MciConfig.PROBE_TARGETS.map { target ->
-                        async {
-                            probeTarget(
-                                target.name,
-                                target.url,
-                                nonce,
-                                socksAddress,
-                                socksPort,
-                                readBytesPerTarget,
-                                network,
-                                socketTimeoutMs,
-                            )
-                        }
-                    }.awaitAll()
-                }
-            } else {
-                val sequential = mutableListOf<TargetOutcome>()
-                for (target in MciConfig.PROBE_TARGETS) {
-                    val outcome = probeTarget(
+            val targets = MciConfig.PROBE_TARGETS
+            val tasks: List<suspend () -> TargetOutcome> = targets.map { target ->
+                suspend {
+                    probeTarget(
                         target.name,
                         target.url,
                         nonce,
@@ -175,10 +157,28 @@ class VpnConnectivityProbe(
                         network,
                         socketTimeoutMs,
                     )
-                    sequential += outcome
-                    if (outcome.bytes >= MciConfig.PROBE_MIN_BYTES_PER_TARGET) break
                 }
-                sequential
+            }
+            val passed: (TargetOutcome) -> Boolean = { it.bytes >= MciConfig.PROBE_MIN_BYTES_PER_TARGET }
+            val outcomes: List<TargetOutcome> = when {
+                // Strict check: every target must pass, so every target is awaited.
+                requireAllTargets -> raceTargets(tasks, isSuccess = { false }, graceMs = 0L).filterNotNull()
+                // Connect-time candidate check: all targets at once, done shortly after the
+                // first one carries payload (see raceTargets).
+                attemptAllTargets -> raceTargets(tasks, passed, CANDIDATE_GRACE_MS).filterNotNull()
+                // Connect-time single-success checks: one blocked first target no longer costs a
+                // full socket timeout before the next one is even asked.
+                raceSingle -> raceTargets(tasks, passed, graceMs = 0L).filterNotNull()
+                else -> {
+                    // Runtime health checks stay one request at a time (less background traffic).
+                    val sequential = mutableListOf<TargetOutcome>()
+                    for (task in tasks) {
+                        val outcome = task()
+                        sequential += outcome
+                        if (passed(outcome)) break
+                    }
+                    sequential
+                }
             }
             outcomes.forEach { outcome ->
                 if (outcome.bytes >= MciConfig.PROBE_MIN_BYTES_PER_TARGET) {
@@ -248,7 +248,7 @@ class VpnConnectivityProbe(
     ): TargetOutcome {
         val startedNs = System.nanoTime()
         return try {
-            val count = runInterruptible(Dispatchers.IO) {
+            val count = abortableBlocking { register ->
                 downloadProbeBytes(
                     url = "$url?uac_nonce=$nonce",
                     socksAddress = socksAddress,
@@ -256,6 +256,7 @@ class VpnConnectivityProbe(
                     readBytes = readBytes,
                     network = network,
                     socketTimeoutMs = socketTimeoutMs,
+                    register = register,
                 )
             }
             TargetOutcome(
@@ -283,6 +284,7 @@ class VpnConnectivityProbe(
         readBytes: Int,
         network: Network?,
         socketTimeoutMs: Int = 4_000,
+        register: (abort: () -> Unit) -> Unit = {},
     ): Int {
         val target = URL(url)
         val connection = if (socksAddress == null) {
@@ -294,6 +296,7 @@ class VpnConnectivityProbe(
             )
             target.openConnection(socks) as HttpsURLConnection
         }
+        register { runCatching { connection.disconnect() } }
         try {
             connection.connectTimeout = socketTimeoutMs
             connection.readTimeout = socketTimeoutMs
@@ -327,6 +330,8 @@ class VpnConnectivityProbe(
 
     companion object {
         private const val CANDIDATE_TOTAL_TIMEOUT_MS = 8_000L
+        /** After the first target passes, how long the others may still finish (score only). */
+        internal const val CANDIDATE_GRACE_MS = 700L
         private const val CANDIDATE_READ_BYTES_PER_TARGET = 16_384
         private const val SCREENING_TOTAL_TIMEOUT_MS = 3_500L
         private const val SCREENING_READ_BYTES_PER_TARGET = 1_024

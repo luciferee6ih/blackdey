@@ -27,6 +27,7 @@ internal class PowPsiphonClient(
     private val vpn: VpnService,
     private val callbacks: Callbacks,
     private val serviceClass: String = PowPsiphonIpc.SERVICE_CLASS,
+    private val servesDeviceTun: () -> Boolean = { false },
 ) {
     interface Callbacks {
         fun onConnecting()
@@ -73,8 +74,14 @@ internal class PowPsiphonClient(
         ensureBound()
         val payload = Bundle().apply {
             putString(PowPsiphonIpc.KEY_CONFIG, configJson)
+            putBoolean(PowPsiphonIpc.KEY_SERVES_TUN, servesDeviceTun())
         }
         send(PowPsiphonIpc.MSG_START, payload)
+    }
+
+    /** Tells Psiphon the real network under it changed (its own monitor is gated). */
+    fun notifyNetworkChanged() {
+        runCatching { send(PowPsiphonIpc.MSG_NETWORK_CHANGED) }
     }
 
     suspend fun stop() {

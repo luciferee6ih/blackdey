@@ -173,7 +173,12 @@ object AutoConnector {
             val engines = EngineModeStore.get(app)
             var connected = false
             try {
-                val plan = smartRaced(app, store, ordered, netKey)
+                val raced = smartRaced(app, store, ordered, netKey)
+                val snapshot = store.snapshot()
+                val headProven = raced.firstOrNull() != ordered.firstOrNull() ||
+                    (netKey != null && snapshot.networkMemory && snapshot.memory[netKey] == raced.firstOrNull())
+                val plan = AutoAttemptOrder.fastFirst(raced, keepHead = headProven)
+                if (plan != raced) log("Auto: slow-starting engines moved after the quick ones: ${plan.joinToString(", ") { it.id }}")
                 for ((i, mode) in plan.withIndex()) {
                     mutable.value = AutoProgress(true, mode, i + 1, plan.size)
                     // Flux: which config of this engine, in which order (Xray). The WireGuard

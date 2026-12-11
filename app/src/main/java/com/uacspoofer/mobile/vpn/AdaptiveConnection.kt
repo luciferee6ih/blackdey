@@ -1,5 +1,8 @@
 package com.uacspoofer.mobile.vpn
 
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.LinkProperties
@@ -442,31 +445,40 @@ class AdaptiveConnectionProbe(
         httpSocketTimeoutMs: Int? = null,
     ): AdaptiveProbeReport {
         val started = System.nanoTime()
-        val http = if (httpTimeoutMs != null && httpReadBytesPerTarget != null && httpSocketTimeoutMs != null) {
-            connectivityProbe.verifyCandidate(candidate.settings, httpTimeoutMs, httpReadBytesPerTarget, httpSocketTimeoutMs)
-        } else if (httpTimeoutMs != null && httpReadBytesPerTarget != null) {
-            connectivityProbe.verifyCandidate(candidate.settings, httpTimeoutMs, httpReadBytesPerTarget)
-        } else {
-            connectivityProbe.verifyCandidate(candidate.settings)
-        }
-        val dns = if (http.success) {
-            if (dnsTimeoutMs != null && dnsSocketTimeoutMs != null) {
-                dnsProbe.verify(candidate.settings, dnsTimeoutMs, dnsSocketTimeoutMs)
-            } else {
-                dnsProbe.verify(candidate.settings)
+        // DNS and the TUN check used to start only after HTTP finished; they are independent of
+        // it, so all three run together now and the slower HTTP target no longer adds the DNS
+        // and TUN time on top. Their results are only used when HTTP passed, as before.
+        val tunnelMode = candidate.settings.connectionMode == "tunnel"
+        val (http, dnsOutcome, tunOutcome) = coroutineScope {
+            val dnsJob = async {
+                if (dnsTimeoutMs != null && dnsSocketTimeoutMs != null) {
+                    dnsProbe.verify(candidate.settings, dnsTimeoutMs, dnsSocketTimeoutMs)
+                } else {
+                    dnsProbe.verify(candidate.settings)
+                }
             }
-        } else {
-            DnsProbeResult(
-                success = false,
-                server = candidate.settings.nativeDns,
-                detail = "skipped because HTTPS egress failed",
-            )
+            val tunJob = if (tunnelMode) async { tunConnectivityProbe.verifyTunCandidate() } else null
+            val httpResult = if (httpTimeoutMs != null && httpReadBytesPerTarget != null && httpSocketTimeoutMs != null) {
+                connectivityProbe.verifyCandidate(candidate.settings, httpTimeoutMs, httpReadBytesPerTarget, httpSocketTimeoutMs)
+            } else if (httpTimeoutMs != null && httpReadBytesPerTarget != null) {
+                connectivityProbe.verifyCandidate(candidate.settings, httpTimeoutMs, httpReadBytesPerTarget)
+            } else {
+                connectivityProbe.verifyCandidate(candidate.settings)
+            }
+            if (httpResult.success) {
+                Triple(httpResult, dnsJob.await(), tunJob?.await())
+            } else {
+                dnsJob.cancel()
+                tunJob?.cancel()
+                Triple(httpResult, null, null)
+            }
         }
-        val tun = if (candidate.settings.connectionMode == "tunnel" && http.success) {
-            tunConnectivityProbe.verifyTunCandidate()
-        } else {
-            null
-        }
+        val dns = dnsOutcome ?: DnsProbeResult(
+            success = false,
+            server = candidate.settings.nativeDns,
+            detail = "skipped because HTTPS egress failed",
+        )
+        val tun = tunOutcome
         val score = score(http, dns, tun)
         val gate = decideAdaptiveGate(http, dns, tun, score)
         return AdaptiveProbeReport(

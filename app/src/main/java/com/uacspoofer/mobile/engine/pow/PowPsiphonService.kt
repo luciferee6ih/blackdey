@@ -28,6 +28,7 @@ open class PowPsiphonService : Service() {
 
     @Volatile private var callback: Messenger? = null
     @Volatile private var configJson = "{}"
+    @Volatile private var servesTun = false
     @Volatile private var tunnel: PsiphonTunnel? = null
 
     override fun attachBaseContext(newBase: Context) {
@@ -61,6 +62,7 @@ open class PowPsiphonService : Service() {
             PowPsiphonIpc.MSG_START -> {
                 callback = message.replyTo
                 configJson = message.data.getString(PowPsiphonIpc.KEY_CONFIG) ?: "{}"
+                servesTun = message.data.getBoolean(PowPsiphonIpc.KEY_SERVES_TUN, false)
                 startTunnel()
             }
             PowPsiphonIpc.MSG_STOP -> {
@@ -70,6 +72,13 @@ open class PowPsiphonService : Service() {
                 emit(PowPsiphonIpc.MSG_STOPPED)
             }
             PowPsiphonIpc.MSG_PROTECT_RESULT -> Unit
+            PowPsiphonIpc.MSG_NETWORK_CHANGED -> {
+                // Our gate hides Psiphon's own monitor; this is the real change, passed on.
+                if (tunnel != null && !stopRequested.get()) {
+                    runCatching { psi.Psi.networkChanged() }
+                        .onFailure { Log.w(TAG, "Psiphon networkChanged failed", it) }
+                }
+            }
         }
         return true
     }
@@ -81,10 +90,12 @@ open class PowPsiphonService : Service() {
         try {
             GoJniLoader.forcePowLibrary()
             val serverEntries = readServerEntries()
-            // Behind our loopback upstream (WARP) our own TUN coming up must not reset Psiphon.
-            ca.psiphon.NetworkChangeGate.suppress = runCatching {
+            // Our own TUN coming up must not reset Psiphon: behind WARP (loopback upstream) and
+            // whenever it serves the device TUN. Real network changes come from the app.
+            val upstream = runCatching {
                 JSONObject(configJson).optString("UpstreamProxyURL").isNotBlank()
             }.getOrDefault(false)
+            ca.psiphon.NetworkChangeGate.suppress = PsiphonNetworkGate.suppressOwnMonitor(upstream, servesTun)
             Log.i(TAG, "Psiphon network-change gate suppress=${ca.psiphon.NetworkChangeGate.suppress}")
             val next = PsiphonTunnel.newPsiphonTunnel(host)
             next.setVpnMode(false)

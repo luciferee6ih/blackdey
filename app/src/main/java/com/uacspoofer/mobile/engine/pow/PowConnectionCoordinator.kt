@@ -140,6 +140,8 @@ class PowConnectionCoordinator(
     @Volatile private var lastRetuneAt = 0L
     @Volatile private var baselineRttMs = 0L
     @Volatile private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    /** The real network Psiphon rides on; its loss is forwarded since Psiphon's own monitor is gated. */
+    private val underlyingTracker = UnderlyingNetworkTracker()
     @Volatile var notificationSink: ((Boolean) -> Unit)? = null
     @Volatile private var recentSamples: MutableList<Long> = mutableListOf()
     @Volatile private var ghostInFlight = AtomicBoolean(false)
@@ -217,6 +219,7 @@ class PowConnectionCoordinator(
         lifecycle.withLock { stopLocked(claimed = true) }
         processEpoch = PowSessions.claim()
         tunBackend = backend
+        underlyingTracker.baseline(currentUnderlyingHandle())
         DomesticDirect.ensure(appContext)
         val iranOn = NetworkGuardStore.get(appContext).snapshot().iranDirect
         DomesticDirect.applyEnabled(iranOn)
@@ -509,6 +512,14 @@ class PowConnectionCoordinator(
         }
     }
 
+    /** The default network now, if it is a real one (not a VPN, ours or a held kill-switch TUN). */
+    private fun currentUnderlyingHandle(): Long? = runCatching {
+        val cm = appContext.getSystemService(ConnectivityManager::class.java) ?: return@runCatching null
+        val active = cm.activeNetwork ?: return@runCatching null
+        val caps = cm.getNetworkCapabilities(active)
+        if (caps == null || caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) null else active.networkHandle
+    }.getOrNull()
+
     private fun registerNetworkCallback() {
         if (networkCallback != null) return
         val cm = appContext.getSystemService(ConnectivityManager::class.java) ?: return
@@ -520,6 +531,7 @@ class PowConnectionCoordinator(
             .build()
         val cb = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
+                underlyingTracker.onAvailable(network.networkHandle)
                 if (
                     !PowNetworkRestore.shouldRetryOnAvailable(
                         waiting = restoreWaiting.get(),
@@ -535,6 +547,12 @@ class PowConnectionCoordinator(
             }
 
             override fun onLost(network: Network) {
+                if (underlyingTracker.onLost(network.networkHandle) && directPsiphon && !proxyMode &&
+                    innerReady && !stopRequested.get()
+                ) {
+                    AppLogRepository.info(LogSource.POW, "Underlying network lost; telling Psiphon to re-dial")
+                    psiphon?.notifyNetworkChanged()
+                }
                 if (PowNetworkRestore.shouldVerifyOnLost(
                         sessionLive = sessionSupposedUp(),
                         retuning = retuning.get(),
@@ -1050,7 +1068,8 @@ class PowConnectionCoordinator(
             val elapsed = SystemClock.elapsedRealtime() - startedAt
             if (elapsed > OUTER_START_GRACE_MS && !AetherNative.isRunning()) return false
             if (AetherNative.isReady() && outerProxyAccepts(chainPort)) return true
-            delay(300)
+            // isReady() is a cheap native flag; a finer poll takes ~150 ms off the average wait.
+            delay(if (AetherNative.isReady()) 50L else 100L)
         }
         return false
     }
@@ -1548,7 +1567,7 @@ class PowConnectionCoordinator(
     }
 
     private fun innerClient(): PowPsiphonClient {
-        return psiphon ?: PowPsiphonClient(service, callbacks).also { psiphon = it }
+        return psiphon ?: PowPsiphonClient(service, callbacks, servesDeviceTun = { !proxyMode }).also { psiphon = it }
     }
 
     private fun scheduleZeroTunnelTimeout(reason: String) {

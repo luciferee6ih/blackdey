@@ -146,3 +146,25 @@ class SmartAutoRace(
         const val DEFAULT_PER_ENGINE_MS = 90_000L
     }
 }
+
+/**
+ * Auto's in-order tries: engines that need a minute or more just to come up (Psiphon, WARP +
+ * Psiphon, Tor, Geph's first-run puzzle, ...) no longer sit in front of engines that connect in
+ * seconds, unless this network already proved them (remembered winner or race winner at the
+ * head). The user's order is kept inside each group.
+ */
+object AutoAttemptOrder {
+    val SLOW_START: Set<EngineMode> = setOf(
+        EngineMode.UAC_POW, EngineMode.GEPH, EngineMode.TOR_WEBTUNNEL,
+        EngineMode.WARP_PSIPHON, EngineMode.DIRECT_PSIPHON, EngineMode.DIRECT_TOR,
+        EngineMode.SNOWFLAKE, EngineMode.URNETWORK, EngineMode.DIRECT_URNETWORK,
+    )
+
+    fun fastFirst(plan: List<EngineMode>, keepHead: Boolean): List<EngineMode> {
+        if (plan.size < 2) return plan
+        val head = if (keepHead) listOf(plan.first()) else emptyList()
+        val rest = plan.drop(head.size)
+        val (slow, fast) = rest.partition { it in SLOW_START }
+        return head + fast + slow
+    }
+}

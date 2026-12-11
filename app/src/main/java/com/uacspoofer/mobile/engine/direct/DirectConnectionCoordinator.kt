@@ -33,9 +33,14 @@ import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import com.uacspoofer.mobile.vpn.abortableBlocking
+import com.uacspoofer.mobile.vpn.raceTargets
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -78,6 +83,23 @@ class DirectConnectionCoordinator(private val context: VpnService) {
     /** Optional NullDPI sidecar (DIRECT switch): when on, Xray's direct traffic leaves through its local SOCKS5. */
     @Volatile private var nullDpi: NullDpiSidecar? = null
     private var exitCountryCode = ""
+    private val backgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Volatile private var throughputJob: Job? = null
+
+    private fun scheduleThroughputScore(networkKey: String, strategyId: String, s: AdvancedSettingsData) {
+        throughputJob?.cancel()
+        val proxy = Proxy(Proxy.Type.SOCKS, InetSocketAddress(s.socksAddress, s.socksPort))
+        throughputJob = backgroundScope.launch {
+            delay(DirectStartupPolicy.THROUGHPUT_SCORE_DELAY_MS)
+            val throughput = runCatching { DirectThroughputProber.measure(proxy) }.getOrNull() ?: return@launch
+            ensureActive()
+            learner.recordEvaluation(networkKey, strategyId, throughput)
+            AppLogRepository.info(
+                LogSource.DIRECT,
+                "Direct strategy $strategyId scored: ${throughput.bytesDownloaded}B in ${throughput.elapsedMs}ms (after connect)",
+            )
+        }
+    }
 
     suspend fun connect(
         advanced: AdvancedSettingsData,
@@ -222,13 +244,10 @@ class DirectConnectionCoordinator(private val context: VpnService) {
             if (chainedPort != null) wireGuard.rememberVerifiedCompatibilityRoute()
             shapeSelection?.recipe?.let { shapeMemory.recordSuccess(shapeNetworkKey, it.id) }
             if (learner.needsReevaluation(networkKey, strategy.id)) {
-                val proxy = Proxy(Proxy.Type.SOCKS, InetSocketAddress(s.socksAddress, s.socksPort))
-                val throughput = DirectThroughputProber.measure(proxy)
-                learner.recordEvaluation(networkKey, strategy.id, throughput)
-                AppLogRepository.info(
-                    LogSource.DIRECT,
-                    "Direct strategy ${strategy.id} scored: ${throughput.bytesDownloaded}B in ${throughput.elapsedMs}ms",
-                )
+                // The 1 MB strategy score is for the learner, not for this connect: it used to
+                // hold "connected" for up to 8 s (owner log 19:22:13-21). It now runs after the
+                // session is up and is dropped if the session ends first.
+                scheduleThroughputScore(networkKey, strategy.id, s)
             }
             AppLogRepository.success(LogSource.DIRECT, "Direct DNS and HTTPS verified: ${result.detail}")
         } else {
@@ -308,7 +327,13 @@ class DirectConnectionCoordinator(private val context: VpnService) {
                 false
             }
         }
-        val https = PROBE_URLS.map { url -> async(Dispatchers.IO) { probe(url, proxy) } }.awaitAll()
+        // Done as soon as one site carried payload; the other sites no longer hold the check
+        // until their read timeout (owner log 19:22:17: m.youtube.com OK, three timed out).
+        val https = raceTargets(
+            PROBE_URLS.map { url -> suspend { abortableBlocking { register -> probe(url, proxy, register = register) } } },
+            isSuccess = { it.ok },
+            graceMs = 0L,
+        ).filterNotNull()
         val dnsResult = dns.await()
         val parallelOk = parallelDoh.await()
         ProbeResult(
@@ -317,11 +342,17 @@ class DirectConnectionCoordinator(private val context: VpnService) {
         )
     }
 
-    private fun probe(url: String, proxy: Proxy, timeoutMs: Int = PROBE_TIMEOUT_MS): ProbeResult {
+    private fun probe(
+        url: String,
+        proxy: Proxy,
+        timeoutMs: Int = PROBE_TIMEOUT_MS,
+        register: (abort: () -> Unit) -> Unit = {},
+    ): ProbeResult {
         val target = URL(url)
         val started = android.os.SystemClock.elapsedRealtime()
         return runCatching {
             val conn = target.openConnection(proxy) as HttpsURLConnection
+            register { runCatching { conn.disconnect() } }
             try {
                 conn.connectTimeout = timeoutMs
                 conn.readTimeout = timeoutMs
@@ -550,6 +581,8 @@ class DirectConnectionCoordinator(private val context: VpnService) {
     suspend fun stop() = stopConnection(keepTun = false)
 
     private suspend fun stopConnection(keepTun: Boolean) {
+        throughputJob?.cancel()
+        throughputJob = null
         synchronized(this) {
             val strategy = activeStrategy
             if (strategy != null && sessionStartedElapsedMs > 0L) {

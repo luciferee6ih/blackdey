@@ -13,6 +13,8 @@ internal object PowPsiphonIpc {
     const val KEY_RECEIVED = "received"
     const val KEY_FD = "fd"
     const val KEY_ERROR = "error"
+    /** True when this Psiphon serves the device TUN (its own network monitor is then gated). */
+    const val KEY_SERVES_TUN = "serves_tun"
 
     const val MSG_START = 1
     const val MSG_STOP = 2
@@ -30,4 +32,6 @@ internal object PowPsiphonIpc {
     const val MSG_PROTECT_RESULT = 14
     const val MSG_START_FAILED = 15
     const val MSG_STOPPED = 16
+    /** App -> Psiphon: the real underlying network changed; re-dial now. */
+    const val MSG_NETWORK_CHANGED = 17
 }
