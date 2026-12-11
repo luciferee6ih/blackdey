@@ -1,5 +1,8 @@
 package com.uacspoofer.mobile.ui.shell
 
+import com.uacspoofer.mobile.ui.tour.TourIds
+import com.uacspoofer.mobile.ui.tour.tourScrollHost
+import com.uacspoofer.mobile.ui.tour.tourTarget
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -109,9 +112,11 @@ internal fun EnginesScreen(onBack: () -> Unit, onOpen: (Route) -> Unit, contentP
         )
     }
 
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
-            Modifier.fillMaxSize(),
+            Modifier.fillMaxSize().tourScrollHost(TourIds.HOST_ENGINES, listState),
+            state = listState,
             contentPadding = contentPadding,
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -176,7 +181,7 @@ internal fun EnginesScreen(onBack: () -> Unit, onOpen: (Route) -> Unit, contentP
 @Composable
 private fun AutoCard(selected: Boolean, chain: String, running: Boolean, onPick: () -> Unit, onSettings: () -> Unit) {
     val sx = LocalSx.current
-    Column(Modifier.fillMaxWidth().sxCard(sx, highlight = selected)) {
+    Column(Modifier.fillMaxWidth().tourTarget(TourIds.ENGINE_AUTO).sxCard(sx, highlight = selected)) {
         Row(Modifier.fillMaxWidth().sxClick(onPick).padding(start = 14.dp, end = 6.dp, top = 14.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Radio(selected)
             Spacer(Modifier.width(12.dp))
@@ -193,7 +198,7 @@ private fun AutoCard(selected: Boolean, chain: String, running: Boolean, onPick:
             }
         }
         DividerLine()
-        Row(Modifier.fillMaxWidth().sxClick(onSettings).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().tourTarget(TourIds.ENGINE_SETTINGS).sxClick(onSettings).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.Tune, null, tint = sx.accent, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {

@@ -1,5 +1,8 @@
 package com.uacspoofer.mobile.ui
 
+import com.uacspoofer.mobile.ui.tour.TourIds
+import com.uacspoofer.mobile.ui.tour.tourScrollHost
+import com.uacspoofer.mobile.ui.tour.tourTarget
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.navigationBars
@@ -80,6 +83,7 @@ import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.PublicOff
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Speed
@@ -232,7 +236,7 @@ internal fun SettingsScreen(
             }
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().tourScrollHost(TourIds.HOST_SETTINGS, listState),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottom + 24.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
@@ -247,6 +251,15 @@ internal fun SettingsScreen(
                         isPersian = isPersian,
                         showDivider = false,
                         onClick = { onOpen(com.uacspoofer.mobile.ui.shell.Route.PERSONALIZE) },
+                    )
+                    SettingsHairline()
+                    SettingsNavRow(
+                        icon = Icons.Outlined.School,
+                        title = "نمایش دوباره‌ی آموزش",
+                        summary = "مرور قدم‌به‌قدم بخش‌های برنامه",
+                        isPersian = isPersian,
+                        showDivider = false,
+                        onClick = { com.uacspoofer.mobile.ui.tour.TourBus.replay() },
                     )
                 }
             }
@@ -309,14 +322,14 @@ internal fun SettingsScreen(
                             showDivider = true, onClick = { onOpen(t.third) },
                         )
                     }
-                    SettingsNavRow(
+                    androidx.compose.foundation.layout.Box(Modifier.tourTarget(TourIds.ADDONS)) { SettingsNavRow(
                         icon = Icons.Outlined.Extension,
                         title = "افزونه موتورها",
                         summary = "دانلود و نصب موتورهای جداگانه (Lantern، Geph، OpenVPN و…)",
                         isPersian = isPersian,
                         showDivider = false,
                         onClick = { onOpen(com.uacspoofer.mobile.ui.shell.Route.ENGINE_ADDONS) },
-                    )
+                    ) }
                 }
             }
             item(key = "version") {

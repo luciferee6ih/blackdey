@@ -1,5 +1,8 @@
 package com.uacspoofer.mobile.ui.shell
 
+import com.uacspoofer.mobile.ui.tour.TourIds
+import com.uacspoofer.mobile.ui.tour.tourScrollHost
+import com.uacspoofer.mobile.ui.tour.tourTarget
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.runtime.mutableStateOf
@@ -116,7 +119,7 @@ fun HomeTab(
     val gap = if (sx.compact) 10.dp else 12.dp
     LazyColumn(
         state = listState,
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().tourScrollHost(TourIds.HOST_HOME, listState),
         contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(gap),
     ) {
@@ -140,7 +143,7 @@ fun HomeTab(
                 i += 2
             } else {
                 item(key = card.name, contentType = card.name) {
-                    Box(Modifier.padding(horizontal = 16.dp)) {
+                    Box(Modifier.padding(horizontal = 16.dp).tourTarget(TourIds.homeCard(card.name))) {
                         HomeCardContent(card, state, location, listState, onConnect, onOpenLocations, onOpenEngines)
                     }
                 }
@@ -208,7 +211,7 @@ private fun HomeHero(state: ConnectionState, topInset: Dp, onPrimary: () -> Unit
                 state = state,
                 diameter = button,
                 onClick = onPrimary,
-                modifier = Modifier.align(Alignment.BottomCenter).zIndex(2f),
+                modifier = Modifier.align(Alignment.BottomCenter).zIndex(2f).tourTarget(TourIds.CONNECT),
             )
         }
     }
