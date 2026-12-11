@@ -124,7 +124,7 @@ internal fun ClassicEnginesScreen(onOpen: (Route) -> Unit, contentPadding: Paddi
         list += CubeItem.Header("هوشمندی و ابزارها")
         list += CubeItem.Tool("Flux", "کشور و نسخه‌ی IP را بگویید؛ بهترین کانفیگ را برای هر شبکه انتخاب می‌کند", Icons.Outlined.AutoAwesome, Route.FLUX, ltr = true)
         list += CubeItem.Tool("اسکنر آی‌پی تمیز", "آی‌پی‌های سالم کلودفلر روی همین شبکه", Icons.Outlined.CleaningServices, Route.CLEAN_IP)
-        list += CubeItem.Tool("DNS بازی", "سریع‌ترین DNS برای پینگ پایین بازی", Icons.Outlined.SportsEsports, Route.GAME_DNS)
+        list += CubeItem.Tool("بخش بازی", "حالت بازی با سریع‌ترین DNS", Icons.Outlined.SportsEsports, Route.GAME_DNS)
         list
     }
     val gap = if (sx.compact) 8.dp else 12.dp

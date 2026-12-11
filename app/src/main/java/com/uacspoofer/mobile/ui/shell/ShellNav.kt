@@ -32,9 +32,9 @@ enum class Route {
     LOCATIONS, SERVERS, PERSONALIZE, SETTINGS, AUTO_SETTINGS,
     // Engine pages
     XRAY_SETTINGS, POW_SETTINGS, TOR_SETTINGS, DIRECT_SETTINGS, FIREFOX, WIREGUARD, PROTON_SIGN_IN,
-    TOR_COUNTRIES, POW_COUNTRIES, FOXY_COUNTRIES, GEPH, GEPH_COUNTRIES, AMNEZIA, OUTLINE, OPENVPN, OPERA, FLUXCORE, OPENRUNG, SSTP, CLOUDFLARE, CHAIN_WARP_PSIPHON, CHAIN_DIRECT_TOR, CHAIN_DIRECT_PSIPHON, DNSTT, DONATED_QUIC, UNBOUNDED, LANTERN, V2, SNOWFLAKE, FLUX, CLEAN_IP, GAME_DNS,
+    TOR_COUNTRIES, POW_COUNTRIES, FOXY_COUNTRIES, URNETWORK, GEPH, GEPH_COUNTRIES, AMNEZIA, OUTLINE, OPENVPN, OPERA, FLUXCORE, OPENRUNG, SSTP, CLOUDFLARE, CHAIN_WARP_PSIPHON, CHAIN_DIRECT_TOR, CHAIN_DIRECT_PSIPHON, DNSTT, DONATED_QUIC, UNBOUNDED, LANTERN, V2, SNOWFLAKE, FLUX, CLEAN_IP, GAME_DNS,
     // Configs and tools
-    CONFIGS, SHARE, APP_BYPASS, SNI_MAKER, ROUTE_TEST, LIVE_LOGS, BATTERY, DIAGNOSTICS, ENGINE_ADDONS,
+    APP_ICON, CONFIGS, SHARE, APP_BYPASS, SNI_MAKER, ROUTE_TEST, LIVE_LOGS, BATTERY, DIAGNOSTICS, ENGINE_ADDONS,
     // About
     SUPPORT, REPORT,
 }
@@ -65,6 +65,7 @@ internal fun settingsRouteFor(choiceMode: EngineMode?): Route = when (choiceMode
     EngineMode.UNBOUNDED -> Route.UNBOUNDED
     EngineMode.LANTERN -> Route.LANTERN
     EngineMode.V2 -> Route.V2
+    EngineMode.URNETWORK, EngineMode.DIRECT_URNETWORK -> Route.URNETWORK
     EngineMode.SNOWFLAKE -> Route.SNOWFLAKE
 }
 
@@ -127,6 +128,9 @@ internal fun RouteHost(
             Route.DONATED_QUIC -> ChainPage(EngineMode.DONATED_QUIC, onBack = onBack, onConnect = onConnect)
             Route.UNBOUNDED, Route.LANTERN -> LanternPage(onBack = onBack, onConnect = onConnect)
             Route.V2 -> ChainPage(EngineMode.V2, onBack = onBack, onConnect = onConnect)
+            Route.URNETWORK -> UrnetworkPage(onBack = onBack, onConnect = onConnect)
+            Route.GAME_DNS -> GameScreen(onBack = onBack)
+            Route.APP_ICON -> AppIconPage(onBack = onBack)
             Route.SNOWFLAKE -> ChainPage(EngineMode.SNOWFLAKE, onBack = onBack, onConnect = onConnect)
             Route.FIREFOX -> FirefoxPage(onBack = onBack, onOpenCountries = { onOpen(Route.FOXY_COUNTRIES) })
             Route.APP_BYPASS -> SplitTunnelPage(onBack = onBack)
@@ -167,7 +171,6 @@ private fun LegacyRoute(
         Route.PROTON_SIGN_IN -> com.uacspoofer.mobile.ui.engines.ProtonSignInScreen(onBack = onBack)
         Route.FLUX -> com.uacspoofer.mobile.ui.engines.FluxSettingsScreen(onBack = onBack)
         Route.CLEAN_IP -> com.uacspoofer.mobile.ui.engines.CleanIpScreen(onBack = onBack)
-        Route.GAME_DNS -> com.uacspoofer.mobile.ui.engines.GameDnsScreen(onBack = onBack)
         Route.SNI_MAKER -> {
             val controller = remember(context.applicationContext) { com.uacspoofer.mobile.ui.SniMakerController(context) }
             androidx.compose.runtime.DisposableEffect(controller) { onDispose { controller.close() } }

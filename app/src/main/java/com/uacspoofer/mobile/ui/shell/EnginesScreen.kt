@@ -166,7 +166,7 @@ internal fun EnginesScreen(onBack: () -> Unit, onOpen: (Route) -> Unit, contentP
                     RowDivider()
                     SRow(Icons.Outlined.CleaningServices, "اسکنر آی‌پی تمیز", "آی‌پی‌های سالم کلودفلر روی همین شبکه، برای کانفیگ‌های CDN") { onOpen(Route.CLEAN_IP) }
                     RowDivider()
-                    SRow(Icons.Outlined.SportsEsports, "DNS بازی", "سریع‌ترین DNS؛ فقط DNS از بلک دی می‌گذرد و پینگ بازی پایین می‌ماند") { onOpen(Route.GAME_DNS) }
+                    SRow(Icons.Outlined.SportsEsports, "بخش بازی", "حالت بازی با سریع‌ترین DNS؛ پینگ بازی پایین می‌ماند") { onOpen(Route.GAME_DNS) }
                 }
             }
         }
