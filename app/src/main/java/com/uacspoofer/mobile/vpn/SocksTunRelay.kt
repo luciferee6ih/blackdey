@@ -4,7 +4,6 @@ import android.net.VpnService
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import androidx.annotation.Keep
-import com.uacspoofer.mobile.engine.tor.HevSocks5Tunnel
 import com.uacspoofer.mobile.logging.AppLogRepository
 import com.uacspoofer.mobile.logging.LogSource
 import com.uacspoofer.mobile.settings.TunBackend
@@ -59,16 +58,26 @@ internal class SocksTunRelay {
         hevConfig: () -> Pair<String, String>,
     ) {
         check(active == null) { "A TUN relay is already started" }
-        AppLogRepository.info(LogSource.TUN, "[TUN] Starting ${backend.label}")
+        // HEV is one native instance per process. If the last session's HEV stop is still
+        // stuck (it holds the native lock), starting HEV would hang this connect too.
+        val hevBusy = backend == TunBackend.HEV && !HevGate.awaitIdle(HEV_FREE_WAIT_MS)
+        val effective = effectiveBackend(backend, hevBusy)
+        if (effective != backend) {
+            AppLogRepository.warning(
+                LogSource.TUN,
+                "[TUN] HEV still stopping from the last session (${HevGate.busyForMs() / 1000}s); using ${effective.label} for this connect",
+            )
+        }
+        AppLogRepository.info(LogSource.TUN, "[TUN] Starting ${effective.label}")
         try {
-            when (backend) {
+            when (effective) {
                 TunBackend.HEV -> {
                     val (path, yaml) = hevConfig()
                     val file = File(service.filesDir, path)
                     file.parentFile?.mkdirs()
                     file.writeText(yaml)
-                    active = backend
-                    check(HevSocks5Tunnel.TProxyStartService(file.absolutePath, descriptor.fd)) {
+                    active = effective
+                    check(HevGate.start(file.absolutePath, descriptor.fd)) {
                         "HEV did not start"
                     }
                 }
@@ -81,19 +90,20 @@ internal class SocksTunRelay {
                     awaitZeptun()
                 }
             }
-            active = backend
-            check(isRunning()) { "${backend.label} did not enter running state" }
-            AppLogRepository.info(LogSource.TUN, "[TUN] Active backend: ${backend.label}")
+            active = effective
+            check(isRunning()) { "${effective.label} did not enter running state" }
+            AppLogRepository.info(LogSource.TUN, "[TUN] Active backend: ${effective.label}")
         } catch (error: Throwable) {
             runCatching { stop() }
-            AppLogRepository.error(LogSource.TUN, "[TUN] ${backend.label} initialization failed", error)
+            AppLogRepository.error(LogSource.TUN, "[TUN] ${effective.label} initialization failed", error)
             if (error is InterruptedException) Thread.currentThread().interrupt()
-            if (backend == TunBackend.HEV || error is InterruptedException) throw error
+            if ((effective == TunBackend.HEV && !hevBusy) || error is InterruptedException) throw error
             val persian = LanguageStore.get(service).snapshot() == DrawerLanguage.PERSIAN
-            val message = if (persian) {
-                "راه‌اندازی Zeptun ناموفق بود. می‌توانید با HEV دوباره وصل شوید."
-            } else {
-                "Zeptun could not start. You can reconnect with HEV."
+            val message = when {
+                hevBusy && persian -> "تونل قبلی هنوز در حال بسته شدن است. چند ثانیه بعد دوباره وصل شوید."
+                hevBusy -> "The previous tunnel is still closing. Connect again in a few seconds."
+                persian -> "راه‌اندازی Zeptun ناموفق بود. می‌توانید با HEV دوباره وصل شوید."
+                else -> "Zeptun could not start. You can reconnect with HEV."
             }
             throw TunBackendStartException(message, error)
         }
@@ -101,7 +111,7 @@ internal class SocksTunRelay {
 
     @Synchronized
     fun isRunning(): Boolean = when (active) {
-        TunBackend.HEV -> runCatching { HevSocks5Tunnel.TProxyIsRunning() }.getOrDefault(false)
+        TunBackend.HEV -> HevGate.isRunning()
         TunBackend.ZEPTUN -> ZeptunNative.status(handle) == 1
         null -> false
     }
@@ -111,7 +121,7 @@ internal class SocksTunRelay {
         if (!isRunning()) return TunStats.ZERO
         val counters = runCatching {
             when (active) {
-                TunBackend.HEV -> HevSocks5Tunnel.TProxyGetStats()
+                TunBackend.HEV -> HevGate.stats()
                 TunBackend.ZEPTUN -> ZeptunNative.stats(handle)
                 null -> null
             }
@@ -134,10 +144,20 @@ internal class SocksTunRelay {
                 .onFailure { AppLogRepository.warning(LogSource.TUN, "[TUN] Zeptun stop failed", it) }
         }
         if (backend == TunBackend.HEV) {
-            runCatching { HevSocks5Tunnel.TProxyStopService() }
-                .onFailure { AppLogRepository.warning(LogSource.TUN, "[TUN] HEV stop failed", it) }
+            // Bounded: a stuck native stop keeps running on its own thread (see HevGate) and
+            // must not hold this relay, or the next connect, hostage.
+            HevGate.stop()
         }
         if (backend != null) AppLogRepository.info(LogSource.TUN, "[TUN] ${backend.label} stopped")
+    }
+
+    companion object {
+        /** How long a start waits for an earlier HEV stop before switching backend. */
+        const val HEV_FREE_WAIT_MS = 2_500L
+
+        /** HEV while its last stop is still stuck cannot start; Zeptun can. */
+        fun effectiveBackend(requested: TunBackend, hevBusy: Boolean): TunBackend =
+            if (requested == TunBackend.HEV && hevBusy) TunBackend.ZEPTUN else requested
     }
 
     private fun awaitZeptun() {

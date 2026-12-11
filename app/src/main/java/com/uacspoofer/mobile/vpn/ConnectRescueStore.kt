@@ -77,6 +77,7 @@ object ConnectRescueStore {
 
     @Synchronized
     fun update(generation: Long, transform: (ConnectRescueSnapshot) -> ConnectRescueSnapshot) {
+        com.uacspoofer.mobile.logging.AppLogRepository.touch()
         val current = mutableSnapshot.value
         if (current.generation != generation || current.phase == ConnectRescuePhase.HIDDEN) return
         mutableSnapshot.value = transform(current).copy(generation = generation)

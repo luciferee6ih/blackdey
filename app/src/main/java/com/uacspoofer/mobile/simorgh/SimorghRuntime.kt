@@ -44,7 +44,8 @@ object SimorghRuntime {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + com.uacspoofer.mobile.logging.SafeCoroutines.handler)
     @Volatile private var started = false
     private var healthJob: Job? = null
-    private val reconnectTimes = ArrayDeque<Long>()
+    private val reconnectPolicy = com.uacspoofer.mobile.core.ReconnectPolicy()
+    private val networkTracker = com.uacspoofer.mobile.core.UnderlyingNetworkTracker()
 
     fun start(context: Context) {
         if (started) return
@@ -229,11 +230,14 @@ object SimorghRuntime {
 
     private suspend fun reconnect(app: Context, reason: String) {
         val now = System.currentTimeMillis()
-        while (reconnectTimes.isNotEmpty() && now - reconnectTimes.first() > 15 * 60_000L) reconnectTimes.removeFirst()
-        if (reconnectTimes.size >= 3) return
+        val verdict = reconnectPolicy.check(now, ConnectionStateStore.connectedSinceMs.value)
+        if (verdict != com.uacspoofer.mobile.core.ReconnectPolicy.Verdict.ALLOW) {
+            runCatching { AppLogRepository.info(LogSource.SERVICE, "Auto-reconnect skipped ($reason): ${verdict.name.lowercase().replace('_', ' ')}") }
+            return
+        }
         if (AutoConnector.running()) return
         if (runCatching { VpnService.prepare(app) }.getOrNull() != null) return
-        reconnectTimes.addLast(now)
+        reconnectPolicy.recordAttempt(now)
         runCatching { AppLogRepository.warning(LogSource.SERVICE, "Auto-reconnect: $reason") }
         withContext(Dispatchers.Main) {
             if (!ConnectionStateStore.tryBeginDisconnect()) return@withContext
@@ -242,20 +246,31 @@ object SimorghRuntime {
         withTimeoutOrNull(12_000L) {
             ConnectionStateStore.state.first { it == ConnectionState.DISCONNECTED || it == ConnectionState.ERROR }
         } ?: return
+        // A forced stop can leave HEV's native stop running; starting over it would only pick the
+        // fallback backend. Give it a bounded moment to finish first.
+        withContext(Dispatchers.IO) { com.uacspoofer.mobile.vpn.HevGate.awaitIdle(8_000L) }
         delay(1_000L)
+        var started = false
         withContext(Dispatchers.Main) {
-            if (ConnectionStateStore.tryBeginConnect()) runCatching { VpnController.start(app) }
+            if (ConnectionStateStore.tryBeginConnect()) {
+                started = runCatching { VpnController.start(app) }.isSuccess
+            }
         }
+        if (!started) return
+        val outcome = withTimeoutOrNull(4 * 60_000L) {
+            ConnectionStateStore.state.first { it == ConnectionState.CONNECTED || it == ConnectionState.ERROR || it == ConnectionState.DISCONNECTED }
+        }
+        reconnectPolicy.recordOutcome(outcome == ConnectionState.CONNECTED)
     }
 
     private fun registerNetworkCallback(app: Context) {
         val cm = app.getSystemService(ConnectivityManager::class.java) ?: return
+        // Our own TUN becomes the default network when it comes up; that is not a change of the
+        // phone's network and must not trigger the "tunnel dead after network change" reconnect.
         val callback = object : ConnectivityManager.NetworkCallback() {
-            private var lastNet: String? = null
-            override fun onAvailable(network: Network) {
-                val key = network.toString()
-                if (lastNet != null && lastNet != key) onNetworkChanged(app)
-                lastNet = key
+            override fun onCapabilitiesChanged(network: Network, caps: android.net.NetworkCapabilities) {
+                val vpn = caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN)
+                if (networkTracker.onDefaultNetwork(network.toString(), vpn)) onNetworkChanged(app)
             }
         }
         runCatching { cm.registerDefaultNetworkCallback(callback) }

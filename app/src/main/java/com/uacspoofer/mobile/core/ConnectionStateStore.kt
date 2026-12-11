@@ -108,6 +108,7 @@ object ConnectionStateStore {
     }
 
     fun updateConnectRouteProgress(current: Int, total: Int) {
+        com.uacspoofer.mobile.logging.AppLogRepository.touch()
         if (state.value != ConnectionState.CONNECTING) return
         mutableRouteProgress.value = ConnectRouteProgress(
             current = current.coerceAtLeast(0),

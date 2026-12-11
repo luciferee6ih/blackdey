@@ -66,6 +66,8 @@ class PowConnectionCoordinator(
     private val qualityRetunes = AtomicInteger(0)
     private val crashRecovers = AtomicInteger(0)
     private val sessionGeneration = AtomicInteger(0)
+    /** This coordinator's claim on the process-wide PoW natives (see [PowSessions]). */
+    @Volatile private var processEpoch = 0L
     private val psiphonGeneration = AtomicInteger(0)
     private val txBytes = AtomicLong(0L)
     private val rxBytes = AtomicLong(0L)
@@ -210,7 +212,10 @@ class PowConnectionCoordinator(
         backend: TunBackend,
         establishTun: (PowTun2Socks.PrivateAddress, Int) -> ParcelFileDescriptor?,
     ) {
-        lifecycle.withLock { stopLocked() }
+        // Whatever an earlier session (of this or a destroyed service) left running is ours to
+        // clear now; after that this session owns the shared natives until a newer one claims them.
+        lifecycle.withLock { stopLocked(claimed = true) }
+        processEpoch = PowSessions.claim()
         tunBackend = backend
         DomesticDirect.ensure(appContext)
         val iranOn = NetworkGuardStore.get(appContext).snapshot().iranDirect
@@ -400,7 +405,7 @@ class PowConnectionCoordinator(
         PowDnsWarm.cancel()
         connectedSignal?.cancel()
         unregisterNetworkCallback()
-        lifecycle.withLock { stopLocked() }
+        lifecycle.withLock { stopLocked(claimed = PowSessions.owns(processEpoch)) }
     }
 
     /**
@@ -429,6 +434,7 @@ class PowConnectionCoordinator(
     fun forceRelease() {
         signalStop()
         val forcedSession = sessionGeneration.incrementAndGet()
+        val forcedEpoch = processEpoch
         cancelNetworkRestore()
         cancelQualityWork()
         PowPageTurbo.cancel()
@@ -442,15 +448,18 @@ class PowConnectionCoordinator(
         val client = psiphon
         val fd = if (ownsTun) tunFd else null
         val reaper = Thread({
+            // Local SOCKS first (only if no new session took it over), then HEV: see stopLocked.
+            if (forcedSession == sessionGeneration.get() && PowSessions.owns(forcedEpoch)) runCatching { PowSocksConnectOnly.stop() }
             fd?.let { staleTun ->
                 runCatching { PowTun2Socks.stop(staleTun) }
                 runCatching { staleTun.close() }
             }
-            // Anything after the wait must not touch a session the user started meanwhile.
-            if (forcedSession != sessionGeneration.get()) return@Thread
+            // Anything after the wait must not touch a session the user started meanwhile,
+            // in this service or in a new one.
+            if (forcedSession != sessionGeneration.get() || !PowSessions.owns(forcedEpoch)) return@Thread
             runCatching { PowSocksConnectOnly.stop() }
             runCatching { AetherNative.stop() }
-            if (client != null && forcedSession == sessionGeneration.get()) {
+            if (client != null && forcedSession == sessionGeneration.get() && PowSessions.owns(forcedEpoch)) {
                 runCatching {
                     kotlinx.coroutines.runBlocking {
                         kotlinx.coroutines.withTimeoutOrNull(FORCE_NATIVE_EXIT_MS) { client.stop() }
@@ -1459,7 +1468,13 @@ class PowConnectionCoordinator(
         )
     }
 
-    private suspend fun stopLocked() {
+    /**
+     * [claimed] false: a newer session (possibly in a new service instance) owns the shared
+     * natives (the :uacpow Psiphon library, the WARP core, the local SOCKS hop, HEV). A late
+     * stop of this one releases only what is its own, so it cannot tear down the session that
+     * replaced it (log 2026-12-11: forced teardown at 19:25:11.1, new connect at 19:25:11.8).
+     */
+    private suspend fun stopLocked(claimed: Boolean = true) {
         stopRequested.set(true)
         startupSelecting = false
         cancelZeroTunnelTimeout()
@@ -1485,16 +1500,25 @@ class PowConnectionCoordinator(
             ghostServing = false
             runCatching { ghostInner.release("session stopped") }
             val client = psiphon
-            if (innerStarted || client != null) {
+            if (claimed && (innerStarted || client != null)) {
                 runCatching { client?.stop() }
             }
             innerStarted = false
             client?.close()
             psiphon = null
-            PowTun2Socks.stop()
-            PowSocksConnectOnly.stop()
-            stopOuterLeg()
-            AetherNative.detach()
+            if (claimed) {
+                // Close the local SOCKS hop first: HEV's sessions then see EOF instead of waiting
+                // on an upstream that is gone, so HEV's own stop returns quickly. (HEV's stop is
+                // bounded in HevGate either way; a stuck one no longer blocks the next connect.)
+                PowSocksConnectOnly.stop()
+                PowTun2Socks.stop()
+                stopOuterLeg()
+                AetherNative.detach()
+            } else {
+                // Only the relay bound to this session's own descriptor.
+                tunFd?.let { PowTun2Socks.stop(it) }
+                AppLogRepository.info(LogSource.POW, "Late stop of an older PoW session; the newer session keeps the shared engine")
+            }
         }
         if (ownsTun) {
             runCatching { tunFd?.close() }

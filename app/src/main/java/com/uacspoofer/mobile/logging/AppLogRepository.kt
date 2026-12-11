@@ -118,7 +118,21 @@ object AppLogRepository {
         }
     }
 
+    /**
+     * Wall time of the last thing any engine reported (a log line, even a debug line that the
+     * rate cap drops, or [touch]). The service's connect watchdog reads it as "still making
+     * progress".
+     */
+    @Volatile var lastActivityMs: Long = 0L
+        private set
+
+    /** Progress without a log line (a rescue scan step, a route switch). */
+    fun touch() {
+        lastActivityMs = System.currentTimeMillis()
+    }
+
     private fun append(level: LogLevel, source: LogSource, rawMessage: String) {
+        lastActivityMs = System.currentTimeMillis()
         val message = rawMessage
             .replace('\r', ' ')
             .lineSequence()

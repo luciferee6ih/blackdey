@@ -122,6 +122,9 @@ class AiRouteController(context: Context) {
         }
     }
 
+    /** The plan's exit already answered AI hosts on an earlier connect. */
+    fun isConfirmed(plan: AiRoutePlan): Boolean = verdictOf(plan.profile.id) == VERDICT_GOOD
+
     private fun verdictOf(profileId: String): Int = prefs.getInt(KEY_VERDICT_PREFIX + profileId, VERDICT_UNTRIED)
 
     private fun recordVerdict(profileId: String, verdict: Int) {

@@ -158,6 +158,9 @@ class UacVpnService : VpnService() {
     /** The Patterniha link Auto is connected with, so a health failure can be charged to it. */
     @Volatile private var activeAutoUri: String? = null
     @Volatile private var connectJob: Job? = null
+    /** Ends a connect that stopped making progress (see [startConnectWatchdog]). */
+    @Volatile private var connectWatchdogJob: Job? = null
+    private val connectWatchdog = com.uacspoofer.mobile.core.ConnectWatchdog()
     @Volatile private var healthJob: Job? = null
     @Volatile private var statsJob: Job? = null
     /** Live traffic line of the ongoing notification; see [startNotificationTraffic]. */
@@ -393,6 +396,7 @@ class UacVpnService : VpnService() {
         ConnectRescueStore.hide()
         generation.incrementAndGet()
         connectJob?.cancel()
+        connectWatchdogJob?.cancel()
         healthJob?.cancel()
         statsJob?.cancel()
         latencyJob?.cancel()
@@ -847,6 +851,66 @@ class UacVpnService : VpnService() {
         }
         connectJob = job
         job.invokeOnCompletion { if (connectJob === job) connectJob = null }
+        startConnectWatchdog(token, job)
+    }
+
+    /**
+     * "Connecting" has an upper bound. A connect that reports nothing for
+     * [com.uacspoofer.mobile.core.ConnectWatchdog.stallMs] (stuck behind a native call) or runs
+     * past the hard cap is abandoned: the UI shows the failure and returns to idle instead of
+     * spinning, and the engine natives are released without waiting on them.
+     */
+    private fun startConnectWatchdog(token: Long, job: Job) {
+        connectWatchdogJob?.cancel()
+        val startedAt = System.currentTimeMillis()
+        connectWatchdogJob = serviceScope.launch {
+            while (job.isActive) {
+                delay(CONNECT_WATCHDOG_TICK_MS)
+                if (token != generation.get() || !job.isActive) return@launch
+                if (ConnectionStateStore.state.value != ConnectionState.CONNECTING) continue
+                val now = System.currentTimeMillis()
+                val verdict = connectWatchdog.verdict(startedAt, AppLogRepository.lastActivityMs, now)
+                if (verdict != com.uacspoofer.mobile.core.ConnectWatchdog.Verdict.OK) {
+                    abandonStuckConnect(token, verdict, (now - startedAt) / 1000)
+                    return@launch
+                }
+            }
+        }
+    }
+
+    private fun abandonStuckConnect(token: Long, verdict: com.uacspoofer.mobile.core.ConnectWatchdog.Verdict, seconds: Long) {
+        if (token != generation.get()) return
+        val engine = activeEngine
+        val why = if (verdict == com.uacspoofer.mobile.core.ConnectWatchdog.Verdict.STALLED) {
+            "made no progress for ${connectWatchdog.stallMs / 1000}s"
+        } else {
+            "did not finish in ${connectWatchdog.hardCapMs / 60_000} min"
+        }
+        AppLogRepository.error(
+            LogSource.SERVICE,
+            "Connect watchdog: ${engine.id} $why (${seconds}s in total); stopping it",
+        )
+        // Anything the stuck connect does later belongs to a dead session.
+        generation.incrementAndGet()
+        val stuck = connectJob
+        connectJob = null
+        stuck?.cancel()
+        autoReconnectJob?.cancel()
+        releaseEnginesWithoutWaiting()
+        resourcesActive = false
+        ConnectRescueStore.hide()
+        val persian = runCatching {
+            com.uacspoofer.mobile.ui.LanguageStore.get(this).snapshot() == com.uacspoofer.mobile.ui.DrawerLanguage.PERSIAN
+        }.getOrDefault(true)
+        ConnectionStateStore.markErrorNow(
+            if (persian) "موتور گیر کرد و متوقف شد؛ دوباره لمس کنید یا موتور دیگری انتخاب کنید"
+            else "The engine got stuck and was stopped; tap again or pick another engine",
+        )
+        if (engine.isPow) PowStatusStore.update(PowPhase.FAILED, 0, "Stopped by the connect watchdog")
+        runCatching { updateFailureNotification() }
+        runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+        reapAfterDisconnect(System.currentTimeMillis(), "connect watchdog")
+        stopSelf()
     }
 
     
@@ -1138,6 +1202,12 @@ class UacVpnService : VpnService() {
      */
     private fun forceTeardown(stopToken: Long) {
         if (generation.get() != stopToken) return
+        releaseEnginesWithoutWaiting()
+        finishDisconnect(stopToken, forced = true)
+    }
+
+    /** Releases the VPN interface and every engine without suspending or taking a lock. */
+    private fun releaseEnginesWithoutWaiting() {
         if (activeEngine.isPow) runCatching { powCoordinator.forceRelease() }
         runCatching { foxyCoordinator.stop() }
         runCatching { wgCoordinator.stop() }
@@ -1162,7 +1232,6 @@ class UacVpnService : VpnService() {
         runCatching { TunPacketFilter.stop() }
         closeKillSwitchTun()
         NetworkGuardStore.setBlocking(false)
-        finishDisconnect(stopToken, forced = true)
     }
 
     /** Idempotent per stop request; whichever of the normal or forced path gets here first wins. */
@@ -1621,7 +1690,34 @@ class UacVpnService : VpnService() {
                         ) { establishTun(candidateSettings) }
                     }
                     delay(ADAPTIVE_PROBE_WARMUP_MS)
-                    val report = adaptiveProbe.verify(candidate)
+                    var report = adaptiveProbe.verify(candidate)
+                    // Only for a route that worked here before (learned / saved / last good): a
+                    // never-proven config that times out is most likely dead and Auto should move on.
+                    val provenRoute = source == "SAVED_CHAMPION" || source == "LEARNED_WINNER" ||
+                        source == "CONNECT_LAST_GOOD" || source == "SAVED_BACKUP"
+                    if (!report.accepted && provenRoute && com.uacspoofer.mobile.core.ProbeWarmup.onlyTimeouts(
+                            report.http.success, report.http.succeededTargets, report.http.detail,
+                        )
+                    ) {
+                        coroutineContext.ensureActive()
+                        if (token != generation.get()) throw CancellationException("stale connect generation")
+                        // An exit that never answered before is the one new variable on this
+                        // reconnect; the retry runs without it (AI hosts then use the main tunnel).
+                        val untriedAi = aiRoutePlan?.takeIf { plan ->
+                            !runCatching { aiRouteController.isConfirmed(plan) }.getOrDefault(false)
+                        }
+                        AppLogRepository.info(
+                            LogSource.ADAPTIVE,
+                            "Candidate ${candidate.id}: every target timed out ${report.durationMs}ms after the core started; " +
+                                "one slower retry" + if (untriedAi != null) " without the untried AI exit" else "",
+                        )
+                        if (untriedAi != null && !isProxyMode()) {
+                            aiRoutePlan = null
+                            nativeTunEngine.reloadKeepingTun(edge, candidateSettings, profile, candidate.runtimeOptions, aiRoute = null)
+                            delay(ADAPTIVE_PROBE_WARMUP_MS)
+                        }
+                        report = adaptiveProbe.verifyPatient(candidate)
+                    }
                     if (bestReport == null || report.score > bestReport!!.score) bestReport = report
                     AppLogRepository.info(LogSource.ADAPTIVE, "Candidate ${candidate.id} result ${report.detail()}")
                     check(report.accepted) { report.detail() }
@@ -4109,6 +4205,7 @@ class UacVpnService : VpnService() {
     companion object {
         private const val DISCONNECT_HARD_TIMEOUT_MS = 5_000L
         private const val STUCK_TEARDOWN_WAIT_MS = 8_000L
+        private const val CONNECT_WATCHDOG_TICK_MS = 5_000L
         const val ACTION_CONNECT = "com.uacspoofer.mobile.CONNECT"
         const val ACTION_DISCONNECT = "com.uacspoofer.mobile.DISCONNECT"
         const val ACTION_PAUSE_TOGGLE = "com.uacspoofer.mobile.PAUSE_TOGGLE"

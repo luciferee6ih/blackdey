@@ -70,6 +70,7 @@ class VpnConnectivityProbe(
         settings: AdvancedSettingsData,
         totalTimeoutMs: Long = CANDIDATE_TOTAL_TIMEOUT_MS,
         readBytesPerTarget: Int = CANDIDATE_READ_BYTES_PER_TARGET,
+        socketTimeoutMs: Int = 4_000,
     ): ProbeResult = verifyTargets(
         requireAllTargets = false,
         attemptAllTargets = true,
@@ -79,6 +80,7 @@ class VpnConnectivityProbe(
         totalTimeoutMs = totalTimeoutMs.coerceAtLeast(500L),
         readBytesPerTarget = readBytesPerTarget.coerceAtLeast(MciConfig.PROBE_MIN_BYTES_PER_TARGET),
         network = null,
+        socketTimeoutMs = socketTimeoutMs.coerceIn(1_000, 15_000),
     )
 
     suspend fun verifyScreening(settings: AdvancedSettingsData): ProbeResult = verifyTargets(

@@ -401,6 +401,15 @@ class AdaptiveConnectionProbe(
         return verifyInternal(candidate)
     }
 
+    /** One slower look for a fresh core whose first probe only timed out (see ProbeWarmup). */
+    suspend fun verifyPatient(candidate: AdaptiveCandidate): AdaptiveProbeReport =
+        verifyInternal(
+            candidate = candidate,
+            httpTimeoutMs = com.uacspoofer.mobile.core.ProbeWarmup.PATIENT_HTTP_TOTAL_MS,
+            httpReadBytesPerTarget = PATIENT_READ_BYTES_PER_TARGET,
+            httpSocketTimeoutMs = com.uacspoofer.mobile.core.ProbeWarmup.PATIENT_SOCKET_TIMEOUT_MS,
+        )
+
     suspend fun verifyForSniMaker(
         candidate: AdaptiveCandidate,
         remainingBudgetMs: Long,
@@ -430,9 +439,12 @@ class AdaptiveConnectionProbe(
         httpReadBytesPerTarget: Int? = null,
         dnsTimeoutMs: Long? = null,
         dnsSocketTimeoutMs: Int? = null,
+        httpSocketTimeoutMs: Int? = null,
     ): AdaptiveProbeReport {
         val started = System.nanoTime()
-        val http = if (httpTimeoutMs != null && httpReadBytesPerTarget != null) {
+        val http = if (httpTimeoutMs != null && httpReadBytesPerTarget != null && httpSocketTimeoutMs != null) {
+            connectivityProbe.verifyCandidate(candidate.settings, httpTimeoutMs, httpReadBytesPerTarget, httpSocketTimeoutMs)
+        } else if (httpTimeoutMs != null && httpReadBytesPerTarget != null) {
             connectivityProbe.verifyCandidate(candidate.settings, httpTimeoutMs, httpReadBytesPerTarget)
         } else {
             connectivityProbe.verifyCandidate(candidate.settings)
@@ -491,6 +503,7 @@ class AdaptiveConnectionProbe(
     }
 
     companion object {
+        private const val PATIENT_READ_BYTES_PER_TARGET = 16_384
         private const val SNI_MAKER_HTTP_TIMEOUT_MS = 4_000L
         private const val SNI_MAKER_DNS_TIMEOUT_MS = 2_000L
         private const val SNI_MAKER_DNS_SOCKET_TIMEOUT_MS = 1_750
