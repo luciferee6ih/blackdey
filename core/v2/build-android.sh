@@ -58,6 +58,13 @@ report() { ls -l "$1"; sha256sum "$1" 2>/dev/null || shasum -a 256 "$1"; }
 
 ndk_cc() { echo "$ndk/toolchains/llvm/prebuilt/$host_tag/bin/$1"; }
 
+# Go links android/arm (32-bit) only externally, so that target needs cgo and the NDK clang;
+# the other ABIs stay pure Go (CGO_ENABLED=0).
+cgo_env() { # <goarch> <clang>
+  local cc; cc="$(ndk_cc "$2")"
+  if [[ "$1" == arm && -x "$cc" ]]; then echo "CGO_ENABLED=1 CC=$cc"; else echo "CGO_ENABLED=0"; fi
+}
+
 build_box() { # <abi> <goarch> <goarm> <clang>
   local src="${SB_SRC_DIR:-$tmp/v2box-$SB_COMMIT}" out; out="$(out_for "$1" libv2box.so)"
   fetch "$SB_REPO" "$SB_REF" "$SB_COMMIT" "$src"
@@ -72,7 +79,7 @@ build_box() { # <abi> <goarch> <goarm> <clang>
     else
       # 2) pure Go, no NaiveProxy.
       echo "v2box $1: building without NaiveProxy (no NDK clang at $cc, or the cronet link failed)"
-      GOOS=android GOARCH="$2" GOARM="$3" CGO_ENABLED=0 \
+      env GOOS=android GOARCH="$2" GOARM="$3" $(cgo_env "$2" "$4") \
         go build -trimpath -buildvcs=false -tags "$SB_TAGS" -ldflags "$LDFLAGS" -o "$out" ./cmd/sing-box
     fi
   )
@@ -85,7 +92,7 @@ build_meta() { # <abi> <goarch> <goarm> <clang>
   mkdir -p "$(dirname "$out")"
   (
     cd "$src"
-    GOOS=android GOARCH="$2" GOARM="$3" CGO_ENABLED=0 go build -trimpath -buildvcs=false -tags "$MH_TAGS" \
+    env GOOS=android GOARCH="$2" GOARM="$3" $(cgo_env "$2" "$4") go build -trimpath -buildvcs=false -tags "$MH_TAGS" \
       -ldflags "$LDFLAGS -X github.com/metacubex/mihomo/constant.Version=v1.19.34" -o "$out" .
   )
   report "$out"
@@ -97,7 +104,7 @@ build_juicity() { # <abi> <goarch> <goarm> <clang>
   mkdir -p "$(dirname "$out")"
   (
     cd "$src"
-    GOOS=android GOARCH="$2" GOARM="$3" CGO_ENABLED=0 go build -trimpath -buildvcs=false \
+    env GOOS=android GOARCH="$2" GOARM="$3" $(cgo_env "$2" "$4") go build -trimpath -buildvcs=false \
       -ldflags "-s -w -buildid=" -o "$out" ./cmd/client
   )
   report "$out"
