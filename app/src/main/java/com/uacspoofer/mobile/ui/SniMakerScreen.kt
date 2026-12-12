@@ -1,5 +1,6 @@
 package com.uacspoofer.mobile.ui
 
+import com.uacspoofer.mobile.ui.shell.sheetEnter
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.animation.animateContentSize
@@ -1068,7 +1069,7 @@ private fun ImportSourceSheet(
         },
     ) {
         Column(
-            modifier = Modifier
+            modifier = Modifier.sheetEnter()
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .imePadding()
@@ -1268,7 +1269,7 @@ private fun TestSettingsSheet(
         },
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 18.dp, end = 18.dp, bottom = 20.dp),
+            modifier = Modifier.sheetEnter().fillMaxWidth().navigationBarsPadding().padding(start = 18.dp, end = 18.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(13.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {

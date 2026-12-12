@@ -648,7 +648,7 @@ private fun MapPingRow(connected: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         SText(if (connected) "پینگ" else "پینگ اینترنت", size = 11.sp, color = sx.textDim)
         Spacer(Modifier.width(6.dp))
-        PingPill(shown, measuring = measuring, failed = failed && shown == null)
+        PingPill(shown, measuring = measuring, failed = failed && shown == null, countUp = true)
         Spacer(Modifier.width(6.dp))
         Box(
             Modifier.size(26.dp).clip(CircleShape).background(sx.accent.copy(alpha = 0.14f))
@@ -771,7 +771,8 @@ private fun UsageCard() {
     // DailyTrafficStore ticks with traffic; only the derived total is shown, so recomposition
     // stops at this card and only when today's total really changes.
     val today by remember { derivedStateOf { usage.firstOrNull { it.epochDay == com.uacspoofer.mobile.vpn.DailyTrafficStore.today() }?.totalBytes ?: 0L } }
-    val (v, u) = formatBytesFa(today)
+    val shownBytes by rememberCountUp(today.toDouble(), animateChanges = false)
+    val (v, u) = formatBytesFa(shownBytes.toLong())
     Column(Modifier.fillMaxWidth().height(96.dp).sxCard(sx).padding(horizontal = 14.dp, vertical = 12.dp)) {
         SText("مصرف داده", size = 13.sp, color = sx.textDim)
         Spacer(Modifier.weight(1f))
@@ -817,7 +818,8 @@ internal fun RoundIconButtonFlat(
     tint: androidx.compose.ui.graphics.Color = LocalSx.current.text,
     iconSize: androidx.compose.ui.unit.Dp = 26.dp,
 ) {
-    Box(modifier.size(48.dp).clip(CircleShape).sxClick(onClick), contentAlignment = Alignment.Center) {
+    val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Box(modifier.size(48.dp).pressScale(press, 0.88f).clip(CircleShape).sxClick(press, onClick), contentAlignment = Alignment.Center) {
         Icon(icon, description, tint = tint, modifier = Modifier.size(iconSize))
     }
 }

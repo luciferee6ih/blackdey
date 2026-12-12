@@ -1,5 +1,6 @@
 package com.uacspoofer.mobile.ui
 
+import com.uacspoofer.mobile.ui.shell.sheetEnter
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -99,7 +100,7 @@ internal fun LogExportSheet(onDismiss: () -> Unit) {
     ) {
         PowDirectional {
             Column(
-                modifier = Modifier
+                modifier = Modifier.sheetEnter()
                     .fillMaxWidth()
                     .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 22.dp),
                 verticalArrangement = Arrangement.spacedBy(PowGap),

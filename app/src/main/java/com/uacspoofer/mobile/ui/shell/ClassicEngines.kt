@@ -145,7 +145,7 @@ internal fun ClassicEnginesScreen(onOpen: (Route) -> Unit, contentPadding: Paddi
                 verticalArrangement = Arrangement.spacedBy(gap),
             ) {
                 item(key = "head", span = { GridItemSpan(2) }) {
-                    Column(Modifier.fillMaxWidth().sxCard(sx).padding(horizontal = 18.dp, vertical = 16.dp)) {
+                    Column(Modifier.fillMaxWidth().enterStagger(0, enter).sxCard(sx).padding(horizontal = 18.dp, vertical = 16.dp)) {
                         SText("موتورها", size = 20.sp, weight = FontWeight.Bold)
                         Spacer(Modifier.height(2.dp))
                         SText("موتور، راهی است که بلک دی از فیلتر عبور می‌کند. اگر مطمئن نیستید Auto را نگه دارید.", size = 13.sp, color = sx.textDim, maxLines = 3)
@@ -153,7 +153,7 @@ internal fun ClassicEnginesScreen(onOpen: (Route) -> Unit, contentPadding: Paddi
                 }
                 item(key = "auto", span = { GridItemSpan(2) }) {
                     AutoWide(
-                        modifier = Modifier.tourTarget(TourIds.ENGINE_AUTO),
+                        modifier = Modifier.tourTarget(TourIds.ENGINE_AUTO).enterStagger(1, enter),
                         selected = selected == EngineChoice.AUTO,
                         running = connected && auto.enabled,
                         onPick = { pick(EngineChoice.AUTO) },
@@ -194,7 +194,7 @@ internal fun ClassicEnginesScreen(onOpen: (Route) -> Unit, contentPadding: Paddi
                                     selected = isSel,
                                     titleLtr = true,
                                     minHeight = cube,
-                                    modifier = Modifier.enterStagger(idx, enter),
+                                    modifier = Modifier.enterStagger(2 + idx, enter),
                                     onSettings = {
                                         if (choice == EngineChoice.WARP || choice == EngineChoice.PSIPHON) PowSettingsFocus.row = choice
                                         onOpen(settingsRouteFor(choice.mode))
@@ -207,18 +207,14 @@ internal fun ClassicEnginesScreen(onOpen: (Route) -> Unit, contentPadding: Paddi
                             EngineCube(
                                 icon = it.icon, title = it.title, status = "ابزار", statusColor = sx.textDim,
                                 description = it.subtitle, selected = false, titleLtr = it.ltr, minHeight = cube,
-                                modifier = Modifier, onSettings = null, onClick = { onOpen(it.route) },
+                                modifier = Modifier.enterStagger(8, enter), onSettings = null, onClick = { onOpen(it.route) },
                             )
                         }
                     }
                 }
             }
         }
-        AnimatedVisibility(toast != null, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = contentPadding.calculateBottomPadding() + 8.dp)) {
-            Box(Modifier.clip(RoundedCornerShape(14.dp)).background(sx.text).padding(horizontal = 16.dp, vertical = 10.dp)) {
-                SText(toast.orEmpty(), size = 13.sp, color = sx.bgTop)
-            }
-        }
+        SxToast(toast != null, toast.orEmpty(), Modifier.align(Alignment.BottomCenter).padding(bottom = contentPadding.calculateBottomPadding() + 8.dp))
     }
 }
 
@@ -242,7 +238,7 @@ private fun AutoWide(modifier: Modifier, selected: Boolean, running: Boolean, on
             STag("متصل", sx.good)
         } else if (selected) {
             Spacer(Modifier.width(6.dp))
-            Icon(Icons.Outlined.CheckCircle, null, tint = sx.accent, modifier = Modifier.size(20.dp))
+            Icon(Icons.Outlined.CheckCircle, null, tint = sx.accent, modifier = Modifier.size(20.dp).popIn())
         }
         Box(Modifier.size(44.dp).tourTarget(TourIds.ENGINE_SETTINGS).clip(CircleShape).sxClick(onSettings), contentAlignment = Alignment.Center) {
             Icon(Icons.Outlined.Tune, com.uacspoofer.mobile.ui.i18n.I18n.tr("ترتیب و گزینه‌های Auto"), tint = sx.textDim, modifier = Modifier.size(22.dp))
@@ -272,8 +268,10 @@ private fun EngineCube(
         modifier
             .fillMaxWidth()
             .heightIn(min = minHeight)
+            .selectPop(selected)
             .pressScale(press)
-            .sxCard(sx, highlight = selected)
+            .sxCard(sx)
+            .selectionRing(selected, sx.accent, RoundedCornerShape(sx.radius))
             .sxClick(press, onClick)
             .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 14.dp),
     ) {
@@ -282,6 +280,10 @@ private fun EngineCube(
                 Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(sx.accent.copy(alpha = if (selected) 0.2f else 0.12f)),
                 contentAlignment = Alignment.Center,
             ) { Icon(icon, null, tint = sx.accent, modifier = Modifier.size(22.dp)) }
+            if (selected) {
+                Spacer(Modifier.width(8.dp))
+                Icon(Icons.Outlined.CheckCircle, null, tint = sx.accent, modifier = Modifier.size(18.dp).popIn())
+            }
             Spacer(Modifier.weight(1f))
             if (onSettings != null) {
                 Box(Modifier.size(40.dp).clip(CircleShape).sxClick(onSettings), contentAlignment = Alignment.Center) {

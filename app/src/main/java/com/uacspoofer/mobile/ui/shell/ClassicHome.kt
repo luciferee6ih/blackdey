@@ -453,7 +453,8 @@ private fun UsageStat() {
         (6 downTo 0).map { back -> byDay[today - back]?.totalBytes ?: 0L }
     }
     val max = remember(week) { week.max().coerceAtLeast(1L) }
-    val (v, u) = formatBytesFa(week.sum())
+    val shownBytes by rememberCountUp(week.sum().toDouble(), animateChanges = false)
+    val (v, u) = formatBytesFa(shownBytes.toLong())
     ClassicStat("مصرف داده", null) {
         StatValueRow("$v $u", "۷ روز اخیر", remember(week, max) { Bars(week.map { it.toFloat() / max }) })
     }

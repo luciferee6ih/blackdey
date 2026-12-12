@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.uacspoofer.mobile.ui.shell.LocalSx
 import com.uacspoofer.mobile.ui.shell.PageHeader
+import com.uacspoofer.mobile.ui.shell.staggered
 import com.uacspoofer.mobile.ui.shell.SText
 import com.uacspoofer.mobile.ui.shell.Vazir
 
@@ -66,6 +67,7 @@ internal fun ToolPageScaffold(
     content: LazyListScope.() -> Unit,
 ) {
     val wide = LocalWideShell.current
+    val clock = com.uacspoofer.mobile.ui.shell.rememberEnterClock()
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     ToolPageBackground(accent) {
@@ -78,8 +80,7 @@ internal fun ToolPageScaffold(
                         modifier = Modifier.fillMaxSize().then(if (wide) Modifier.widthIn(max = WideShell.PageContentMax) else Modifier),
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = bottom + 28.dp),
                         verticalArrangement = Arrangement.spacedBy(verticalSpacing),
-                        content = content,
-                    )
+                    ) { staggered(clock, content) }
                 }
             }
         }

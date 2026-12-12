@@ -1,5 +1,7 @@
 package com.uacspoofer.mobile.ui
 
+import com.uacspoofer.mobile.ui.shell.SxReveal
+
 import android.os.SystemClock
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -157,13 +159,7 @@ internal fun DirectSettingsScreen(onBack: () -> Unit, unlocked: Boolean, onUnloc
                 }
             }
             item {
-                AnimatedVisibility(
-                    visible = advancedOpen,
-                    enter = expandVertically(expandFrom = Alignment.Top, animationSpec = tween(320)) +
-                        fadeIn(animationSpec = tween(220, delayMillis = 45)),
-                    exit = shrinkVertically(shrinkTowards = Alignment.Top, animationSpec = tween(240)) +
-                        fadeOut(animationSpec = tween(140)),
-                ) {
+                SxReveal(advancedOpen) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         DirectNetworkSettings(s, ::save)
                         PowCard {

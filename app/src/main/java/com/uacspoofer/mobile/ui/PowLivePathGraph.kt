@@ -1,5 +1,7 @@
 package com.uacspoofer.mobile.ui
 
+import com.uacspoofer.mobile.ui.shell.SxReveal
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -343,11 +345,7 @@ private fun PathNodeCard(node: PathNode, expanded: Boolean, onClick: () -> Unit)
             Spacer(Modifier.width(8.dp))
             StatusChip(node.state)
         }
-        AnimatedVisibility(
-            visible = expanded,
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut(),
-        ) {
+        SxReveal(expanded) {
             Column(
                 Modifier.fillMaxWidth().padding(top = 10.dp)
                     .background(Color(0x66071421), RoundedCornerShape(12.dp))

@@ -264,16 +264,11 @@ internal fun SimorghShell(
                 BottomNav(tab, { tab = it }, shellPrefs.glassStyle, Modifier.align(Alignment.BottomCenter).zIndex(3f), bottom, navHeight)
             }
             ThemeFade(sx)
-            val pageDur = if (sx.anim == AnimLevel.OFF) 0 else 220
+            // Page push / pop: slides in from the end side (left in Persian), back reverses it.
+            val pageRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
             AnimatedContent(
                 targetState = top,
-                transitionSpec = {
-                    if (forward) {
-                        (slideInHorizontally(tween(pageDur)) { -it / 4 } + fadeIn(tween(pageDur))) togetherWith fadeOut(tween(pageDur / 2))
-                    } else {
-                        fadeIn(tween(pageDur / 2)) togetherWith (slideOutHorizontally(tween(pageDur)) { -it / 4 } + fadeOut(tween(pageDur)))
-                    }
-                },
+                transitionSpec = { pageTransition(sx.anim, forward, pageRtl) },
                 modifier = Modifier.zIndex(5f),
                 label = "page",
             ) { route ->
@@ -294,8 +289,8 @@ internal fun SimorghShell(
             }
             AnimatedVisibility(
                 visible = backArmed,
-                enter = fadeIn(tween(150)),
-                exit = fadeOut(tween(150)),
+                enter = toastIn(sx.anim),
+                exit = toastOut(sx.anim),
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = bottom + navHeight + 16.dp).zIndex(6f),
             ) {
                 Box(Modifier.clip(RoundedCornerShape(14.dp)).background(sx.surfaceHigh).padding(horizontal = 16.dp, vertical = 10.dp)) {

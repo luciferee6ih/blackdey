@@ -759,8 +759,8 @@ internal fun ServersTab(
         AnimatedVisibility(
             fastest.running,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = bottomInset + 20.dp).zIndex(2f),
-            enter = if (animate) fadeIn() + slideInVertically { it / 2 } else EnterTransition.None,
-            exit = if (animate) fadeOut() + slideOutVertically { it / 2 } else ExitTransition.None,
+            enter = toastIn(sx.anim),
+            exit = toastOut(sx.anim),
         ) {
             val press = remember { MutableInteractionSource() }
             Row(
@@ -786,8 +786,8 @@ internal fun ServersTab(
         AnimatedVisibility(
             toast != null,
             modifier = Modifier.align(Alignment.TopCenter).padding(top = contentPadding.calculateTopPadding() + 60.dp, start = 24.dp, end = 24.dp).zIndex(3f),
-            enter = if (animate) fadeIn() + slideInVertically { -it / 2 } else EnterTransition.None,
-            exit = if (animate) fadeOut() else ExitTransition.None,
+            enter = revealIn(sx.anim),
+            exit = revealOut(sx.anim),
         ) {
             Box(Modifier.clip(RoundedCornerShape(14.dp)).background(sx.surfaceHigh).padding(horizontal = 16.dp, vertical = 10.dp)) {
                 SText(toast.orEmpty(), size = 13.sp, maxLines = 3)
@@ -1038,7 +1038,12 @@ private fun LazyListScope.configSection(
                 modifier = Modifier.padding(top = if (sx.classic) 0.dp else 8.dp).animateRowItem(this, animate),
             )
         }
-        if (open && g.rows.isEmpty()) {
+        if (open && g.rows.isEmpty() && g.total == 0 && (refreshingAll || refreshing != null)) {
+            item(key = "gs:" + g.key) {
+                // Loading: skeleton rows instead of an empty message while configs are fetched.
+                Column(Modifier.padding(top = 8.dp).serversCard()) { repeat(3) { SkeletonRow() } }
+            }
+        } else if (open && g.rows.isEmpty()) {
             item(key = "ge:" + g.key) {
                 Box(Modifier.padding(top = 8.dp)) { ServersEmpty(if (g.total == 0) "این گروه هنوز کانفیگی ندارد؛ به‌روزرسانی را بزنید." else "در این گروه چیزی با این فیلتر نیست.") }
             }
@@ -1236,13 +1241,9 @@ private fun CountryCard(
                 tint = if (favourite) sx.warn else sx.textFaint,
                 modifier = Modifier.size(38.dp).clip(CircleShape).sxClick(onStar).padding(8.dp),
             )
-            Icon(Icons.Outlined.ExpandMore, null, tint = sx.textDim, modifier = Modifier.size(24.dp).rotate(if (open) 180f else 0f))
+            Icon(Icons.Outlined.ExpandMore, null, tint = sx.textDim, modifier = Modifier.size(24.dp).turnWith(open))
         }
-        AnimatedVisibility(
-            open,
-            enter = if (animate) expandVertically() + fadeIn() else EnterTransition.None,
-            exit = if (animate) shrinkVertically() + fadeOut() else ExitTransition.None,
-        ) {
+        SxReveal(open) {
             Column(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 10.dp).clip(RoundedCornerShape(sx.radius.coerceAtMost(18.dp))).background(sx.surfaceHigh.copy(alpha = 0.5f))) {
                 g.items.forEachIndexed { i, row ->
                     if (i > 0) DividerLine()
@@ -1349,7 +1350,8 @@ private fun FreeFeedsGroup(subs: List<Subscription>, onChanged: () -> Unit, onTo
                             if (feed.iranFocused) STag("ایران")
                         }
                         Spacer(Modifier.height(2.dp))
-                        SText(status, size = 12.sp, color = if (sub?.lastError != null && checked) sx.warn else sx.textDim)
+                        if (busy) SkeletonBlock(Modifier.padding(top = 3.dp).fillMaxWidth(0.45f).height(10.dp), 5.dp)
+                        else SText(status, size = 12.sp, color = if (sub?.lastError != null && checked) sx.warn else sx.textDim)
                     }
                     Spacer(Modifier.width(8.dp))
                     SToggle(

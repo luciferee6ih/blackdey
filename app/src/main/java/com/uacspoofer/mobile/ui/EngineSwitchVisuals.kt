@@ -1,5 +1,7 @@
 package com.uacspoofer.mobile.ui
 
+import com.uacspoofer.mobile.ui.shell.SxReveal
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.expandVertically
@@ -381,11 +383,7 @@ private fun EngineSwitchItem(
                     .then(if (spinDeg != null) Modifier.graphicsLayer { rotationZ = spinDeg.value } else Modifier),
             )
         }
-        AnimatedVisibility(
-            visible = selected,
-            enter = fadeIn(tween(220, delayMillis = 60)) + expandVertically(),
-            exit = fadeOut(tween(120)) + shrinkVertically(),
-        ) {
+        SxReveal(selected) {
             Text(
                 text = mode.shortName(),
                 color = UacColors.TextPrimary,

@@ -61,7 +61,8 @@ internal fun ProfileTab(onOpen: (Route) -> Unit, onOpenEngines: () -> Unit, cont
     val powerFlow = remember(context) { PowerMode.flow(context) }
     val power by powerFlow.collectAsStateWithLifecycle(remember(context) { PowerMode.current(context) })
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-    LazyColumn(Modifier.fillMaxSize().tourScrollHost(TourIds.HOST_PROFILE, listState), state = listState, contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val clock = rememberEnterClock()
+    LazyColumn(Modifier.fillMaxSize().tourScrollHost(TourIds.HOST_PROFILE, listState), state = listState, contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(10.dp)) { staggered(clock) {
         item(key = "t") { ScreenTitle("پروفایل") }
         item(key = "id") { Column(Modifier.fillMaxWidth().sxCard(sx)) { AppIdentityRow() } }
         item(key = "battery") {
@@ -69,7 +70,9 @@ internal fun ProfileTab(onOpen: (Route) -> Unit, onOpenEngines: () -> Unit, cont
                 Column(Modifier.padding(12.dp)) {
                     SSegmented(PowerMode.entries, power, { it.titleFa }) { PowerMode.set(context, it) }
                     Spacer(Modifier.size(8.dp))
-                    SText(power.subtitleFa, size = 12.sp, color = sx.textDim, maxLines = 3)
+                    androidx.compose.animation.AnimatedContent(power, transitionSpec = { statusSwap(sx.anim) }, label = "power-sub") { p ->
+                        SText(p.subtitleFa, size = 12.sp, color = sx.textDim, maxLines = 3)
+                    }
                 }
                 DividerLine()
                 SRow(Icons.Outlined.BatteryChargingFull, "باتری و مصرف", "بهینه‌سازی باتری اندروید و صرفه‌جویی جزئی") { onOpen(Route.BATTERY) }
@@ -115,13 +118,14 @@ internal fun ProfileTab(onOpen: (Route) -> Unit, onOpenEngines: () -> Unit, cont
                 SRow(Icons.Outlined.BugReport, "گزارش مشکل", "فایل لاگ، گزارش خطا و مشخصات دستگاه") { onOpen(Route.REPORT) }
             }
         }
-    }
+    } }
 }
 
 @Composable
 fun MenuRow(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
     val sx = LocalSx.current
-    Row(Modifier.fillMaxWidth().sxClick(onClick).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    val press = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Row(Modifier.fillMaxWidth().pressScale(press, 0.985f).sxClick(press, onClick).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         IconBox(icon, size = 40.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {

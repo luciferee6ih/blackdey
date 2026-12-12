@@ -1,5 +1,7 @@
 package com.uacspoofer.mobile.ui
 
+import com.uacspoofer.mobile.ui.shell.SxReveal
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -407,7 +409,7 @@ private fun FlowNode(
             }
             Text(tech("$percent% · $phase"), color = UacColors.TextSecondary, fontSize = 10.5.sp, fontFamily = font, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        AnimatedVisibility(visible = expanded, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+        SxReveal(expanded) {
             Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 DetailRow(homeText("Status", "وضعیت"), stage.state.label())
                 if (stage.startedAt > 0L) DetailRow(homeText("Started", "شروع"), clock(stage.startedAt))

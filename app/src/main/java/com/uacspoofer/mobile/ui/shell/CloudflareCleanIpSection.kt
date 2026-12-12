@@ -72,7 +72,8 @@ internal fun CfCleanIpSniSection(
                 minHeight = 96.dp,
             )
             if (job != null) {
-                SText("در حال اسکن… $done از $total", size = 13.sp, color = sx.textDim)
+                val shownDone by rememberCountUp(done.toDouble(), fromZero = false)
+                SText("در حال اسکن… ${shownDone.toInt()} از $total", size = 13.sp, color = sx.textDim)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SButton(

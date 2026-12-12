@@ -105,8 +105,8 @@ fun OnboardingHost(state: TourState, ready: Boolean, nav: TourNav, modifier: Mod
         if (state.phase == OnboardingPhase.TOUR) TourOverlay(state, nav)
         AnimatedVisibility(
             visible = state.phase == OnboardingPhase.WELCOME || state.phase == OnboardingPhase.INTRO,
-            enter = fadeIn(tween(300 * d)),
-            exit = fadeOut(tween(360 * d)),
+            enter = fadeIn(tween(if (sx.anim == AnimLevel.REDUCED) 160 else 300 * d)),
+            exit = fadeOut(tween(if (sx.anim == AnimLevel.REDUCED) 160 else 360 * d)),
         ) {
             OnboardingScreens(state)
         }

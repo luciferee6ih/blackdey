@@ -1,5 +1,8 @@
 package com.uacspoofer.mobile.ui
 
+import com.uacspoofer.mobile.ui.shell.staggered
+import com.uacspoofer.mobile.ui.shell.turnWith
+import com.uacspoofer.mobile.ui.shell.SxReveal
 import com.uacspoofer.mobile.ui.tour.TourIds
 import com.uacspoofer.mobile.ui.tour.tourScrollHost
 import com.uacspoofer.mobile.ui.tour.tourTarget
@@ -193,6 +196,7 @@ internal fun SettingsScreen(
     val isPersian = true
     val sx = com.uacspoofer.mobile.ui.shell.LocalSx.current
     val listState = rememberLazyListState()
+    val enterClock = com.uacspoofer.mobile.ui.shell.rememberEnterClock()
     val scope = rememberCoroutineScope()
     var tileNotice by remember { mutableStateOf<String?>(null) }
     val tileAddedMessage = homeText("Tile added successfully", "دکمه به پنل اضافه شد")
@@ -240,7 +244,7 @@ internal fun SettingsScreen(
                 modifier = Modifier.fillMaxSize().tourScrollHost(TourIds.HOST_SETTINGS, listState),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottom + 24.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
+            ) { staggered(enterClock) {
             item(key = SettingsSection.APPEARANCE) {
                 SettingsGroup(homeText("App appearance", "ظاهر برنامه")) {
                     ShellSkinRow()
@@ -367,7 +371,7 @@ internal fun SettingsScreen(
                     Text("Blackdey ${com.uacspoofer.mobile.BuildConfig.VERSION_NAME}", color = sx.textFaint, fontSize = 12.sp)
                 }
             }
-            }
+            } }
         }
     }
 }
@@ -1632,10 +1636,10 @@ private fun SettingsToggleRow(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                        Icons.Outlined.ExpandMore,
                         contentDescription = null,
                         tint = UacColors.TextSecondary.copy(alpha = 0.72f),
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(18.dp).turnWith(expanded),
                     )
                 }
             }
@@ -1656,7 +1660,7 @@ private fun SettingsToggleRow(
                 )
             }
         }
-        if (expanded) {
+        SxReveal(expanded) {
             Column(
                 modifier = Modifier.padding(start = SettingsRowTextInset, end = 14.dp, bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),

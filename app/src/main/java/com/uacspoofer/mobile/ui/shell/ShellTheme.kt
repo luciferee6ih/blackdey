@@ -377,8 +377,10 @@ fun IconBox(icon: ImageVector, modifier: Modifier = Modifier, size: Dp = 44.dp, 
 }
 
 @Composable
-fun PingPill(ms: Long?, modifier: Modifier = Modifier, measuring: Boolean = false, failed: Boolean = false) {
+fun PingPill(ms: Long?, modifier: Modifier = Modifier, measuring: Boolean = false, failed: Boolean = false, countUp: Boolean = false) {
     val sx = LocalSx.current
+    // Home map: the number counts up to each new reading (motion-level aware); lists stay still.
+    val counted = if (countUp && ms != null) rememberCountUp(ms.toDouble()).value.toLong() else ms
     val color = sx.pingColor(ms, timedOut = failed && ms == null)
     Row(
         modifier.clip(RoundedCornerShape(10.dp)).background(color.copy(alpha = 0.14f)).padding(horizontal = 10.dp, vertical = 5.dp),
@@ -387,7 +389,7 @@ fun PingPill(ms: Long?, modifier: Modifier = Modifier, measuring: Boolean = fals
         Box(Modifier.size(7.dp).background(color, CircleShape))
         Spacer(Modifier.width(6.dp))
         val label = when {
-            ms != null -> "$ms ms"
+            ms != null -> "$counted ms"
             measuring -> "…"
             failed -> "ناموفق"
             else -> "—"
@@ -400,12 +402,14 @@ fun PingPill(ms: Long?, modifier: Modifier = Modifier, measuring: Boolean = fals
 fun SChip(text: String, modifier: Modifier = Modifier, selected: Boolean = false, icon: ImageVector? = null, color: Color? = null, onClick: (() -> Unit)? = null) {
     val sx = LocalSx.current
     val tint = color ?: if (selected) sx.accent else sx.textDim
+    val press = remember { MutableInteractionSource() }
     Row(
         modifier
             .selectPop(selected)
+            .then(if (onClick != null) Modifier.pressScale(press, 0.92f) else Modifier)
             .clip(RoundedCornerShape(12.dp))
             .background(if (selected) sx.accent.copy(alpha = 0.18f) else (color?.copy(alpha = 0.12f) ?: sx.surfaceHigh.copy(alpha = 0.7f)))
-            .then(if (onClick != null) Modifier.sxClick(onClick) else Modifier)
+            .then(if (onClick != null) Modifier.sxClick(press, onClick) else Modifier)
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -444,8 +448,9 @@ fun SectionTitle(title: String, modifier: Modifier = Modifier, trailing: @Compos
 @Composable
 fun RoundIconButton(icon: ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier, size: Dp = 48.dp, tint: Color = LocalSx.current.text) {
     val sx = LocalSx.current
+    val press = remember { MutableInteractionSource() }
     Box(
-        modifier.size(size).sxCard(sx, RoundedCornerShape(sx.radius.coerceAtLeast(12.dp))).sxClick(onClick),
+        modifier.size(size).pressScale(press, 0.9f).sxCard(sx, RoundedCornerShape(sx.radius.coerceAtLeast(12.dp))).sxClick(press, onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, null, tint = tint, modifier = Modifier.size(22.dp)) }
 }

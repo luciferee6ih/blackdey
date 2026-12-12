@@ -169,7 +169,7 @@ private fun PersonalizeBody(onBack: () -> Unit, contentPadding: PaddingValues) {
                 Skin.entries.forEach { s ->
                     val on = s == p.skin
                     Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).sxClick { store.update { it.copy(skin = s) } }.padding(vertical = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        SkinSwatch(s, on)
+                        Box(Modifier.selectPop(on)) { SkinSwatch(s, on) }
                         Spacer(Modifier.height(6.dp))
                         SText(skinLabel(s), size = 11.5.sp, color = if (on) sx.accent else sx.textDim, weight = if (on) FontWeight.Bold else FontWeight.Normal)
                     }
@@ -189,12 +189,12 @@ private fun PersonalizeBody(onBack: () -> Unit, contentPadding: PaddingValues) {
                         // Design 2 replaces the default accent with its violet; show the colour the user really gets.
                         val shown = if (a == ShellPrefs.DEFAULT_ACCENT && p.design == UiDesign.CLASSIC) CLASSIC_VIOLET else Color(a)
                         Box(
-                            Modifier.size(34.dp)
+                            Modifier.size(34.dp).selectPop(on)
                                 .border(2.dp, if (on) shown else Color.Transparent, CircleShape)
                                 .padding(4.dp).clip(CircleShape).background(shown)
                                 .then(if (mono) Modifier else Modifier.sxClick { store.update { it.copy(accent = a) } }),
                             contentAlignment = Alignment.Center,
-                        ) { if (on) Icon(Icons.Outlined.Check, null, tint = Color.White, modifier = Modifier.size(15.dp)) }
+                        ) { if (on) Icon(Icons.Outlined.Check, null, tint = Color.White, modifier = Modifier.size(15.dp).popIn()) }
                     }
                 }
                 DividerLine(Modifier.padding(horizontal = 14.dp))
@@ -515,7 +515,7 @@ private fun DesignOption(design: UiDesign, selected: Boolean, modifier: Modifier
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (selected) {
-                Icon(Icons.Outlined.CheckCircle, null, tint = sx.accent, modifier = Modifier.size(16.dp))
+                Icon(Icons.Outlined.CheckCircle, null, tint = sx.accent, modifier = Modifier.size(16.dp).popIn())
                 Spacer(Modifier.width(4.dp))
             }
             SText(design.fa, size = 13.sp, weight = FontWeight.Bold, color = if (selected) sx.accent else sx.text)
@@ -647,7 +647,7 @@ private fun CustomColorPicker(current: Color?, enabled: Boolean, onPick: (Color)
                     .border(2.dp, if (current != null) sx.text.copy(alpha = 0.6f) else Color.Transparent, CircleShape),
             )
         }
-        androidx.compose.animation.AnimatedVisibility(open && enabled) {
+        SxReveal(open && enabled) {
             Column {
                 Spacer(Modifier.height(8.dp))
                 GradientSlider(h / 360f, Brush.horizontalGradient((0..6).map { Color.hsv(it * 60f % 360f, 1f, 1f) })) { h = it * 360f }
@@ -733,7 +733,8 @@ private fun SkinSwatch(skin: Skin, selected: Boolean) {
     }
     Box(
         Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp)).background(bg)
-            .then(if (selected) Modifier.border(2.dp, sx.accent, RoundedCornerShape(16.dp)) else Modifier.border(1.dp, sx.stroke, RoundedCornerShape(16.dp)))
+            .border(1.dp, sx.stroke, RoundedCornerShape(16.dp))
+            .selectionRing(selected, sx.accent, RoundedCornerShape(16.dp))
             .padding(10.dp),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.align(Alignment.Center)) {

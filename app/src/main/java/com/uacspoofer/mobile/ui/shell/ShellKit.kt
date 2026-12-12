@@ -34,7 +34,11 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.Icon
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -65,9 +69,12 @@ internal fun SubPage(
     listState: LazyListState = rememberLazyListState(),
     actions: @Composable RowScope.() -> Unit = {},
     spacing: Dp = 12.dp,
+    /** Items cascade in when the page opens; off for pages that stagger their own parts. */
+    stagger: Boolean = true,
     content: LazyListScope.() -> Unit,
 ) {
     val sx = LocalSx.current
+    val clock = rememberEnterClock()
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Column(Modifier.fillMaxSize().sxBackdrop(sx)) {
@@ -77,8 +84,7 @@ internal fun SubPage(
             state = listState,
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = bottom + 28.dp),
             verticalArrangement = Arrangement.spacedBy(spacing),
-            content = content,
-        )
+        ) { if (stagger) staggered(clock, content) else content() }
     }
 }
 
@@ -135,9 +141,10 @@ internal fun SRow(
     onClick: (() -> Unit)? = null,
 ) {
     val sx = LocalSx.current
+    val press = remember { MutableInteractionSource() }
     Row(
         modifier.fillMaxWidth()
-            .then(if (onClick != null) Modifier.sxClick(onClick) else Modifier)
+            .then(if (onClick != null) Modifier.pressScale(press, 0.985f).sxClick(press, onClick) else Modifier)
             .defaultMinSize(minHeight = 60.dp)
             .padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -193,9 +200,10 @@ internal fun SButton(
         primary -> if (color == null) sx.onAccent else Color.White
         else -> base
     }
+    val press = remember { MutableInteractionSource() }
     Row(
-        modifier.clip(shape).background(bg)
-            .then(if (enabled) Modifier.sxClick(onClick) else Modifier)
+        modifier.then(if (enabled) Modifier.pressScale(press, 0.95f) else Modifier).clip(shape).background(bg)
+            .then(if (enabled) Modifier.sxClick(press, onClick) else Modifier)
             .defaultMinSize(minHeight = 46.dp)
             .padding(horizontal = 18.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.Center,
@@ -277,9 +285,16 @@ internal fun <T> SSegmented(options: List<T>, selected: T, label: (T) -> String,
     Row(Modifier.then(modifier).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(sx.surfaceHigh.copy(alpha = 0.7f)).padding(4.dp)) {
         options.forEach { o ->
             val on = o == selected
+            // The chosen segment's card fades in (drawn, no relayout) and pops once (FULL).
+            val k by androidx.compose.animation.core.animateFloatAsState(
+                if (on) 1f else 0f,
+                if (sx.anim == AnimLevel.OFF) androidx.compose.animation.core.snap() else androidx.compose.animation.core.tween(if (sx.anim == AnimLevel.FULL) 200 else 120),
+                label = "seg",
+            )
+            val card = sx.surface
             Box(
-                Modifier.weight(1f).clip(RoundedCornerShape(11.dp))
-                    .background(if (on) sx.surface else Color.Transparent)
+                Modifier.weight(1f).selectPop(on).clip(RoundedCornerShape(11.dp))
+                    .drawBehind { if (k > 0.01f) drawRect(card.copy(alpha = card.alpha * k)) }
                     .sxClick { onSelect(o) }.padding(vertical = 9.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -294,10 +309,7 @@ internal fun <T> SSegmented(options: List<T>, selected: T, label: (T) -> String,
 internal fun SRadioRow(title: String, subtitle: String?, selected: Boolean, onClick: () -> Unit) {
     val sx = LocalSx.current
     Row(Modifier.fillMaxWidth().sxClick(onClick).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            Modifier.size(22.dp).clip(CircleShape).border(2.dp, if (selected) sx.accent else sx.textFaint, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) { if (selected) Box(Modifier.size(11.dp).clip(CircleShape).background(sx.accent)) }
+        SxRadio(selected)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             SText(title, size = 15.sp, weight = FontWeight.SemiBold)

@@ -144,7 +144,8 @@ internal fun GuideTab(
         var i = 4
         GUIDE.associate { s -> (s.key to i).also { i += 1 + s.items.size } }
     }
-    LazyColumn(Modifier.fillMaxSize().tourScrollHost(TourIds.HOST_GUIDE, listState), state = listState, contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val clock = rememberEnterClock()
+    LazyColumn(Modifier.fillMaxSize().tourScrollHost(TourIds.HOST_GUIDE, listState), state = listState, contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(8.dp)) { staggered(clock) {
         item(key = "t") { ScreenTitle("راهنما") }
         item(key = "tour") {
             SGroup {
@@ -190,18 +191,19 @@ internal fun GuideTab(
                 }
             }
         }
-    }
+    } }
 }
 
 @Composable
 private fun GuideCard(item: GuideItem, expanded: Boolean, onToggle: () -> Unit, onOpen: (Route) -> Unit) {
     val sx = LocalSx.current
-    Column(Modifier.fillMaxWidth().sxCard(sx).sxClick(onToggle).padding(horizontal = 16.dp, vertical = 14.dp)) {
+    val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Column(Modifier.fillMaxWidth().pressScale(press, 0.98f).sxCard(sx).sxClick(press, onToggle).padding(horizontal = 16.dp, vertical = 14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             SText(item.q, size = 15.sp, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 2)
-            Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, tint = sx.textDim)
+            Icon(Icons.Outlined.ExpandMore, null, tint = sx.textDim, modifier = Modifier.turnWith(expanded))
         }
-        AnimatedVisibility(expanded) {
+        SxReveal(expanded) {
             Column {
                 Spacer(Modifier.height(8.dp))
                 SParagraph(item.a)
@@ -221,7 +223,7 @@ private fun LastFailureCard(onWhy: () -> Unit) {
     val state by com.uacspoofer.mobile.core.ConnectionStateStore.state.collectAsStateWithLifecycle()
     val hint by com.uacspoofer.mobile.core.ConnectionStateStore.errorHint.collectAsStateWithLifecycle()
     if (state != com.uacspoofer.mobile.core.ConnectionState.ERROR) return
-    Column(Modifier.fillMaxWidth().sxCard(sx).sxClick(onWhy).padding(horizontal = 16.dp, vertical = 14.dp)) {
+    Column(Modifier.fillMaxWidth().feedback(hint, success = false).sxCard(sx).sxClick(onWhy).padding(horizontal = 16.dp, vertical = 14.dp)) {
         SText("آخرین اتصال برقرار نشد", size = 15.sp, weight = FontWeight.SemiBold, color = sx.bad)
         Spacer(Modifier.height(4.dp))
         SText(hint ?: "دلیل دقیق ثبت نشد.", size = 13.sp, color = sx.textDim)

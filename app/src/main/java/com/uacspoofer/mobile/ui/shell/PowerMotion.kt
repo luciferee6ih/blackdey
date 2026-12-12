@@ -26,7 +26,8 @@ import kotlinx.coroutines.launch
 
 /**
  * The calm, premium motion of the power button, shared by both designs.
- * - idle: still (nothing runs).
+ * - idle: a very subtle breath (the disc swells 1.5 % and a faint glow comes and goes, 4.2 s a
+ *   cycle). FULL only and only while the app is in front with the screen on; still at REDUCED/OFF.
  * - connecting: the disc breathes (100 % -> 97 %) and a soft glow swells and fades behind it,
  *   1.6 s per breath (FULL only, and only while the app is in front).
  * - connected: one confident settle (the disc dips to 94 % and springs back without wobble) and a
@@ -43,9 +44,10 @@ class PowerMotion internal constructor(
     internal val breath: State<Float>,
     internal val glow: State<Float>,
     private val rtl: Boolean,
+    internal val idle: State<Float>,
 ) {
     /** Disc scale (settle x breath); read in a graphicsLayer. */
-    fun scale(): Float = settle.value * (1f - 0.03f * breath.value)
+    fun scale(): Float = settle.value * (1f - 0.03f * breath.value) * (1f + IDLE_SCALE * idle.value)
 
     /** Horizontal offset in px of the failure shake. */
     fun shakeX(density: Float): Float {
@@ -56,7 +58,7 @@ class PowerMotion internal constructor(
     }
 
     /** Glow strength 0..1 now (state level x breath). */
-    fun glowAlpha(): Float = glow.value * (0.7f + 0.3f * breath.value)
+    fun glowAlpha(): Float = glow.value * (0.7f + 0.3f * breath.value) + IDLE_GLOW * idle.value
 
     fun glowScale(): Float = 1f + 0.10f * breath.value
 
@@ -64,6 +66,11 @@ class PowerMotion internal constructor(
     fun waveProgress(): Float {
         val w = wave.value
         return if (w <= 0f || w >= 1f) -1f else w
+    }
+
+    internal companion object {
+        const val IDLE_SCALE = 0.015f
+        const val IDLE_GLOW = 0.16f
     }
 }
 
@@ -76,6 +83,8 @@ fun rememberPowerMotion(state: ConnectionState): PowerMotion {
     val shake = remember { Animatable(0f) }
     val busy = state == ConnectionState.CONNECTING || state == ConnectionState.DISCONNECTING
     val breath = rememberMotionLoop(enabled = busy, periodMs = 800, easing = Motion.Breath, reverse = true, label = "power-breath")
+    // Idle breath: FULL + app in front only (rememberMotionLoop), disconnected only.
+    val idle = rememberIdleBreath(idle = state == ConnectionState.DISCONNECTED)
     val glowTarget = when (state) {
         ConnectionState.CONNECTED -> 0.55f
         ConnectionState.CONNECTING -> 0.45f
@@ -116,7 +125,7 @@ fun rememberPowerMotion(state: ConnectionState): PowerMotion {
             else -> Unit
         }
     }
-    return remember(settle, wave, shake, breath, glow, rtl) { PowerMotion(settle, wave, shake, breath, glow, rtl) }
+    return remember(settle, wave, shake, breath, glow, rtl, idle) { PowerMotion(settle, wave, shake, breath, glow, rtl, idle) }
 }
 
 /**

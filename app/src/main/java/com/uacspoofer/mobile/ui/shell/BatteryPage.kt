@@ -78,14 +78,17 @@ internal fun BatteryPage(onBack: () -> Unit) {
                 Column(Modifier.padding(12.dp)) {
                     SSegmented(PowerMode.entries, power, { it.titleFa }) { PowerMode.set(context, it) }
                     Spacer(Modifier.height(10.dp))
+                    // The description swaps with the mode: old text rises out, new text rises in.
+                    androidx.compose.animation.AnimatedContent(power, transitionSpec = { statusSwap(sx.anim) }, label = "power-mode") { shownMode ->
                     SParagraph(
-                        when (power) {
+                        when (shownMode) {
                             PowerMode.BALANCED -> "سلامت تونل هر دقیقه بررسی می‌شود (فقط وقتی صفحه روشن است)، فهرست‌ها در پس‌زمینه به‌روز می‌شوند و همهٔ انیمیشن‌ها روشن‌اند. با صفحهٔ خاموش هیچ آزمایشی از راه تونل فرستاده نمی‌شود."
                             PowerMode.SAVER -> "سلامت تونل هر سه دقیقه بررسی می‌شود، آمار و سرعت داخل اعلان کندتر به‌روز می‌شوند و انیمیشن‌ها کوتاه‌اند. اتصال همان‌قدر امن است."
                             PowerMode.ULTRA -> "بدون بررسی دوره‌ای تونل، بدون به‌روزرسانی فهرست‌ها در پس‌زمینه و بدون انیمیشن. اگر موتور از کار بیفتد یا شبکه عوض شود، بلک دی باز هم واکنش نشان می‌دهد. برای سفر یا شارژ کم."
                         },
                         size = 13.sp,
                     )
+                    }
                 }
             }
         }
@@ -98,6 +101,7 @@ internal fun BatteryPage(onBack: () -> Unit) {
                     if (exempt) Icons.Outlined.CheckCircle else Icons.Outlined.BatteryAlert,
                     if (exempt) "بلک دی از بهینه‌سازی خارج است" else "اندروید ممکن است اتصال را ببندد",
                     if (exempt) "اتصال در پس‌زمینه پایدار می‌ماند" else "برای باز کردن تنظیمات باتری اندروید لمس کنید",
+                    modifier = Modifier.feedback(exempt, success = true),
                     tint = if (exempt) sx.good else sx.warn,
                 ) { openBatteryOptimizationSettings(context) }
             }

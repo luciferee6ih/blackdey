@@ -1,5 +1,7 @@
 package com.uacspoofer.mobile.ui
 
+import com.uacspoofer.mobile.ui.shell.SxReveal
+
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -1283,12 +1285,7 @@ internal fun ConnectionStatus(state: ConnectionState, accent: Color) {
         // The overlay is measured after the text so the icon cannot resize the status area.
         Box(Modifier.matchParentSize(), contentAlignment = Alignment.TopCenter) {
             Box(Modifier.widthIn(max = 320.dp).fillMaxWidth()) {
-                AnimatedVisibility(
-                    visible = showProgressInfo,
-                    modifier = Modifier.align(Alignment.TopEnd).offset(y = (-8).dp),
-                    enter = fadeIn(tween(200)) + scaleIn(initialScale = 0.8f, animationSpec = tween(200)),
-                    exit = fadeOut(tween(200)) + scaleOut(targetScale = 0.8f, animationSpec = tween(200)),
-                ) {
+                SxReveal(showProgressInfo, Modifier.align(Alignment.TopEnd).offset(y = (-8).dp)) {
                     ReopenPanelsButton(
                         label = reopen,
                         onClick = {

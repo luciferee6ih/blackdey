@@ -37,6 +37,7 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -146,6 +147,7 @@ internal fun EnginesScreen(onBack: () -> Unit, onOpen: (Route) -> Unit, contentP
                     val manual = EngineChoice.manual()
                     manual.forEachIndexed { i, choice ->
                         if (i > 0) RowDivider(56.dp)
+                        Box(Modifier.enterStagger(3 + i, clock)) {
                         val running = connected && !auto.enabled && choice.mode != null &&
                             EngineChoice.current(false, location.engine, pow.exitMode, chains) == choice
                         ChoiceRow(
@@ -157,12 +159,13 @@ internal fun EnginesScreen(onBack: () -> Unit, onOpen: (Route) -> Unit, contentP
                                 onOpen(settingsRouteFor(choice.mode))
                             },
                         ) { pick(choice) }
+                        }
                     }
                 }
             }
             item(key = "tools-h", contentType = "header") { SectionTitle("هوشمندی و ابزارها") }
             item(key = "tools", contentType = "tools") {
-                Column(Modifier.fillMaxWidth().sxCard(sx)) {
+                Column(Modifier.fillMaxWidth().enterStagger(8, clock).sxCard(sx)) {
                     SRow(Icons.Outlined.AutoAwesome, "Flux", "کشور و نسخه‌ی IP را بگویید؛ Flux بهترین کانفیگ را برای هر شبکه انتخاب می‌کند", titleLtr = true) { onOpen(Route.FLUX) }
                     RowDivider()
                     SRow(Icons.Outlined.CleaningServices, "اسکنر آی‌پی تمیز", "آی‌پی‌های سالم کلودفلر روی همین شبکه، برای کانفیگ‌های CDN") { onOpen(Route.CLEAN_IP) }
@@ -171,22 +174,19 @@ internal fun EnginesScreen(onBack: () -> Unit, onOpen: (Route) -> Unit, contentP
                 }
             }
         }
-        AnimatedVisibility(toast != null, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = contentPadding.calculateBottomPadding() + 8.dp)) {
-            Box(Modifier.clip(RoundedCornerShape(14.dp)).background(sx.text).padding(horizontal = 16.dp, vertical = 10.dp)) {
-                SText(toast.orEmpty(), size = 13.sp, color = sx.bgTop)
-            }
-        }
+        SxToast(toast != null, toast.orEmpty(), Modifier.align(Alignment.BottomCenter).padding(bottom = contentPadding.calculateBottomPadding() + 8.dp))
     }
 }
 
 @Composable
 private fun AutoCard(selected: Boolean, chain: String, running: Boolean, onPick: () -> Unit, onSettings: () -> Unit) {
     val sx = LocalSx.current
-    Column(Modifier.fillMaxWidth().tourTarget(TourIds.ENGINE_AUTO).sxCard(sx, highlight = selected)) {
-        Row(Modifier.fillMaxWidth().sxClick(onPick).padding(start = 14.dp, end = 6.dp, top = 14.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Column(Modifier.fillMaxWidth().tourTarget(TourIds.ENGINE_AUTO).pressScale(press, 0.98f).sxCard(sx, highlight = selected)) {
+        Row(Modifier.fillMaxWidth().sxClick(press, onPick).padding(start = 14.dp, end = 6.dp, top = 14.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Radio(selected)
             Spacer(Modifier.width(12.dp))
-            IconBox(SubEngines.AUTO_ICON, size = 40.dp, filled = selected)
+            IconBox(SubEngines.AUTO_ICON, size = 40.dp, filled = selected, modifier = Modifier.selectPop(selected))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -220,14 +220,22 @@ private fun ChoiceRow(
     onClick: () -> Unit,
 ) {
     val sx = LocalSx.current
+    // Selection: the row's tint fades in (drawn, no relayout), the radio dot springs in and the
+    // icon pops once (FULL).
+    val tint by androidx.compose.animation.core.animateFloatAsState(
+        if (selected) 1f else 0f,
+        if (sx.anim == AnimLevel.OFF) androidx.compose.animation.core.snap() else androidx.compose.animation.core.tween(if (sx.anim == AnimLevel.FULL) 220 else 120),
+        label = "row-sel",
+    )
+    val wash = lerp(sx.surface, sx.accent, 0.06f)
     Row(
-        Modifier.fillMaxWidth().background(if (selected) lerp(sx.surface, sx.accent, 0.06f) else Color.Transparent)
+        Modifier.fillMaxWidth().drawBehind { if (tint > 0.01f) drawRect(wash.copy(alpha = tint)) }
             .sxClick(onClick).padding(start = 14.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Radio(selected)
         Spacer(Modifier.width(12.dp))
-        Icon(choice.icon(), null, tint = if (selected) sx.accent else sx.textDim, modifier = Modifier.size(22.dp))
+        Icon(choice.icon(), null, tint = if (selected) sx.accent else sx.textDim, modifier = Modifier.size(22.dp).selectPop(selected))
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -244,15 +252,7 @@ private fun ChoiceRow(
 }
 
 @Composable
-private fun Radio(selected: Boolean) {
-    val sx = LocalSx.current
-    Box(
-        Modifier.size(22.dp).clip(CircleShape).border(2.dp, if (selected) sx.accent else sx.textFaint, CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (selected) Box(Modifier.size(11.dp).clip(CircleShape).background(sx.accent))
-    }
-}
+private fun Radio(selected: Boolean) = SxRadio(selected)
 
 /** «ترتیب و گزینه‌های Auto»: which engines Auto may try, in what order, and its two options. */
 @Composable

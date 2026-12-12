@@ -4,6 +4,8 @@ import com.uacspoofer.mobile.ui.tour.TourIds
 import com.uacspoofer.mobile.ui.tour.tourTarget
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -97,15 +99,18 @@ fun SpeedTab(contentPadding: PaddingValues) {
     val tunnel = connection == ConnectionState.CONNECTED
     val last = history.firstOrNull { it.provider == provider }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val clock = rememberEnterClock()
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(12.dp)) { staggered(clock) {
         item(key = "title") { ScreenTitle("تست سرعت") }
         item(key = "tabs") {
             Row(Modifier.fillMaxWidth().sxCard(sx).padding(6.dp)) {
                 SpeedProvider.entries.forEach { p ->
                     val on = p == provider
+                    val k by animateFloatAsState(if (on) 1f else 0f, tween(if (sx.anim == AnimLevel.OFF) 0 else 200), label = "prov")
+                    val wash = sx.accent.copy(alpha = 0.16f)
                     Row(
-                        Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
-                            .background(if (on) sx.accent.copy(alpha = 0.16f) else Color.Transparent)
+                        Modifier.weight(1f).selectPop(on).clip(RoundedCornerShape(14.dp))
+                            .drawBehind { if (k > 0.01f) drawRect(wash.copy(alpha = wash.alpha * k)) }
                             .sxClick { if (!running) { provider = p; SpeedTestRunner.reset(p) } }
                             .padding(vertical = 11.dp),
                         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
@@ -153,8 +158,8 @@ fun SpeedTab(contentPadding: PaddingValues) {
                     size = 12.5.sp, color = sx.textDim, maxLines = 2,
                 )
             }
-            if (live.phase == SpeedPhase.FAILED && live.provider == provider) {
-                SText(live.error, size = 12.5.sp, color = sx.bad, maxLines = 3, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), align = androidx.compose.ui.text.style.TextAlign.Center)
+            SxReveal(live.phase == SpeedPhase.FAILED && live.provider == provider) {
+                SText(live.error, size = 12.5.sp, color = sx.bad, maxLines = 3, modifier = Modifier.fillMaxWidth().padding(top = 6.dp).feedback(live.error, success = false), align = androidx.compose.ui.text.style.TextAlign.Center)
             }
         }
         item(key = "result-head") {
@@ -171,12 +176,12 @@ fun SpeedTab(contentPadding: PaddingValues) {
             val jitter = if (showLive) live.jitterMs else last?.jitterMs
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Metric(Icons.Outlined.Download, "دانلود", mbps(down), "Mbps", Modifier.weight(1f), sx.accent)
-                    Metric(Icons.Outlined.Upload, "آپلود", mbps(up), "Mbps", Modifier.weight(1f), Color(0xFF6AA8FF))
+                    Metric(Icons.Outlined.Download, "دانلود", down, ::mbps, "Mbps", Modifier.weight(1f), sx.accent)
+                    Metric(Icons.Outlined.Upload, "آپلود", up, ::mbps, "Mbps", Modifier.weight(1f), Color(0xFF6AA8FF))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Metric(Icons.Outlined.SwapVert, "پینگ", ping?.let { String.format(Locale.US, "%.0f", it) } ?: "—", "ms", Modifier.weight(1f), sx.textDim)
-                    Metric(Icons.Outlined.Waves, "جیتر", jitter?.let { String.format(Locale.US, "%.0f", it) } ?: "—", "ms", Modifier.weight(1f), sx.textDim)
+                    Metric(Icons.Outlined.SwapVert, "پینگ", ping, ::wholeMs, "ms", Modifier.weight(1f), sx.textDim)
+                    Metric(Icons.Outlined.Waves, "جیتر", jitter, ::wholeMs, "ms", Modifier.weight(1f), sx.textDim)
                 }
                 Column(Modifier.fillMaxWidth().sxCard(sx)) {
                     val serverLabel = if (showLive) live.server?.label else last?.server
@@ -206,7 +211,7 @@ fun SpeedTab(contentPadding: PaddingValues) {
                 Column(Modifier.fillMaxWidth().sxCard(sx)) {
                     history.take(10).forEachIndexed { i, r ->
                         if (i > 0) DividerLine()
-                        HistoryRow(r)
+                        Box(Modifier.enterStagger(8 + i, clock)) { HistoryRow(r) }
                     }
                 }
             }
@@ -221,7 +226,7 @@ fun SpeedTab(contentPadding: PaddingValues) {
                 }
             }
         }
-    }
+    } }
 }
 
 private fun timeLabel(ms: Long): String {
@@ -278,15 +283,17 @@ private fun Gauge(value: Double, phase: SpeedPhase, onStart: () -> Unit) {
             }
         }
         Column(Modifier.align(Alignment.Center).offsetDp(0f, 28f), horizontalAlignment = Alignment.CenterHorizontally) {
+            val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
             Box(
-                Modifier.size(128.dp).clip(CircleShape)
+                Modifier.size(128.dp).pressScale(press, 0.93f).feedback(if (phase == SpeedPhase.DONE) phase else null, success = true).clip(CircleShape)
                     .background(Brush.radialGradient(listOf(color, androidx.compose.ui.graphics.lerp(color, Color.Black, 0.25f))))
-                    .sxClick(onStart),
+                    .sxClick(press, onStart),
                 contentAlignment = Alignment.Center,
             ) {
                 if (running) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        SText(mbps(value), size = 28.sp, weight = FontWeight.Bold, color = sx.onAccent, ltr = true)
+                        val shownMbps by rememberCountUp(value, fromZero = false)
+                        SText(mbps(shownMbps.toDouble()), size = 28.sp, weight = FontWeight.Bold, color = sx.onAccent, ltr = true)
                         SText(
                             when (phase) {
                                 SpeedPhase.FINDING -> "یافتن سرور"
@@ -307,9 +314,14 @@ private fun Gauge(value: Double, phase: SpeedPhase, onStart: () -> Unit) {
 
 private fun Modifier.offsetDp(x: Float, y: Float): Modifier = this.absoluteOffset(x.dp, y.dp)
 
+private fun wholeMs(v: Double?): String = v?.let { String.format(Locale.US, "%.0f", it) } ?: "—"
+
+/** One result tile; its number counts up to each new value (rememberCountUp). */
 @Composable
-private fun Metric(icon: ImageVector, label: String, value: String, unit: String, modifier: Modifier, tint: Color) {
+private fun Metric(icon: ImageVector, label: String, raw: Double?, format: (Double?) -> String, unit: String, modifier: Modifier, tint: Color) {
     val sx = LocalSx.current
+    val counted by rememberCountUp(raw ?: 0.0)
+    val value = if (raw == null) format(null) else format(counted.toDouble())
     Column(modifier.sxCard(sx).padding(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             SText(label, size = 13.sp, color = sx.textDim)
@@ -338,9 +350,14 @@ private fun InfoRow(label: String, value: String) {
 private fun HistoryChart(points: List<SpeedResult>) {
     val sx = LocalSx.current
     val upColor = Color(0xFF6AA8FF)
+    // The lines draw in from the newest end when the chart first shows (FULL / REDUCED).
+    val reveal by rememberCountUp(1.0)
     Box(Modifier.fillMaxWidth().height(150.dp).sxCard(sx).padding(16.dp)) {
         Canvas(Modifier.fillMaxSize()) {
             if (points.isEmpty()) return@Canvas
+            val r = reveal.coerceIn(0f, 1f)
+            // Time runs right (oldest) to left (newest), so the lines draw in from the right edge.
+            clipRect(left = size.width * (1f - r)) {
             val maxV = max(points.maxOf { max(it.downMbps, it.upMbps) }, 1.0)
             val n = points.size
             fun x(i: Int) = if (n == 1) size.width / 2 else size.width - i * size.width / (n - 1) // RTL: newest on the left
@@ -351,6 +368,7 @@ private fun HistoryChart(points: List<SpeedResult>) {
                 series.forEachIndexed { i, v -> if (i == 0) path.moveTo(x(i), y(v)) else path.lineTo(x(i), y(v)) }
                 drawPath(path, color, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round))
                 drawCircle(color, 4.dp.toPx(), Offset(x(n - 1), y(series.last())))
+            }
             }
         }
     }

@@ -1,5 +1,11 @@
 package com.uacspoofer.mobile.ui
 
+import com.uacspoofer.mobile.ui.shell.SxReveal
+
+import com.uacspoofer.mobile.ui.shell.selectPop
+import com.uacspoofer.mobile.ui.shell.enterStagger
+import com.uacspoofer.mobile.ui.shell.rememberEnterClock
+import com.uacspoofer.mobile.ui.shell.sheetEnter
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -1009,7 +1015,7 @@ private fun PowMtuChoiceSheet(
     ) {
         PowDirectional {
             Column(
-                modifier = Modifier
+                modifier = Modifier.sheetEnter()
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
                     .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 20.dp),
@@ -1022,10 +1028,12 @@ private fun PowMtuChoiceSheet(
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
                 )
-                choices.forEach { choice ->
+                val sheetClock = rememberEnterClock()
+                choices.forEachIndexed { choiceIndex, choice ->
                     val chosen = choice.id == selectedId
                     Row(
                         modifier = Modifier
+                            .enterStagger(choiceIndex + 1, sheetClock)
                             .fillMaxWidth()
                             .clip(PowShape)
                             .background(if (chosen) accent.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.03f))
@@ -1041,7 +1049,7 @@ private fun PowMtuChoiceSheet(
                             if (chosen) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
                             contentDescription = null,
                             tint = if (chosen) accent else UacColors.TextSecondary.copy(alpha = 0.7f),
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(20.dp).selectPop(chosen),
                         )
                         Column(
                             modifier = Modifier.weight(1f),
@@ -1223,7 +1231,7 @@ internal fun PowChoiceSheet(
     ) {
         PowDirectional {
             Column(
-                modifier = Modifier
+                modifier = Modifier.sheetEnter()
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
                     .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 20.dp),
@@ -1236,10 +1244,12 @@ internal fun PowChoiceSheet(
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
                 )
-                choices.forEach { choice ->
+                val sheetClock = rememberEnterClock()
+                choices.forEachIndexed { choiceIndex, choice ->
                     val chosen = choice.id == selectedId
                     Row(
                         modifier = Modifier
+                            .enterStagger(choiceIndex + 1, sheetClock)
                             .fillMaxWidth()
                             .clip(PowShape)
                             .background(if (chosen) accent.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.03f))
@@ -1258,7 +1268,7 @@ internal fun PowChoiceSheet(
                             if (chosen) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
                             contentDescription = null,
                             tint = if (chosen) accent else UacColors.TextSecondary.copy(alpha = 0.7f),
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(20.dp).selectPop(chosen),
                         )
                         Column(
                             modifier = Modifier.weight(1f),
@@ -1368,11 +1378,7 @@ internal fun PowButton(
 
 @Composable
 internal fun PowExpandBody(visible: Boolean, content: @Composable () -> Unit) {
-    AnimatedVisibility(
-        visible = visible,
-        enter = expandVertically() + fadeIn(),
-        exit = shrinkVertically() + fadeOut(),
-    ) {
+    SxReveal(visible) {
         Column {
             com.uacspoofer.mobile.ui.shell.RowDivider(inset = 0.dp)
             content()

@@ -153,7 +153,10 @@ internal fun LiveLogPage(onBack: () -> Unit) {
                         contentPadding = PaddingValues(10.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        items(visible, key = { it.id }, contentType = { "log" }) { LogLine(it) }
+                        items(visible, key = { it.id }, contentType = { "log" }) {
+                            // New lines fade in and existing ones slide to make room (layer placement only).
+                            Box(if (sx.anim != AnimLevel.OFF) Modifier.animateItem() else Modifier) { LogLine(it) }
+                        }
                     }
                 }
             }

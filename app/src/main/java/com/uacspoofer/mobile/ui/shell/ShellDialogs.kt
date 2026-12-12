@@ -100,10 +100,19 @@ internal fun SDialog(
                     .padding(horizontal = 18.dp, vertical = 28.dp),
                 contentAlignment = Alignment.Center,
             ) {
+                // FULL: the card pops in on a soft spring (92 % -> 100 %); REDUCED: fade; OFF: instant.
                 AnimatedVisibility(
                     visible = shown,
-                    enter = fadeIn(tween(170)) + scaleIn(tween(210, easing = FastOutSlowInEasing), initialScale = 0.96f),
-                    exit = fadeOut(tween(EXIT_MS)) + scaleOut(tween(EXIT_MS), targetScale = 0.98f),
+                    enter = when (sx.anim) {
+                        AnimLevel.OFF -> androidx.compose.animation.EnterTransition.None
+                        AnimLevel.REDUCED -> fadeIn(tween(140))
+                        AnimLevel.FULL -> fadeIn(tween(170)) + scaleIn(androidx.compose.animation.core.spring(dampingRatio = 0.72f, stiffness = 520f), initialScale = 0.92f)
+                    },
+                    exit = when (sx.anim) {
+                        AnimLevel.OFF -> androidx.compose.animation.ExitTransition.None
+                        AnimLevel.REDUCED -> fadeOut(tween(EXIT_MS))
+                        AnimLevel.FULL -> fadeOut(tween(EXIT_MS)) + scaleOut(tween(EXIT_MS), targetScale = 0.96f)
+                    },
                 ) {
                     Column(
                         panelModifier.widthIn(max = 440.dp)

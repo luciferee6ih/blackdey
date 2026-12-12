@@ -114,8 +114,10 @@ internal fun CleanIpScreen(onBack: () -> Unit) {
                     else EngineSecondaryButton("توقف") { job?.cancel(); job = null }
                 }
                 if (job != null && total > 0) {
-                    LinearProgressIndicator(progress = { done.toFloat() / total }, modifier = Modifier.fillMaxWidth())
-                    EngineBody("$done از $total")
+                    // Progress and the count ease to each new value (motion-level aware).
+                    val shownDone by com.uacspoofer.mobile.ui.shell.rememberCountUp(done.toDouble(), fromZero = false)
+                    LinearProgressIndicator(progress = { (shownDone / total).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+                    EngineBody("${shownDone.toInt()} از $total")
                 }
                 message?.let { EngineBody(it, color = UacColors.TextPrimary) }
             }

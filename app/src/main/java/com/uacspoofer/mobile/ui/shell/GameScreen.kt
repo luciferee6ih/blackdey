@@ -13,6 +13,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -233,7 +234,7 @@ internal fun GameScreen(onBack: () -> Unit) {
                     }
                     Icon(if (advanced) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, tint = sx.textDim)
                 }
-                AnimatedVisibility(advanced) {
+                SxReveal(advanced) {
                     Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         SText("DNSهای خودتان: «آی‌پی نام»، هر خط یکی", size = 12.5.sp, color = sx.textDim)
                         SField(userList, { userList = it.take(8_000) }, "1.2.3.4 My DNS", singleLine = false, ltr = true, minHeight = 72.dp)
@@ -259,16 +260,14 @@ internal fun GameScreen(onBack: () -> Unit) {
 private fun GameHero(on: Boolean, dnsName: String?, dnsMs: Long?, onToggle: () -> Unit) {
     val sx = LocalSx.current
     val ring by animateColorAsState(if (on) sx.good else sx.accent, tween(400), label = "game-ring")
-    val pulse = if (on && sx.anim == AnimLevel.FULL) {
-        val t = rememberInfiniteTransition(label = "game-pulse")
-        t.animateFloat(1f, 1.06f, infiniteRepeatable(tween(1_400, easing = LinearEasing), RepeatMode.Reverse), label = "game-scale").value
-    } else 1f
+    // Slow pulse while game mode is on: FULL only, app in front, read on the layer (no recomposition).
+    val pulse = rememberMotionLoop(enabled = on, periodMs = 1_400, easing = Motion.Breath, reverse = true, label = "game-pulse")
     Column(
         Modifier.fillMaxWidth().sxCard(sx, highlight = on).padding(vertical = 22.dp, horizontal = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
-            Modifier.size(116.dp).scale(pulse).clip(CircleShape)
+            Modifier.size(116.dp).graphicsLayer { val k = 1f + 0.06f * pulse.value; scaleX = k; scaleY = k }.feedback(on, success = true).clip(CircleShape)
                 .background(ring.copy(alpha = if (sx.light) 0.10f else 0.16f))
                 .border(3.dp, ring, CircleShape)
                 .sxClick(onToggle),
