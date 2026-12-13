@@ -137,8 +137,7 @@ internal fun SimorghShell(
     LaunchedEffect(Unit) { AddonNav.requests.collect { open(Route.ENGINE_ADDONS) } }
     val top = stack.lastOrNull()
     val rootContext = LocalContext.current
-    // Splash removed: the shell is "ready" immediately so it draws with no entry overlay.
-    val introDone = true
+    var introDone by rememberSaveable { mutableStateOf(false) }
     val tour = com.uacspoofer.mobile.ui.tour.rememberTourState()
     val tourNav = remember {
         com.uacspoofer.mobile.ui.tour.TourNav(
@@ -298,10 +297,12 @@ internal fun SimorghShell(
                     SText("برای خروج، دوباره «بازگشت» را بزنید", size = 13.sp)
                 }
             }
-            // Custom entry/splash removed (owner, 2026-12-13): the app opens straight to the
-            // normal screen. The guided tour is kept but is now user-initiated only (replay from
-            // Settings/Guide); it no longer auto-plays on first run — see rememberTourState.
             com.uacspoofer.mobile.ui.tour.OnboardingHost(tour, ready = introDone, nav = tourNav, modifier = Modifier.zIndex(20f))
+            if (!introDone) {
+                Box(Modifier.fillMaxSize().zIndex(30f)) {
+                    BlackdeyIntro(onDone = { introDone = true })
+                }
+            }
         }
     }
 }
