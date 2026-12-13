@@ -1296,12 +1296,13 @@ private fun LanShareEndpointPanel(
                 .clip(RoundedCornerShape(10.dp))
                 .background(Color.White.copy(alpha = if (ready) 0.08f else 0.04f))
                 .clickable(enabled = copyValue != null) {
-                    val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
-                        as android.content.ClipboardManager
-                    clipboard.setPrimaryClip(
-                        android.content.ClipData.newPlainText("Blackdey ${mode.proxyType}", copyValue),
-                    )
-                    copied = true
+                    copied = runCatching {
+                        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                            as android.content.ClipboardManager
+                        clipboard.setPrimaryClip(
+                            android.content.ClipData.newPlainText("Blackdey ${mode.proxyType}", copyValue),
+                        )
+                    }.isSuccess
                 }
                 .defaultMinSize(minHeight = 48.dp)
                 .padding(horizontal = 10.dp, vertical = 8.dp),
@@ -1747,10 +1748,13 @@ private fun CrashReportSettingsRow(showDivider: Boolean) {
                 hasReport = false
                 copied = false
             } else {
-                context.getSystemService(ClipboardManager::class.java)
-                    ?.setPrimaryClip(ClipData.newPlainText("Blackdey crash report", payload))
+                // Some phones refuse large or background clips; never crash the settings page for it.
+                val ok = runCatching {
+                    context.getSystemService(ClipboardManager::class.java)
+                        ?.setPrimaryClip(ClipData.newPlainText("Blackdey crash report", payload))
+                }.isSuccess
                 hasReport = true
-                copied = true
+                copied = ok
             }
         },
     )
