@@ -102,7 +102,10 @@ class TourState internal constructor(private val appContext: Context, firstRun: 
 @Composable
 fun rememberTourState(): TourState {
     val context = LocalContext.current
-    return remember(context) { TourState(context.applicationContext, !TourPrefs.isDone(context)) }
+    // Custom entry/splash/first-run flow removed (owner, 2026-12-13): never auto-start the
+    // welcome/tour on launch, so the app opens straight to the normal screen. The tour is still
+    // available on demand via TourState.replay()/TourBus (Settings / Guide tab).
+    return remember(context) { TourState(context.applicationContext, firstRun = false) }
 }
 
 /** How the tour moves the shell: which bottom tab shows and which full-screen pages are open. */
