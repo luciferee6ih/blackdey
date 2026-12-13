@@ -9,7 +9,11 @@ internal object PowTunRelayConfig {
     const val FAKE_NET = "100.64.0.0"
     const val FAKE_MASK = "255.192.0.0"
     // Isolated to PoW — does not affect TorTunRelayConfig (its own yaml is untouched).
-    const val CONNECT_TIMEOUT_MS = 2_000
+    // hev's connect-timeout covers the whole SOCKS5 handshake, i.e. until the upstream (WARP's
+    // SOCKS, or the connect-only relay that itself waits up to 6 s for Psiphon) answers the
+    // CONNECT. 2 s dropped every connection whose remote dial over WARP/Psiphon took longer,
+    // which on lossy Iranian mobile links is many of them.
+    const val CONNECT_TIMEOUT_MS = 10_000
     const val TCP_BUFFER_SIZE = 262_144
     const val UDP_TIMEOUT_MS = 20_000
     // hev mapdns: LRU of name -> fake IP. The answer TTL is fixed at 1s inside

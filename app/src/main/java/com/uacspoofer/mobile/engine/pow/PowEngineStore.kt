@@ -144,6 +144,7 @@ class PowEngineStore private constructor(context: Context) {
             .putString(KEY_MASQUE_IP_VERSION, validated.masqueIpVersion)
             .putBoolean(KEY_SMART_SNI, validated.smartSni)
             .putString(KEY_CUSTOM_SNIS, validated.customSnis)
+            .putString(KEY_MASQUE_OVERRIDES, validated.masqueOverrides.encode())
             .apply()
         AppLogRepository.powLogcatMirror = validated.logcatMirror
         mutableSettings.value = validated
@@ -283,6 +284,7 @@ class PowEngineStore private constructor(context: Context) {
         masqueIpVersion = prefs.getString(KEY_MASQUE_IP_VERSION, PowEngineSettings.MASQUE_IP_AUTO).orEmpty(),
         smartSni = prefs.getBoolean(KEY_SMART_SNI, true),
         customSnis = prefs.getString(KEY_CUSTOM_SNIS, "").orEmpty(),
+        masqueOverrides = MasqueOverrides.decode(prefs.getString(KEY_MASQUE_OVERRIDES, null)),
     ).validated()
 
     private fun readLastConnect(): PowLastConnect {
@@ -335,6 +337,8 @@ class PowEngineStore private constructor(context: Context) {
         private const val KEY_MASQUE_IP_VERSION = "adv_masque_ip_version"
         private const val KEY_SMART_SNI = "smart_sni"
         private const val KEY_CUSTOM_SNIS = "custom_snis"
+        /** Firewall domain per operator + custom gateway for MASQUE (key=value lines). */
+        private const val KEY_MASQUE_OVERRIDES = "masque_overrides_v1"
         private const val KEY_LAST_PROTOCOL = "last_connect_protocol"
         private const val KEY_LAST_TRANSPORT = "last_connect_transport"
         private const val KEY_LAST_IP = "last_connect_ip"

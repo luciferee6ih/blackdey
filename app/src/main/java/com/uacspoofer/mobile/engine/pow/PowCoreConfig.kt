@@ -119,6 +119,7 @@ object PowCoreConfig {
             put("gateway", false)
         }.toString()
         val learnedSni = sniOverride ?: smartSniFromStore(context, protocol, settings, plan)
+        val firewallSni = if (protocol == "masque") MasqueOverrideRuntime.firewallSni(context, settings) else null
         return attachConnectSni(
             json = baseJson,
             protocol = protocol,
@@ -126,6 +127,7 @@ object PowCoreConfig {
             plan = plan,
             capabilitySupported = AetherCapabilities.supportsConnectSni(context),
             learnedSni = learnedSni,
+            firewallSni = firewallSni,
         )
     }
 
@@ -140,8 +142,14 @@ object PowCoreConfig {
         plan: PowOuterPlan,
         capabilitySupported: Boolean,
         learnedSni: String?,
+        firewallSni: String? = null,
     ): String? {
         if (!capabilitySupported) return null
+        // The user's firewall domain for this operator wins on every MASQUE transport.
+        if (protocol == "masque") {
+            val user = firewallSni?.let { MasqueInputs.normalizeSni(it) }?.takeIf { it.isNotEmpty() }
+            if (user != null) return user.takeIf { it != SmartSniCandidates.DEFAULT_SNI }
+        }
         if (!isMasqueH2(protocol, settings, plan)) return null
         val valid = settings.validated()
         // Manual mode: smart SNI off + the user's own list -> their first SNI, no scan.
@@ -162,8 +170,9 @@ object PowCoreConfig {
         plan: PowOuterPlan,
         capabilitySupported: Boolean,
         learnedSni: String?,
+        firewallSni: String? = null,
     ): String {
-        val sni = resolveConnectSni(protocol, settings, plan, capabilitySupported, learnedSni)
+        val sni = resolveConnectSni(protocol, settings, plan, capabilitySupported, learnedSni, firewallSni)
             ?: return json
         val trimmed = json.trimEnd()
         if (!trimmed.endsWith("}")) return json
@@ -193,6 +202,8 @@ object PowCoreConfig {
         if (!valid.smartSni) return null
         val plan = outerPlan(valid, mci)
         if (!isMasqueH2(protocol, valid, plan)) return null
+        // A firewall domain set by the user replaces the scan.
+        if (MasqueOverrideRuntime.firewallSni(context, valid) != null) return null
         if (!AetherCapabilities.supportsConnectSni(context)) return null
         val store = SmartSniStore.get(context)
         store.freshSni(context)?.let { return it }
@@ -272,6 +283,8 @@ object PowCoreConfig {
         if (!valid.smartSni) return null
         val plan = outerPlan(valid, mci)
         if (!isMasqueH2(protocol, valid, plan)) return null
+        // A firewall domain set by the user replaces the scan.
+        if (MasqueOverrideRuntime.firewallSni(context, valid) != null) return null
         if (!AetherCapabilities.supportsConnectSni(context)) return null
         val netKey = PowNetworkScoreboard.networkKey(context)
         val store = SmartSniStore.get(context)
