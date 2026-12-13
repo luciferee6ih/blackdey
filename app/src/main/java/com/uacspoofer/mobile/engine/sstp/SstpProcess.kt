@@ -5,6 +5,9 @@ import com.uacspoofer.mobile.engine.addon.NativeBins
 
 import android.content.Context
 import android.os.SystemClock
+import com.uacspoofer.mobile.engine.firewall.EngineFirewallRuntime
+import com.uacspoofer.mobile.engine.firewall.FirewallEngine
+import com.uacspoofer.mobile.engine.firewall.ManualFirewallInject
 import com.uacspoofer.mobile.logging.AppLogRepository
 import com.uacspoofer.mobile.logging.LogSource
 import java.io.File
@@ -75,12 +78,17 @@ internal class SstpProcess private constructor(
                 throw SstpMissingException()
             }
             val port = pickFreeLoopbackPort()
-            val args = SstpArgs.build(server, settings, port)
+            // Manual firewall (SSTP card): SNI and / or a fixed server address.
+            val (dialServer, dialSettings) = EngineFirewallRuntime.applied(context, FirewallEngine.SSTP)?.let { fw ->
+                val (host, fwPort, sni) = ManualFirewallInject.sstp(server.host, server.port, settings.sni, fw)
+                server.copy(host = host, port = fwPort) to settings.copy(sni = sni)
+            } ?: (server to settings)
+            val args = SstpArgs.build(dialServer, dialSettings, port)
             val work = File(context.applicationContext.filesDir, "sstp").apply { mkdirs() }
 
             AppLogRepository.info(
                 LogSource.PROXY,
-                "$LOG_TAG starting on 127.0.0.1:$port (server=${server.address}, fp=${settings.fingerprint.ifBlank { "default" }})",
+                "$LOG_TAG starting on 127.0.0.1:$port (server=${dialServer.address}, fp=${dialSettings.fingerprint.ifBlank { "default" }})",
             )
             // Bundled / add-on binary: exec'd as before; downloaded engine: runs in an engine host.
             val proc = try {

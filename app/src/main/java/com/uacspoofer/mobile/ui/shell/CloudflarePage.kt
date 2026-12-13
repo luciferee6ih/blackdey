@@ -463,6 +463,8 @@ internal fun CloudflarePage(onBack: () -> Unit, onConnect: () -> Unit) {
             }
         }
 
+        item(key = "manual-fw") { ManualFirewallSection(com.uacspoofer.mobile.engine.firewall.FirewallEngine.CLOUDFLARE) }
+
         if (status.phase != CfPhase.IDLE && status.detail.isNotBlank()) {
             item(key = "status") {
                 SNote(status.detail, tone = if (status.phase == CfPhase.FAILED) sx.bad else sx.accent)

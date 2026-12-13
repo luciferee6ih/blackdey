@@ -53,9 +53,9 @@ class ChainEngineProber(context: Context) : EngineProber {
             ChainInner.SNOWFLAKE -> SnowflakeInnerLeg(app, log)
             ChainInner.DNSTT -> DnsttInnerLeg(app, log)
             ChainInner.UNBOUNDED -> UnboundedInnerLeg(app, log)
-            ChainInner.DONATED_QUIC -> SingBoxInnerLeg(app, "Hysteria2/TUIC", "libfoxybox.so", { DonatedQuicSource.candidates(app) }, { cfg -> listOf("run", "-c", cfg, "-D", File(cfg).parent.orEmpty(), "--disable-color") }, log)
+            ChainInner.DONATED_QUIC -> SingBoxInnerLeg(app, "Hysteria2/TUIC", "libfoxybox.so", { DonatedQuicSource.candidates(app) }, { cfg -> listOf("run", "-c", cfg, "-D", File(cfg).parent.orEmpty(), "--disable-color") }, log, firewall = com.uacspoofer.mobile.engine.firewall.FirewallEngine.QUIC)
             ChainInner.V2 -> com.uacspoofer.mobile.engine.chain.legs.V2InnerLeg(app, log)
-            ChainInner.LANTERN -> SingBoxInnerLeg(app, "Lantern", "liblantern.so", { LanternConfigs.candidates(CoreInputStore.get(app).of(EngineMode.LANTERN).items) }, { cfg -> listOf("run", "--config", cfg, "--geo-city-url=", "--geo-isp-url=") }, log)
+            ChainInner.LANTERN -> SingBoxInnerLeg(app, "Lantern", "liblantern.so", { LanternConfigs.candidates(CoreInputStore.get(app).of(EngineMode.LANTERN).items) }, { cfg -> listOf("run", "--config", cfg, "--geo-city-url=", "--geo-isp-url=") }, log, firewall = com.uacspoofer.mobile.engine.firewall.FirewallEngine.LANTERN)
             ChainInner.PSIPHON, ChainInner.GEPH, ChainInner.URNETWORK -> return@withContext null
         }
         val store = ChainStore.get(app)

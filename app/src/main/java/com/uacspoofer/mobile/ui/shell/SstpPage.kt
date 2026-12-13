@@ -213,6 +213,8 @@ internal fun SstpPage(onBack: () -> Unit, onConnect: () -> Unit) {
             }
         }
 
+        item(key = "manual-fw") { ManualFirewallSection(com.uacspoofer.mobile.engine.firewall.FirewallEngine.SSTP) }
+
         if (status.phase != SstpPhase.IDLE && status.detail.isNotBlank()) {
             item(key = "status") {
                 SNote(status.detail, tone = if (status.phase == SstpPhase.FAILED) sx.bad else sx.accent)

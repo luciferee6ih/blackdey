@@ -3,6 +3,9 @@ package com.uacspoofer.mobile.engine.direct
 import android.content.Context
 import android.net.VpnService
 import android.os.SystemClock
+import com.uacspoofer.mobile.engine.firewall.EngineFirewallRuntime
+import com.uacspoofer.mobile.engine.firewall.FirewallEngine
+import com.uacspoofer.mobile.engine.firewall.ManualFirewallInject
 import com.uacspoofer.mobile.engine.pow.PowCoreConfig
 import com.uacspoofer.mobile.logging.AppLogRepository
 import com.uacspoofer.mobile.logging.LogSource
@@ -100,7 +103,7 @@ internal class DirectWireGuard(private val service: VpnService) {
         val directory = File(service.filesDir, "direct-wireguard")
         check(directory.isDirectory || directory.mkdirs()) { "Could not create the WireGuard identity directory" }
         val carrier = File(directory, "carrier.toml")
-        val config = JSONObject()
+        val baseConfig = JSONObject()
             .put("config_path", File(compatibilityProfile ?: directory, "carrier.toml").absolutePath)
             .put("masque_config_path", if (compatibility) carrier.absolutePath else null)
             .put("wireguard_config_path", File(directory, "wireguard.toml").absolutePath)
@@ -114,6 +117,9 @@ internal class DirectWireGuard(private val service: VpnService) {
             .put("api_camo", "auto")
             .put("log_level", "info")
             .toString()
+        // Manual firewall (DIRECT card): the carrier's TLS name (`connect_sni`, the same field WARP uses).
+        val config = EngineFirewallRuntime.applied(service, FirewallEngine.DIRECT)
+            ?.let { ManualFirewallInject.directJson(baseConfig, it) } ?: baseConfig
         awaitPreviousWorker()
         val (task, previousLog) = synchronized(this) {
             check(worker?.isAlive != true) { "Previous Direct WireGuard session is still stopping" }

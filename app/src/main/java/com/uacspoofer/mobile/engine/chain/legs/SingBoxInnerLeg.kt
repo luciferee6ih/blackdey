@@ -3,6 +3,8 @@ package com.uacspoofer.mobile.engine.chain.legs
 import android.content.Context
 import com.uacspoofer.mobile.engine.chain.InnerAttempt
 import com.uacspoofer.mobile.engine.chain.InnerLeg
+import com.uacspoofer.mobile.engine.firewall.EngineFirewallRuntime
+import com.uacspoofer.mobile.engine.firewall.FirewallEngine
 import com.uacspoofer.mobile.engine.singbox.SingBoxRunConfig
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -25,6 +27,8 @@ internal class SingBoxInnerLeg(
     private val log: (String) -> Unit,
     /** Tag of the loopback SOCKS inbound; null = untagged (see [SingBoxRunConfig.build]). */
     private val inboundTag: String? = "socks-in",
+    /** Manual firewall card whose SNI / address applies to each outbound; null for none. */
+    private val firewall: FirewallEngine? = null,
 ) : InnerLeg {
     private var core: CoreProcess? = null
     private var configFile: File? = null
@@ -36,7 +40,9 @@ internal class SingBoxInnerLeg(
         val c = list.firstOrNull { it.key == attempt.key } ?: error("unknown $name attempt")
         val dir = CoreProcess.workDir(context, name.lowercase().filter { it.isLetterOrDigit() })
         val file = File(dir, "run.json").apply {
-            writeText(SingBoxRunConfig.build(port, c.found, inboundTag = inboundTag))
+            val found = if (firewall == null) c.found
+                else c.found.copy(outbound = EngineFirewallRuntime.singBoxOutbound(context, firewall, c.found.outbound, log))
+            writeText(SingBoxRunConfig.build(port, found, inboundTag = inboundTag))
             setReadable(false, false)
             setReadable(true, true)
         }

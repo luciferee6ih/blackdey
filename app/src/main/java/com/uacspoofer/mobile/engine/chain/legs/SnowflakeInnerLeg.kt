@@ -8,6 +8,9 @@ import com.uacspoofer.mobile.engine.EngineMode
 import com.uacspoofer.mobile.engine.chain.CoreInputStore
 import com.uacspoofer.mobile.engine.chain.InnerAttempt
 import com.uacspoofer.mobile.engine.chain.InnerLeg
+import com.uacspoofer.mobile.engine.firewall.EngineFirewallRuntime
+import com.uacspoofer.mobile.engine.firewall.FirewallEngine
+import com.uacspoofer.mobile.engine.firewall.ManualFirewallInject
 import com.uacspoofer.mobile.engine.snowflake.SnowflakeTorrc
 import com.uacspoofer.mobile.engine.tor.TorDaemon
 import java.io.File
@@ -52,7 +55,10 @@ internal class SnowflakeInnerLeg(
             startHostedTransport(dir, ptLog)
         } else null
         val rc = File(dir, "torrc").apply {
-            writeText(SnowflakeTorrc.render(data.absolutePath, port, listOfNotNull(plugin?.absolutePath), plan.bridges, ptLog.absolutePath, ptSocks))
+            // Manual firewall (Snowflake card): the broker front domain on every bridge line.
+            val bridges = EngineFirewallRuntime.applied(context, FirewallEngine.SNOWFLAKE, log)?.sni
+                ?.let { front -> plan.bridges.map { ManualFirewallInject.snowflakeLine(it, front) } } ?: plan.bridges
+            writeText(SnowflakeTorrc.render(data.absolutePath, port, listOfNotNull(plugin?.absolutePath), bridges, ptLog.absolutePath, ptSocks))
         }
         percent = 0
         lastWarn = ""

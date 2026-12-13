@@ -125,6 +125,7 @@ internal fun DirectSettingsScreen(onBack: () -> Unit, unlocked: Boolean, onUnloc
                 )
             }
             item { com.uacspoofer.mobile.ui.shell.NullDpiDirectSection() }
+            item { com.uacspoofer.mobile.ui.shell.ManualFirewallSection(com.uacspoofer.mobile.engine.firewall.FirewallEngine.DIRECT) }
             item {
                 PowCard {
                     val actionLabel = if (advancedOpen) homeText("Collapse", "جمع کردن") else homeText("Expand", "باز کردن")

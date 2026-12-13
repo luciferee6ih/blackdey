@@ -280,6 +280,8 @@ internal fun OperaPage(onBack: () -> Unit, onConnect: () -> Unit) {
             }
         }
 
+        item(key = "manual-fw") { ManualFirewallSection(com.uacspoofer.mobile.engine.firewall.FirewallEngine.OPERA) }
+
         if (status.phase != OperaPhase.IDLE && status.detail.isNotBlank()) {
             item(key = "status") {
                 SNote(

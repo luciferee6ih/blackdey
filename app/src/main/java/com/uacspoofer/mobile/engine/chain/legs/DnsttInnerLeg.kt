@@ -7,6 +7,9 @@ import com.uacspoofer.mobile.engine.chain.CoreInputStore
 import com.uacspoofer.mobile.engine.chain.InnerAttempt
 import com.uacspoofer.mobile.engine.chain.InnerLeg
 import com.uacspoofer.mobile.engine.dnstt.DnsttSettings
+import com.uacspoofer.mobile.engine.firewall.EngineFirewallRuntime
+import com.uacspoofer.mobile.engine.firewall.FirewallEngine
+import com.uacspoofer.mobile.engine.firewall.ManualFirewallInject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -33,7 +36,11 @@ internal class DnsttInnerLeg(
         val domain = inputs.field(DnsttSettings.FIELD_DOMAIN)
         val pubkey = inputs.field(DnsttSettings.FIELD_PUBKEY)
         DnsttSettings.problem(domain, pubkey)?.let { error(it) }
-        val resolver = DnsttSettings.resolverArgs(inputs.field(DnsttSettings.FIELD_RESOLVER), systemDns())
+        // Manual firewall (DNS tunnel card): the resolver's address, keeping the scheme the user chose.
+        val resolverSetting = EngineFirewallRuntime.applied(context, FirewallEngine.DNSTT, log)
+            ?.let { ManualFirewallInject.dnsttResolver(inputs.field(DnsttSettings.FIELD_RESOLVER), it) }
+            ?: inputs.field(DnsttSettings.FIELD_RESOLVER)
+        val resolver = DnsttSettings.resolverArgs(resolverSetting, systemDns())
             ?: run {
                 log("dnstt: no usable resolver (setting \"${inputs.field(DnsttSettings.FIELD_RESOLVER).take(60)}\", phone DNS unknown)")
                 error("no DNS resolver to use")

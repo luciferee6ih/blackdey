@@ -1,5 +1,8 @@
 ﻿package com.uacspoofer.mobile.engine.tor
 
+import com.uacspoofer.mobile.engine.firewall.EngineFirewallRuntime
+import com.uacspoofer.mobile.engine.firewall.FirewallEngine
+import com.uacspoofer.mobile.engine.firewall.ManualFirewallInject
 import com.uacspoofer.mobile.runtime.startTracked
 import android.content.Context
 import android.os.Build
@@ -89,7 +92,7 @@ class TorDaemon(context: Context) {
     ): Boolean = withContext(Dispatchers.IO) {
         val lines = noticeLines
         if (!isRunning() || lines == null) return@withContext false
-        val torrcLines = bridges.map { it.torrcLine().removePrefix("Bridge ").trim() }
+        val torrcLines = firewallBridges(bridges).map { it.torrcLine().removePrefix("Bridge ").trim() }
         if (!TorControlClient.setBridges(lastControlPort, lastControlSocket, torrcLines)) return@withContext false
         AppLogRepository.info(LogSource.TOR, "Swapped ${bridges.size} WebTunnel bridge(s) via control port (no restart)")
         lines.clear()
@@ -101,6 +104,13 @@ class TorDaemon(context: Context) {
             throw error
         }
         true
+    }
+
+    /** Manual firewall (Tor card): `servername=` (TLS SNI of the webtunnel client) on every bridge. */
+    private fun firewallBridges(bridges: List<WebTunnelBridge>): List<WebTunnelBridge> {
+        if (bridges.isEmpty()) return bridges
+        val sni = EngineFirewallRuntime.applied(appContext, FirewallEngine.TOR)?.sni ?: return bridges
+        return bridges.map { it.copy(raw = ManualFirewallInject.webTunnelLine(it.raw.removePrefix("Bridge ").trim(), sni)) }
     }
 
     fun locateTorBinary(): File? = installedOrNative("tor", "libtor.so")
@@ -166,7 +176,7 @@ class TorDaemon(context: Context) {
                 settings = settings,
                 dataDirectory = dataDir,
                 webtunnelPlugin = plugin,
-                bridges = bridges,
+                bridges = firewallBridges(bridges),
                 pluginExecTokens = plugin?.let { listOf(it.absolutePath) },
                 noticeLog = noticeLog,
                 geoIpFile = geoIp?.geoip,

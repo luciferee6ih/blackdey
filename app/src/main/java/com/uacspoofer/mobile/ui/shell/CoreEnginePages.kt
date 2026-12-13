@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.uacspoofer.mobile.engine.EngineMode
 import com.uacspoofer.mobile.engine.dnstt.DnsttSettings
+import com.uacspoofer.mobile.engine.firewall.FirewallEngine
 import com.uacspoofer.mobile.engine.donated.DonatedQuic
 import com.uacspoofer.mobile.engine.chain.legs.SnowflakeInnerLeg
 import com.uacspoofer.mobile.engine.lantern.LanternConfigs
@@ -119,4 +120,18 @@ internal fun LazyListScope.coreEngineInputs(mode: EngineMode) {
         }
         else -> Unit
     }
+    manualFirewallFor(mode)?.let { engine -> item(key = "manual-fw") { ManualFirewallSection(engine) } }
+}
+
+/** The manual firewall card a chain / single-core page shows; null where the engine cannot take one. */
+internal fun manualFirewallFor(mode: EngineMode): FirewallEngine? = when (mode) {
+    EngineMode.V2 -> FirewallEngine.V2
+    EngineMode.DONATED_QUIC -> FirewallEngine.QUIC
+    EngineMode.LANTERN -> FirewallEngine.LANTERN
+    EngineMode.SNOWFLAKE -> FirewallEngine.SNOWFLAKE
+    EngineMode.DNSTT -> FirewallEngine.DNSTT
+    // Chains: the card of the leg that speaks TLS (WARP's MASQUE outer leg, Tor's WebTunnel bridges).
+    EngineMode.WARP_PSIPHON -> FirewallEngine.MASQUE
+    EngineMode.DIRECT_TOR -> FirewallEngine.TOR
+    else -> null
 }

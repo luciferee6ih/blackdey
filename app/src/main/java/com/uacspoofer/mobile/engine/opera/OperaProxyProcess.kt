@@ -4,6 +4,9 @@ import com.uacspoofer.mobile.engine.addon.NativeBins
 
 import android.content.Context
 import com.uacspoofer.mobile.engine.chain.legs.CoreProcess
+import com.uacspoofer.mobile.engine.firewall.EngineFirewallRuntime
+import com.uacspoofer.mobile.engine.firewall.FirewallEngine
+import com.uacspoofer.mobile.engine.firewall.ManualFirewallInject
 import com.uacspoofer.mobile.logging.AppLogRepository
 import com.uacspoofer.mobile.logging.LogSource
 import java.io.File
@@ -66,11 +69,14 @@ internal class OperaProxyProcess private constructor(
                 AppLogRepository.error(LogSource.PROXY, "$LOG_TAG opera-proxy binary not bundled")
                 throw OperaProxyMissingException()
             }
-            val args = OperaProxyArgs.build(
+            val baseArgs = OperaProxyArgs.build(
                 settings = settings,
                 bindPort = bindPort,
                 upstreamSocksPort = upstreamSocksPort,
             )
+            // Manual firewall (Opera card): -fake-SNI and -override-proxy-address.
+            val args = EngineFirewallRuntime.applied(context, FirewallEngine.OPERA)
+                ?.let { ManualFirewallInject.operaArgs(baseArgs, it) } ?: baseArgs
             val country = OperaProxySettings.normalizeCountry(settings.country)
             AppLogRepository.info(
                 LogSource.PROXY,

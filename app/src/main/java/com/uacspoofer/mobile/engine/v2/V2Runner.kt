@@ -2,6 +2,9 @@ package com.uacspoofer.mobile.engine.v2
 
 import android.content.Context
 import com.uacspoofer.mobile.engine.chain.legs.CoreProcess
+import com.uacspoofer.mobile.engine.firewall.EngineFirewallRuntime
+import com.uacspoofer.mobile.engine.firewall.FirewallEngine
+import com.uacspoofer.mobile.engine.firewall.ManualFirewallInject
 import com.uacspoofer.mobile.engine.foxy.FoxyIranRules
 import com.uacspoofer.mobile.engine.wireguard.WgProbe
 import java.io.File
@@ -35,8 +38,11 @@ internal class V2Runner(
         testPorts: Map<String, Int> = emptyMap(),
     ): V2Plan = withContext(Dispatchers.IO) {
         val ruleSet = if (settings.iranDirect) FoxyIranRules.build(context) else null
+        // Manual firewall (V2 card): SNI / fixed address on every config of this run.
+        val firewall = EngineFirewallRuntime.applied(context, FirewallEngine.V2, log)
+        val runNodes = if (firewall == null) nodes else nodes.map { ManualFirewallInject.v2Node(it, firewall) }
         val plan = V2Config.build(
-            nodes, settings, caps, entryPort, group,
+            runNodes, settings, caps, entryPort, group,
             freePort = { WgProbe.freePort() }, testPorts = testPorts, iranRuleSet = ruleSet,
         )
         try {

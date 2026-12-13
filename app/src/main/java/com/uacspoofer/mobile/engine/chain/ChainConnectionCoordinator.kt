@@ -120,11 +120,11 @@ internal class ChainConnectionCoordinator(private val service: VpnService) {
                 ChainInner.GEPH -> throw ChainMissingException("Geph cannot dial through a local proxy")
                 ChainInner.SNOWFLAKE -> SnowflakeInnerLeg(app, legLog)
                 ChainInner.DNSTT -> DnsttInnerLeg(app, legLog)
-                ChainInner.DONATED_QUIC -> SingBoxInnerLeg(app, "Hysteria2/TUIC", "libfoxybox.so", { DonatedQuicSource.candidates(app) }, { cfg -> listOf("run", "-c", cfg, "-D", File(cfg).parent.orEmpty(), "--disable-color") }, legLog)
+                ChainInner.DONATED_QUIC -> SingBoxInnerLeg(app, "Hysteria2/TUIC", "libfoxybox.so", { DonatedQuicSource.candidates(app) }, { cfg -> listOf("run", "-c", cfg, "-D", File(cfg).parent.orEmpty(), "--disable-color") }, legLog, firewall = com.uacspoofer.mobile.engine.firewall.FirewallEngine.QUIC)
                 ChainInner.UNBOUNDED -> UnboundedInnerLeg(app, legLog)
                 ChainInner.URNETWORK -> com.uacspoofer.mobile.engine.chain.legs.UrnetworkInnerLeg(app, legLog)
                 ChainInner.V2 -> com.uacspoofer.mobile.engine.chain.legs.V2InnerLeg(app, legLog)
-                ChainInner.LANTERN -> SingBoxInnerLeg(app, "Lantern", "liblantern.so", { LanternConfigs.candidates(CoreInputStore.get(app).of(EngineMode.LANTERN).items) }, { cfg -> listOf("run", "--config", cfg, "--geo-city-url=", "--geo-isp-url=") }, legLog, inboundTag = null)
+                ChainInner.LANTERN -> SingBoxInnerLeg(app, "Lantern", "liblantern.so", { LanternConfigs.candidates(CoreInputStore.get(app).of(EngineMode.LANTERN).items) }, { cfg -> listOf("run", "--config", cfg, "--geo-city-url=", "--geo-isp-url=") }, legLog, inboundTag = null, firewall = com.uacspoofer.mobile.engine.firewall.FirewallEngine.LANTERN)
             }
             outer = o
             inner = i

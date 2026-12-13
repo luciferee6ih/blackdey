@@ -1,5 +1,8 @@
 package com.uacspoofer.mobile.engine.cloudflare
 
+import com.uacspoofer.mobile.engine.firewall.EngineFirewallRuntime
+import com.uacspoofer.mobile.engine.firewall.FirewallEngine
+import com.uacspoofer.mobile.engine.firewall.ManualFirewallInject
 import com.uacspoofer.mobile.runtime.startTracked
 import android.net.VpnService
 import android.os.ParcelFileDescriptor
@@ -69,6 +72,13 @@ internal class CfConnectionCoordinator(private val service: VpnService) {
         val modeLabel: String,
     )
 
+    /** Manual firewall (Cloudflare card): TLS server name and the fixed address as the only clean IP. */
+    private fun withManualFirewall(settings: CfEngineSettings): CfEngineSettings {
+        val fw = EngineFirewallRuntime.applied(app, FirewallEngine.CLOUDFLARE) ?: return settings
+        val (sni, cleanIps, ports) = ManualFirewallInject.cloudflare(settings.sni, settings.cleanIps, settings.ports, CfEngineSettings.HTTPS_PORTS, fw)
+        return settings.copy(sni = sni, cleanIps = cleanIps, ports = ports)
+    }
+
     fun socksPort(): Int = session?.frontPort ?: 0
 
     fun isRunning(): Boolean {
@@ -104,7 +114,7 @@ internal class CfConnectionCoordinator(private val service: VpnService) {
     ) = withContext(Dispatchers.IO) {
         opMutex.withLock {
             stopLocked()
-            val prefs = CfEngineSettings.load(app)
+            val prefs = withManualFirewall(CfEngineSettings.load(app))
             val proxyMode = settings.connectionMode == CONNECTION_MODE_PROXY
             val iranDirect = runCatching { NetworkGuardStore.get(app).snapshot().iranDirect }.getOrDefault(false)
             val label = buildLabel(prefs)
