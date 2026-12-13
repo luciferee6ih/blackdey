@@ -32,18 +32,18 @@ object AppIconSwitcher {
         if (prefs.getBoolean(KEY_RESET, false)) return
         val pm = app.packageManager
         try {
-            // Default entry first, so the app never has zero launcher entries.
-            pm.setComponentEnabledSetting(
-                ComponentName(app.packageName, NAMESPACE + DEFAULT_ALIAS),
-                PackageManager.COMPONENT_ENABLED_STATE_DEFAULT,
-                PackageManager.DONT_KILL_APP,
-            )
-            OLD_ALIASES.forEach { alias ->
-                pm.setComponentEnabledSetting(
-                    ComponentName(app.packageName, NAMESPACE + alias),
-                    PackageManager.COMPONENT_ENABLED_STATE_DEFAULT,
-                    PackageManager.DONT_KILL_APP,
-                )
+            // Only aliases an older build actually switched are touched: on most phones nothing
+            // was ever changed, and any launcher-entry change can make some launchers drop the
+            // task. Default entry first, so the app never has zero launcher entries.
+            (listOf(DEFAULT_ALIAS) + OLD_ALIASES).forEach { alias ->
+                val component = ComponentName(app.packageName, NAMESPACE + alias)
+                if (pm.getComponentEnabledSetting(component) != PackageManager.COMPONENT_ENABLED_STATE_DEFAULT) {
+                    pm.setComponentEnabledSetting(
+                        component,
+                        PackageManager.COMPONENT_ENABLED_STATE_DEFAULT,
+                        PackageManager.DONT_KILL_APP,
+                    )
+                }
             }
             prefs.edit().remove(KEY_PENDING).putBoolean(KEY_RESET, true).apply()
         } catch (e: RuntimeException) {
