@@ -76,7 +76,7 @@ object SettingsBackup {
 
     fun suggestedFileName(): String {
         val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
-        return "SMG-backup-$stamp.json"
+        return "Blackdey-backup-$stamp.json"
     }
 
     fun exportJson(context: Context): String = exportDocument(context).toString(2)
