@@ -1,7 +1,7 @@
 name: Build APK
 on:
   push:
-    branches: [main]
+    branches: [main, ci-fix]
     tags: ['v*']
   workflow_dispatch:
 concurrency:
@@ -215,6 +215,24 @@ jobs:
       # add-on APKs (ci/build-addons.sh); JNI libraries and the core engines stay in the base APK.
       - name: Move add-on engines out of the base APK
         run: bash ci/build-addons.sh stash "$RUNNER_TEMP/addon-libs"
+      - name: Unit tests
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:testDebugUnitTest --no-daemon --continue
+      - name: Unit test totals
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          t = f = e = s = 0
+          for p in glob.glob('app/build/test-results/testDebugUnitTest/*.xml'):
+              r = ET.parse(p).getroot()
+              t += int(r.get('tests', 0)); f += int(r.get('failures', 0)); e += int(r.get('errors', 0)); s += int(r.get('skipped', 0))
+              for c in r.iter('testcase'):
+                  for bad in list(c.findall('failure')) + list(c.findall('error')):
+                      print(f"FAILED {c.get('classname')}.{c.get('name')}: {(bad.get('message') or '')[:300]}")
+          print(f"UNIT TESTS total={t} failed={f} errors={e} skipped={s} passed={t-f-e-s}")
+          PY
       - name: Assemble release
         env:
           SIGNING_PROPERTIES: ${{ runner.temp }}/signing/signing.properties

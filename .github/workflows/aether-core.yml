@@ -4,14 +4,6 @@ name: Build Aether Core
 # packages, checks each one carries what the app relies on, and uploads them as one artifact.
 # Copy the artifact into app/src/main/jniLibs/<abi>/ and commit; nothing here commits or releases.
 on:
-  # Test branch only: rebuild when the core sources change.
-  push:
-    branches: [ci-fix]
-    paths:
-      - 'core/aether/**'
-      - 'core/direct/**'
-      - 'core/build-android.sh'
-      - '.github/workflows/aether-core.yml'
   workflow_dispatch:
     inputs:
       cores:
