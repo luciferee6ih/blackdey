@@ -269,7 +269,7 @@ private fun PersonalizeBody(onBack: () -> Unit, contentPadding: PaddingValues) {
                     val on = if (classic) (h == HeroStyle.IMAGE) == (p.hero == HeroStyle.IMAGE) else h == p.hero
                     OptionTile(on, Modifier.weight(1f), {
                         if (h == HeroStyle.IMAGE && !HeroImageStore.hasImage(context)) {
-                            pickHero.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
+                            runCatching { pickHero.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) }
                         } else store.update { it.copy(hero = h) }
                     }) {
                         if (classic && h != HeroStyle.IMAGE) {
@@ -300,7 +300,7 @@ private fun PersonalizeBody(onBack: () -> Unit, contentPadding: PaddingValues) {
         if (p.hero == HeroStyle.IMAGE) item(key = "hero-img") {
             SGroup(footer = "عکس کوچک و بهینه ذخیره می‌شود و روی باتری اثری ندارد. با لمس عکس بالای صفحه‌ی اصلی هم به این صفحه می‌آیید.") {
                 SRow(Icons.Outlined.Image, "انتخاب عکس از گالری", "عکس بالای صفحه‌ی اصلی") {
-                    pickHero.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    runCatching { pickHero.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) }
                 }
                 RowDivider()
                 SRow(Icons.Outlined.Delete, "حذف عکس", if (p.design == UiDesign.CLASSIC) "برگشت به گنبد" else "برگشت به سه کمان") {
@@ -349,7 +349,7 @@ private fun PersonalizeBody(onBack: () -> Unit, contentPadding: PaddingValues) {
                             val on = choice == p.logo
                             OptionTile(on, Modifier.weight(1f), {
                                 if (choice == LogoChoice.CUSTOM && !LogoStore.hasImage(context)) {
-                                    pickLogo.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                    runCatching { pickLogo.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) }
                                 } else {
                                     store.update { it.copy(logo = choice) }
                                 }
@@ -386,7 +386,7 @@ private fun PersonalizeBody(onBack: () -> Unit, contentPadding: PaddingValues) {
         if (p.logo == LogoChoice.CUSTOM) item(key = "logo-img") {
             SGroup {
                 SRow(Icons.Outlined.Image, "انتخاب لوگو از گالری", "تصویر دایره‌ای در شروع برنامه") {
-                    pickLogo.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    runCatching { pickLogo.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) }
                 }
                 RowDivider()
                 SRow(Icons.Outlined.Delete, "حذف لوگوی سفارشی", "برگشت به آیکون برنامه") {

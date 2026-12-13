@@ -144,7 +144,7 @@ internal fun LogExportSheet(onDismiss: () -> Unit) {
                         tint = accent,
                         title = homeText("Save file", "ذخیره فایل"),
                         hint = homeText("Pick where to keep it", "هر جا خواستی نگهش دار"),
-                        onClick = { saver.launch(snapshot.fileName) },
+                        onClick = { runCatching { saver.launch(snapshot.fileName) } },
                     )
                 }
 

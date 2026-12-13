@@ -125,7 +125,7 @@ private fun openUrl(context: Context, url: String) {
 }
 
 internal fun copyToClipboard(context: Context, label: String, text: String) {
-    context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(label, text))
+    runCatching { context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(label, text)) }
 }
 
 internal fun shareText(context: Context, text: String, subject: String = "Blackdey") {

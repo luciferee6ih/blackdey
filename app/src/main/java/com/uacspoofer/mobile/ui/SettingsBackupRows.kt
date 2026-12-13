@@ -51,7 +51,7 @@ internal fun SettingsBackupRows(isPersian: Boolean) {
         }
         scope.launch {
             working = true
-            val wrote = SettingsBackup.write(context, uri)
+            val wrote = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { SettingsBackup.write(context, uri) }
             if (!wrote) {
                 pendingResetAfterBackup = false
                 message = text(R.string.settings_backup_failed)
@@ -73,10 +73,13 @@ internal fun SettingsBackupRows(isPersian: Boolean) {
     }
     val openBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        when (val loaded = SettingsBackup.read(context, uri)) {
-            is SettingsBackup.Load.Ok -> pendingRestore = loaded.document
-            SettingsBackup.Load.Bad -> message = text(R.string.settings_restore_bad_file)
-            SettingsBackup.Load.Io -> message = text(R.string.settings_action_failed)
+        scope.launch {
+            val loaded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { SettingsBackup.read(context, uri) }
+            when (loaded) {
+                is SettingsBackup.Load.Ok -> pendingRestore = loaded.document
+                SettingsBackup.Load.Bad -> message = text(R.string.settings_restore_bad_file)
+                SettingsBackup.Load.Io -> message = text(R.string.settings_action_failed)
+            }
         }
     }
 
@@ -90,7 +93,8 @@ internal fun SettingsBackupRows(isPersian: Boolean) {
             onClick = {
                 if (working) return@SettingsNavRow
                 pendingResetAfterBackup = false
-                createBackup.launch(SettingsBackup.suggestedFileName())
+                runCatching { createBackup.launch(SettingsBackup.suggestedFileName()) }
+                    .onFailure { message = text(R.string.settings_action_failed) }
             },
         )
         SettingsNavRow(
@@ -101,7 +105,9 @@ internal fun SettingsBackupRows(isPersian: Boolean) {
             showDivider = true,
             onClick = {
                 if (working) return@SettingsNavRow
-                openBackup.launch(arrayOf("application/json", "application/*", "*/*"))
+                // A phone without a file picker throws here; say so instead of closing the app.
+                runCatching { openBackup.launch(arrayOf("application/json", "application/*", "*/*")) }
+                    .onFailure { message = text(R.string.settings_action_failed) }
             },
         )
         SettingsNavRow(
@@ -207,7 +213,11 @@ internal fun SettingsBackupRows(isPersian: Boolean) {
                         onClick = {
                             resetOpen = false
                             pendingResetAfterBackup = true
-                            createBackup.launch(SettingsBackup.suggestedFileName())
+                            runCatching { createBackup.launch(SettingsBackup.suggestedFileName()) }
+                                .onFailure {
+                                    pendingResetAfterBackup = false
+                                    message = text(R.string.settings_action_failed)
+                                }
                         },
                     ) { Text(text(R.string.settings_reset_backup_first)) }
                     TextButton(enabled = !working, onClick = { resetOpen = false }) {
