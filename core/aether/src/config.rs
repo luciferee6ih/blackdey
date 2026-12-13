@@ -495,8 +495,9 @@ wg_peer_public_key = \"AAAA\"
         save_masque_creds(path_str, b"new-cert", b"new-key", 1_800_000_000).expect("update");
 
         let loaded = load(path_str).expect("load").expect("identity");
-        assert_eq!(loaded.cert_pem, b"new-cert".to_vec());
-        assert_eq!(loaded.key_pem, b"new-key".to_vec());
+        // Loading normalises PEM text, which always ends it with a newline.
+        assert_eq!(loaded.cert_pem, b"new-cert\n".to_vec());
+        assert_eq!(loaded.key_pem, b"new-key\n".to_vec());
         assert_eq!(loaded.cert_issued_at, 1_800_000_000);
     }
 
