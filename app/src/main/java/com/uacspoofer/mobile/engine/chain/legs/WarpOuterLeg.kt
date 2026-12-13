@@ -5,6 +5,7 @@ import android.os.SystemClock
 import com.uacspoofer.mobile.engine.chain.OuterLeg
 import com.uacspoofer.mobile.engine.chain.Socks5Greeting
 import com.uacspoofer.mobile.engine.pow.AetherNative
+import com.uacspoofer.mobile.engine.pow.MasqueOverrideRuntime
 import com.uacspoofer.mobile.engine.pow.PowCoreConfig
 import com.uacspoofer.mobile.engine.pow.PowEngineStore
 import kotlin.coroutines.coroutineContext
@@ -38,14 +39,25 @@ internal class WarpOuterLeg(
         val settings = PowEngineStore.get(app).snapshot().validated()
         val mci = PowCoreConfig.usesMciFirewall(app, settings)
         val protocols = PowCoreConfig.outerPlan(settings, mci).protocols.take(MAX_TRANSPORTS)
+        // The user's own MASQUE address (WARP UAC settings) goes first; the normal search follows.
+        val customPeer = if ("masque" in protocols) MasqueOverrideRuntime.customPeer(settings) else null
+        val attempts = buildList<Pair<String, String?>> {
+            if (customPeer != null) add("masque" to customPeer)
+            protocols.forEach { add(it to null) }
+        }
         var last = "no WARP transport allowed by the WARP settings"
-        for (protocol in protocols) {
+        for ((protocol, forcedPeer) in attempts) {
             coroutineContext.ensureActive()
             val label = PowCoreConfig.outerLabel(protocol)
-            val budget = PowCoreConfig.outerBudgetMs(protocol, scanMode = settings.scanMode).coerceAtMost(MAX_BUDGET_MS)
-            log("$label: preparing (up to ${budget / 1000}s)")
+            val budget = if (forcedPeer != null) {
+                CUSTOM_PEER_BUDGET_MS
+            } else {
+                PowCoreConfig.outerBudgetMs(protocol, scanMode = settings.scanMode).coerceAtMost(MAX_BUDGET_MS)
+            }
+            log("$label: preparing (up to ${budget / 1000}s)" + if (forcedPeer != null) ", custom address" else "")
             val config = JSONObject(PowCoreConfig.chainOuterJson(app, protocol, settings, mci = mci))
                 .put("listen", "127.0.0.1:$port")
+                .apply { if (forcedPeer != null) put("forced_peer", forcedPeer) }
                 .toString()
             try {
                 AetherNative.prepareCancellable(config)
@@ -58,6 +70,8 @@ internal class WarpOuterLeg(
                 stopAether()
                 continue
             }
+            // stopAether() of the previous attempt set it; this attempt's exit must be logged again.
+            stopping = false
             val t = Thread({
                 val result = runCatching { AetherNative.startProxy(config) }.getOrDefault(-1)
                 if (result != 0 && !stopping) log("$label ended: ${AetherNative.lastError().ifBlank { "exit $result" }}")
@@ -113,6 +127,7 @@ internal class WarpOuterLeg(
         /** MASQUE first; at most one fallback transport so a dead network fails in reasonable time. */
         const val MAX_TRANSPORTS = 2
         const val MAX_BUDGET_MS = 60_000L
+        const val CUSTOM_PEER_BUDGET_MS = 20_000L
         const val START_GRACE_MS = 4_000L
         const val STOP_GRACE_MS = 4_000L
     }

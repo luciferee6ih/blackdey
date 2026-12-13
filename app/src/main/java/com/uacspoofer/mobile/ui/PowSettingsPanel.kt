@@ -394,6 +394,7 @@ private fun PowSettingsPanel(onOpenCountries: () -> Unit) {
                     onCheckedChange = { store.save(settings.copy(quicTuned = it)) },
                 )
             }
+            MasqueOverridesCards(store = store, settings = settings, accent = accent)
             PowAdvancedCard(store = store, settings = settings, exits = exits, accent = accent)
             PowKeyCard(store = store, settings = settings, fetches = fetches, accent = accent)
             PowLearnedPathsCard(store = store, accent = accent)

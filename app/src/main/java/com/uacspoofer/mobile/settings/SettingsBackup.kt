@@ -840,6 +840,8 @@ object SettingsBackup {
             socketProtectEnabled = bag.bool("${p}socket_protect_enabled", current.socketProtectEnabled),
             h2Fingerprint = bag.choice("${p}adv_h2_fingerprint", current.h2Fingerprint, d.h2Fingerprint, PowEngineSettings.H2_FP_CHOICES.toSet()),
             masqueIpVersion = bag.choice("${p}adv_masque_ip_version", current.masqueIpVersion, d.masqueIpVersion, PowEngineSettings.MASQUE_IP_CHOICES.toSet()),
+            // Not in the backup file: a restore keeps the user's MASQUE domain/address overrides.
+            masqueOverrides = current.masqueOverrides,
         ).validated().also { validated ->
             bag.noteDerivedBool("${p}chain_psiphon", validated.chainPsiphon)
         }

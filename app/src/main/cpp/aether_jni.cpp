@@ -1,3 +1,4 @@
+#include <android/log.h>
 #include <jni.h>
 
 #include <mutex>
@@ -82,6 +83,15 @@ int protect_socket(int fd) {
     return protected_socket ? 1 : 0;
 }
 
+void throw_state(JNIEnv* env, const char* message) {
+    if (env->ExceptionCheck()) env->ExceptionClear();
+    const jclass type = env->FindClass("java/lang/IllegalStateException");
+    if (type != nullptr) {
+        env->ThrowNew(type, message);
+        env->DeleteLocalRef(type);
+    }
+}
+
 jstring last_string(JNIEnv* env, const char* value) {
     return env->NewStringUTF(value == nullptr ? "" : value);
 }
@@ -162,13 +172,32 @@ Java_com_uacspoofer_mobile_engine_pow_AetherNative_nativeLastLog(JNIEnv* env, jo
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_uacspoofer_mobile_engine_pow_AetherNative_nativeAttach(JNIEnv* env, jobject, jobject service) {
+    if (service == nullptr) {
+        throw_state(env, "WARP attach: no VPN service");
+        return;
+    }
+    // Look both callbacks up before touching the shared state: a missing one (renamed or removed
+    // by the release shrinker) must fail this connect with a readable reason, never leave a
+    // pending NoSuchMethodError behind further JNI calls.
+    const jclass type = env->GetObjectClass(service);
+    const jmethodID protect = env->GetMethodID(type, "protectSocket", "(I)Z");
+    if (protect == nullptr || env->ExceptionCheck()) env->ExceptionClear();
+    const jmethodID event = env->GetMethodID(type, "onEvent", "(Ljava/lang/String;)V");
+    if (event == nullptr || env->ExceptionCheck()) env->ExceptionClear();
+    env->DeleteLocalRef(type);
+    if (protect == nullptr || event == nullptr) {
+        __android_log_print(ANDROID_LOG_ERROR, "Blackdey-WARP", "attach: protectSocket=%s onEvent=%s",
+            protect ? "ok" : "MISSING", event ? "ok" : "MISSING");
+        throw_state(env, protect == nullptr
+            ? "WARP attach: VPN socket protect callback is missing in this build"
+            : "WARP attach: event callback is missing in this build");
+        return;
+    }
     std::lock_guard<std::mutex> lock(g_service_mutex);
     if (g_service != nullptr) env->DeleteGlobalRef(g_service);
     g_service = env->NewGlobalRef(service);
-    const jclass type = env->GetObjectClass(service);
-    g_protect_socket = env->GetMethodID(type, "protectSocket", "(I)Z");
-    g_on_event = env->GetMethodID(type, "onEvent", "(Ljava/lang/String;)V");
-    env->DeleteLocalRef(type);
+    g_protect_socket = protect;
+    g_on_event = event;
     aether_set_socket_protector(protect_socket);
     aether_set_event_callback(on_event);
 }

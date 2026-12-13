@@ -49,7 +49,13 @@ Java_com_uacspoofer_mobile_engine_direct_DirectNative_nativeAttach(JNIEnv* env, 
     if (service_class == nullptr) return;
     const jmethodID method = env->GetMethodID(service_class, "protectSocket", "(I)Z");
     env->DeleteLocalRef(service_class);
-    if (method == nullptr) return;
+    if (method == nullptr) {
+        // Renamed or removed by the release shrinker: fail this connect with a readable reason.
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        const jclass error = env->FindClass("java/lang/IllegalStateException");
+        if (error != nullptr) env->ThrowNew(error, "DIRECT attach: VPN socket protect callback is missing in this build");
+        return;
+    }
 
     const jobject service_ref = env->NewGlobalRef(service);
     if (service_ref == nullptr) return;

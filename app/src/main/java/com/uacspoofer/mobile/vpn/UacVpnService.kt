@@ -4208,6 +4208,8 @@ class UacVpnService : VpnService() {
         return GpsSpoofTarget.displayName(country.countryCode, persian).ifBlank { country.countryName }
     }
 
+    /** Called by name from native code (aether_jni.cpp, direct jni.cpp): keep its name and signature. */
+    @androidx.annotation.Keep
     fun protectSocket(fd: Int): Boolean = protectOutbound(fd)
 
     /** Gated VpnService.protect — when socket protect is OFF, returns true without calling protect. */
@@ -4221,6 +4223,8 @@ class UacVpnService : VpnService() {
         return protect(socket)
     }
 
+    /** Called by name from native code (aether_jni.cpp): keep its name and signature. */
+    @androidx.annotation.Keep
     fun onEvent(json: String) {
         if (activeEngine.isPow) powCoordinator.onNativeEvent(json)
     }

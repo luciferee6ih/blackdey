@@ -283,7 +283,7 @@ class PowConnectionCoordinator(
                     null
                 } else {
                     AetherNative.attach(service)
-                    raiseRememberedGateway() ?: raiseOuterLeg(
+                    raiseCustomEndpoint() ?: raiseRememberedGateway() ?: raiseOuterLeg(
                         scanMode = PowCoreConfig.normalizeScanMode(currentSettings.scanMode),
                     )
                 }
@@ -882,6 +882,7 @@ class PowConnectionCoordinator(
         chainPort: Int = PowCoreConfig.CHAIN_SOCKS_PORT,
         forcedPeer: String? = null,
         onlyProtocol: String? = null,
+        forcedBudgetMs: Long = 12_000L,
     ): String? {
         val mci = PowCoreConfig.usesMciFirewall(appContext, currentSettings)
         val plan = PowCoreConfig.outerPlan(currentSettings, mci)
@@ -916,18 +917,35 @@ class PowConnectionCoordinator(
                 "Firewall $firewall · ${plan.summary} · key ${currentSettings.keyFetch} · " +
                     when (currentSettings.exitMode) { PowEngineSettings.EXIT_WARP -> "WARP only"; PowEngineSettings.EXIT_PSIPHON -> "Psiphon only"; else -> "Psiphon chain" },
             )
+            if ("masque" in ladder && !com.uacspoofer.mobile.engine.pow.sni.AetherCapabilities.supportsConnectSni(appContext)) {
+                // The packaged core predates connect_sni: Smart SNI and the per-operator firewall
+                // domain cannot reach the MASQUE handshake (it uses the core's built-in SNI).
+                AppLogRepository.warning(
+                    LogSource.POW,
+                    "MASQUE SNI override unavailable in this core build: firewall domain / Smart SNI are not applied",
+                )
+            }
+            if ("masque" in ladder) {
+                val firewallSni = MasqueOverrideRuntime.firewallSni(appContext, currentSettings)
+                if (firewallSni != null) {
+                    val operator = MasqueOverrideRuntime.activeOperator(appContext, currentSettings)
+                    AppLogRepository.info(LogSource.POW, "MASQUE firewall domain (${operator.id}): $firewallSni")
+                }
+            }
         }
         for ((offset, protocol) in ordered.withIndex()) {
             coroutineContext.ensureActive()
             if (stopRequested.get()) return null
             val label = PowCoreConfig.outerLabel(protocol)
             val scansCarriedH3 = protocol == "masque" && plan.masqueTransport == PowCoreConfig.NATIVE_H3_OVER_H2
-            val attemptScan = if (!scansCarriedH3 && !retune && offset == 0 && protocol == "masque") {
+            // The long thorough MASQUE scan only when MASQUE is the one method: in the automatic
+            // ladder it would eat three minutes before the other transports get a turn.
+            val attemptScan = if (!scansCarriedH3 && !retune && offset == 0 && protocol == "masque" && !auto) {
                 PowCoreConfig.SCAN_THOROUGH
             } else {
                 scanMode
             }
-            val budget = if (forcedPeer != null && !scansCarriedH3) 12_000L else PowCoreConfig.outerBudgetMs(
+            val budget = if (forcedPeer != null && !scansCarriedH3) forcedBudgetMs else PowCoreConfig.outerBudgetMs(
                 protocol,
                 retune = retune && !scansCarriedH3,
                 scanMode = attemptScan,
@@ -1022,7 +1040,9 @@ class PowConnectionCoordinator(
             // A forced (remembered) gateway that missed is not the end of
             // MASQUE: the caller falls back to the normal scan.
             if (protocol == "masque" && forcedPeer != null) return null
-            if (protocol == "masque") {
+            // One fixed method: stay on it. The automatic ladder goes on to the next transport
+            // (WARP-in-WARP, WireGuard) instead of giving up after MASQUE.
+            if (protocol == "masque" && (!auto || offset == ordered.lastIndex)) {
                 AppLogRepository.warning(
                     LogSource.POW,
                     "$label address scan finished. Staying on this method.",
@@ -1030,8 +1050,44 @@ class PowConnectionCoordinator(
                 PowStatusStore.note("Scan finished. Staying on this method.", true)
                 return null
             }
+            if (protocol == "masque") {
+                AppLogRepository.warning(LogSource.POW, "$label did not come up; trying the next WARP transport")
+            }
         }
         return null
+    }
+
+    /**
+     * The user's own MASQUE address/port (settings), tried before any remembered
+     * gateway or scan. Null when none is set, it does not resolve, or it did not
+     * come up; the caller then runs the normal search, so a stale address never
+     * leaves the engine without a connection.
+     */
+    private suspend fun raiseCustomEndpoint(
+        silent: Boolean = false,
+        budgetMs: Long = CUSTOM_ENDPOINT_BUDGET_MS,
+    ): String? {
+        val overrides = currentSettings.validated().masqueOverrides
+        if (!overrides.hasEndpoint) return null
+        val mci = PowCoreConfig.usesMciFirewall(appContext, currentSettings)
+        val plan = PowCoreConfig.outerPlan(currentSettings, mci)
+        if ("masque" !in plan.protocols) {
+            AppLogRepository.info(LogSource.POW, "Custom MASQUE address skipped: the chosen method does not use MASQUE")
+            return null
+        }
+        val peer = MasqueOverrideRuntime.customPeer(currentSettings) ?: return null
+        if (stopRequested.get()) return null
+        AppLogRepository.info(LogSource.POW, "Trying the custom MASQUE address first: $peer")
+        val won = raiseOuterLeg(
+            silent = silent,
+            forcedPeer = peer,
+            onlyProtocol = "masque",
+            forcedBudgetMs = budgetMs,
+        )
+        if (won == null && !stopRequested.get()) {
+            AppLogRepository.warning(LogSource.POW, "Custom MASQUE address did not answer; running the normal search")
+        }
+        return won
     }
 
     /**
@@ -2549,7 +2605,7 @@ class PowConnectionCoordinator(
             // the outer leg (SIM switch / radio change / mid-session death).
             runCatching { AetherNative.attach(service) }
             if (stopRequested.get()) return false
-            val outer = if (optimized && quality) {
+            val outer = raiseCustomEndpoint(silent = true, budgetMs = CUSTOM_ENDPOINT_RETUNE_BUDGET_MS) ?: if (optimized && quality) {
                 raiseOuterLeg(
                     discovery = PowCoreConfig.DISCOVERY_CACHE,
                     scanMode = PowCoreConfig.normalizeScanMode(currentSettings.scanMode),
@@ -2642,6 +2698,9 @@ class PowConnectionCoordinator(
     }
 
     companion object {
+        /** A user-set MASQUE address skips the gateway probe; this covers TLS + CONNECT-IP. */
+        private const val CUSTOM_ENDPOINT_BUDGET_MS = 20_000L
+        private const val CUSTOM_ENDPOINT_RETUNE_BUDGET_MS = 12_000L
         private const val ZERO_TUNNEL_GRACE_MS = 30_000L
         private const val CONNECT_GRACE_MS = 8_000L
         private const val OUTER_START_GRACE_MS = 4_000L

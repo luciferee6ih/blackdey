@@ -38,6 +38,8 @@ data class PowEngineSettings(
     val smartSni: Boolean = true,
     /** User-supplied extra SNI hostnames (comma or newline separated). */
     val customSnis: String = "",
+    /** Firewall domain per operator and custom gateway address/port for MASQUE; empty = built-in. */
+    val masqueOverrides: MasqueOverrides = MasqueOverrides.DEFAULT,
 ) {
     fun validated(): PowEngineSettings = validatedRaw().let { it.copy(chainPsiphon = it.exitMode != EXIT_WARP) }
 
@@ -67,6 +69,7 @@ data class PowEngineSettings(
             h2Fingerprint = h2Fingerprint.trim().lowercase().let { if (it in H2_FP_CHOICES) it else H2_FP_DEFAULT },
             masqueIpVersion = masqueIpVersion.trim().lowercase().let { if (it in MASQUE_IP_CHOICES) it else MASQUE_IP_AUTO },
             customSnis = SmartSniCandidates.normalizeCustomSnis(customSnis),
+            masqueOverrides = masqueOverrides.validated(),
             // Always on — toggles removed from UI; ignore any old off prefs.
             ghostHandover = true,
             h2LargeWindows = true,
