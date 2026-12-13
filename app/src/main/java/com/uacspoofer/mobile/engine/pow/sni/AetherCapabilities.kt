@@ -7,6 +7,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 object AetherCapabilities {
     private const val LIB_AETHER = "libaether.so"
+    private const val LIB_DIRECT = "libDirect.so"
     private const val CONNECT_SNI_CAPABILITY = "connect_sni"
     private const val CHUNK_SIZE = 64 * 1024
 
@@ -18,8 +19,20 @@ object AetherCapabilities {
         return supportsConnectSniInDir(File(dir))
     }
 
-    fun supportsConnectSniInDir(nativeLibraryDir: File): Boolean {
-        val soFile = File(nativeLibraryDir, LIB_AETHER)
+    fun supportsConnectSniInDir(nativeLibraryDir: File): Boolean =
+        libraryHasConnectSni(File(nativeLibraryDir, LIB_AETHER))
+
+    /**
+     * The DIRECT core (libDirect.so) reads the same start options as WARP's and rejects a key it
+     * does not know, so `connect_sni` may only be sent when the packaged build has it.
+     */
+    fun directSupportsConnectSni(context: Context): Boolean {
+        val dir = runCatching { context.applicationInfo?.nativeLibraryDir }.getOrNull() ?: return false
+        if (dir.isBlank()) return false
+        return libraryHasConnectSni(File(dir, LIB_DIRECT))
+    }
+
+    private fun libraryHasConnectSni(soFile: File): Boolean {
         val key = soFile.absolutePath
         connectSniCache[key]?.let { return it }
         val detected = fileContainsAscii(soFile, CONNECT_SNI_CAPABILITY)

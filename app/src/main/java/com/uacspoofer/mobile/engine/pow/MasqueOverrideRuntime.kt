@@ -45,11 +45,7 @@ internal object MasqueOverrideRuntime {
     /** The user's firewall domain for the current operator, or null for the built-in SNI behaviour. */
     fun firewallSni(context: Context, settings: PowEngineSettings): String? {
         val overrides = settings.validated().masqueOverrides
-        if (overrides.sniIrancell.isEmpty() && overrides.sniMci.isEmpty() &&
-            overrides.sniRightel.isEmpty() && overrides.sniOther.isEmpty()
-        ) {
-            return null
-        }
+        if (!overrides.hasSni) return null
         return overrides.firewallSniFor(activeOperator(context, settings))
     }
 

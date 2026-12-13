@@ -7,6 +7,7 @@ import com.uacspoofer.mobile.engine.firewall.EngineFirewallRuntime
 import com.uacspoofer.mobile.engine.firewall.FirewallEngine
 import com.uacspoofer.mobile.engine.firewall.ManualFirewallInject
 import com.uacspoofer.mobile.engine.pow.PowCoreConfig
+import com.uacspoofer.mobile.engine.pow.sni.AetherCapabilities
 import com.uacspoofer.mobile.logging.AppLogRepository
 import com.uacspoofer.mobile.logging.LogSource
 import com.uacspoofer.mobile.vpn.NetworkFingerprint
@@ -117,9 +118,21 @@ internal class DirectWireGuard(private val service: VpnService) {
             .put("api_camo", "auto")
             .put("log_level", "info")
             .toString()
-        // Manual firewall (DIRECT card): the carrier's TLS name (`connect_sni`, the same field WARP uses).
-        val config = EngineFirewallRuntime.applied(service, FirewallEngine.DIRECT)
-            ?.let { ManualFirewallInject.directJson(baseConfig, it) } ?: baseConfig
+        // Manual firewall (DIRECT card): the carrier's TLS name (`connect_sni`, the same field WARP
+        // uses). A core without that option refuses the whole start on an unknown key, so it is
+        // only sent when the packaged libDirect.so has it.
+        val firewall = EngineFirewallRuntime.applied(service, FirewallEngine.DIRECT)
+        val config = when {
+            firewall == null || firewall.sni == null -> baseConfig
+            AetherCapabilities.directSupportsConnectSni(service) -> ManualFirewallInject.directJson(baseConfig, firewall)
+            else -> {
+                AppLogRepository.warning(
+                    LogSource.DIRECT,
+                    "[DIRECT] firewall domain not applied: this core build has no SNI option",
+                )
+                baseConfig
+            }
+        }
         awaitPreviousWorker()
         val (task, previousLog) = synchronized(this) {
             check(worker?.isAlive != true) { "Previous Direct WireGuard session is still stopping" }

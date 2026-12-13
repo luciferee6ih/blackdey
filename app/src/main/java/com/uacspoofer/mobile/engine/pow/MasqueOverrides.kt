@@ -83,6 +83,10 @@ data class MasqueOverrides(
 ) {
     val hasEndpoint: Boolean get() = endpointHost.isNotEmpty()
 
+    /** A firewall domain is set for at least one operator (or the default entry). */
+    val hasSni: Boolean
+        get() = sniIrancell.isNotEmpty() || sniMci.isNotEmpty() || sniRightel.isNotEmpty() || sniOther.isNotEmpty()
+
     val effectivePort: Int get() = if (endpointPort in 1..65535) endpointPort else DEFAULT_PORT
 
     fun sniFor(op: MasqueOperator): String = when (op) {

@@ -81,8 +81,7 @@ object ManualFirewall {
     /** True when the user set anything this engine can use. */
     fun isSet(engine: FirewallEngine, overrides: FirewallOverrides): Boolean {
         val v = overrides.validated()
-        val anySni = v.sniIrancell.isNotEmpty() || v.sniMci.isNotEmpty() || v.sniRightel.isNotEmpty() || v.sniOther.isNotEmpty()
-        return (engine.sni && anySni) || (engine.endpoint && v.hasEndpoint)
+        return (engine.sni && v.hasSni) || (engine.endpoint && v.hasEndpoint)
     }
 
     /**
@@ -93,7 +92,7 @@ object ManualFirewall {
     fun applied(engine: FirewallEngine, overrides: FirewallOverrides, detect: () -> MasqueOperator): FirewallApplied? {
         if (!isSet(engine, overrides)) return null
         val v = overrides.validated()
-        val anySni = engine.sni && (v.sniIrancell.isNotEmpty() || v.sniMci.isNotEmpty() || v.sniRightel.isNotEmpty() || v.sniOther.isNotEmpty())
+        val anySni = engine.sni && v.hasSni
         val op = MasqueOperator.fromId(v.operator) ?: if (anySni) runCatching(detect).getOrDefault(MasqueOperator.OTHER) else MasqueOperator.OTHER
         val sni = if (engine.sni) v.firewallSniFor(op) else null
         val host = if (engine.endpoint && v.hasEndpoint) v.endpointHost else null
