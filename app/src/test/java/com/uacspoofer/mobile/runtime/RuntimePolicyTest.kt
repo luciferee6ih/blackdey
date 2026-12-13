@@ -45,6 +45,16 @@ class RuntimePolicyTest {
         }
     }
 
+    @Test fun closedAppStillRefreshesNotificationTotalsWhileTheScreenIsOn() {
+        val closed = inputs(screenOn = true, appVisible = false, tunnelOnly = true)
+        assertEquals(RuntimePolicy.STATS_HIDDEN_MS, RuntimePolicy.notificationTotalsIntervalMs(closed))
+        assertNull(RuntimePolicy.notificationTotalsIntervalMs(closed.copy(screenOn = false)))
+        assertNull(RuntimePolicy.notificationTotalsIntervalMs(closed.copy(appVisible = true)))
+        assertNull(RuntimePolicy.notificationTotalsIntervalMs(closed.copy(tunnelOnlyWhenClosed = false)))
+        // Totals refresh no faster than the counters are read with the app closed.
+        assertEquals(RuntimePolicy.statsIntervalMs(closed), RuntimePolicy.notificationTotalsIntervalMs(closed))
+    }
+
     @Test fun statsFollowWhoIsLooking() {
         assertEquals(1_000L, RuntimePolicy.statsIntervalMs(inputs(appVisible = true)))
         // App closed, notification live: sample no faster than the notification refreshes.

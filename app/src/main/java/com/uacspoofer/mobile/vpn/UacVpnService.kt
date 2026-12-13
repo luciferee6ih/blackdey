@@ -366,7 +366,11 @@ class UacVpnService : VpnService() {
             ACTION_CANCEL_ROUTE_MTU_PROBE -> cancelRouteMtuProbe(intent.getStringExtra(EXTRA_ROUTE_PROBE_ID), startId)
             ACTION_APPLY_NETWORK_GUARD -> applyNetworkGuard()
             ACTION_APPLY_DIRECT_WHITELIST -> requestApplyDirectWhitelist()
-            ACTION_CONNECT, null -> if (com.uacspoofer.mobile.security.SignatureLock.engineStartAllowed(this)) requestConnect() else stopSelf()
+            ACTION_CONNECT, null -> if (com.uacspoofer.mobile.security.SignatureLock.engineStartAllowed(this)) {
+                requestConnect()
+            } else {
+                refuseConnect(startId)
+            }
         }
         val guard = networkGuardStore.snapshot()
         return if (
@@ -645,6 +649,18 @@ class UacVpnService : VpnService() {
         }
         activeRouteProbeStartId = startId
         routeProbeJob?.cancel()
+    }
+
+    /**
+     * Connect refused before anything started (blocked build). The service was started with
+     * startForegroundService, so it must still go foreground once before it stops, or Android
+     * kills the app ("did not then call startForeground"). Nothing else is running then.
+     */
+    private fun refuseConnect(startId: Int) {
+        val busy = resourcesActive || connectJob?.isActive == true || disconnectInFlight
+        if (!busy && ConnectionStateStore.state.value == ConnectionState.CONNECTING) ConnectionStateStore.markError()
+        // A running or stopping session already holds the foreground notification.
+        if (!busy) finishIdleForegroundStart(startId)
     }
 
     private fun requestConnect() {
@@ -3044,6 +3060,14 @@ class UacVpnService : VpnService() {
             while (true) {
                 if (token != generation.get() || !resourcesActive) return@launch
                 sampleSessionTraffic()
+                // The notification's traffic loop ends whenever the session generation moves (an
+                // in-place reconnect, exit change, engine retry). Restart it here when it is gone
+                // while connected, so the shade never keeps showing old numbers.
+                if (ConnectionStateStore.state.value == ConnectionState.CONNECTED && !VpnPauseStore.isPaused() &&
+                    notificationTrafficJob?.isActive != true
+                ) {
+                    runCatching { startNotificationTraffic() }
+                }
                 val interval = statsIntervalMs()
                 // Hidden (screen off, or app closed in «tunnel only»): wake early when it is shown.
                 if (uiWorkWanted()) delay(interval) else sleepUnlessScreenOn(interval)
@@ -3993,31 +4017,36 @@ class UacVpnService : VpnService() {
                                 }
                             }
                         }
-                    } else {
+                    } else if (interactive) {
                         lastPosted = null
                     }
-                    if (!interactive && isScreenInteractive() && !leanPosted &&
-                        ConnectionStateStore.state.value == ConnectionState.CONNECTED
+                    val totalsEvery = if (interactive) null else RuntimePolicy.notificationTotalsIntervalMs(policyInputs())
+                    if (totalsEvery != null && ConnectionStateStore.state.value == ConnectionState.CONNECTED &&
+                        !VpnPauseStore.isPaused()
                     ) {
-                        // App closed (tunnel only): swap the live speed for plain totals once, so the
-                        // shade never shows a frozen speed.
-                        leanPosted = true
+                        // App closed (tunnel only), screen on: no live speed, but the totals keep
+                        // moving (slowly) instead of freezing at the value they had when it closed.
                         val traffic = TrafficStatsStore.stats.value
-                        val still = buildNotification(
-                            connectionNotificationText(true),
-                            NotificationTrafficMeter.downText(traffic, false) to NotificationTrafficMeter.upText(traffic, false),
-                        )
-                        synchronized(notificationTrafficLock) {
-                            if (notificationTrafficLive && notificationTrafficToken == token) {
-                                runCatching { getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, still) }
+                        val title = connectionNotificationText(true)
+                        val down = NotificationTrafficMeter.downText(traffic, false)
+                        val up = NotificationTrafficMeter.upText(traffic, false)
+                        val key = "lean|$title|$down|$up"
+                        if (!leanPosted || RuntimePolicy.notificationChanged(lastPosted, key)) {
+                            leanPosted = true
+                            lastPosted = key
+                            val still = buildNotification(title, down to up)
+                            synchronized(notificationTrafficLock) {
+                                if (notificationTrafficLive && notificationTrafficToken == token) {
+                                    runCatching { getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, still) }
+                                }
                             }
                         }
                     }
                     if (interactive) leanPosted = false
                     if (!interactive) {
-                        // Nothing is posted while nobody looks: sleep until the screen turns on or
-                        // the app opens (both wake [screenWake]); the timeout is only a safety net.
-                        sleepUnlessScreenOn(NOTIFICATION_IDLE_SAFETY_MS)
+                        // Screen off: nothing is posted; sleep until the screen turns on or the app
+                        // opens (both wake [screenWake]); the timeout is only a safety net.
+                        sleepUnlessScreenOn(totalsEvery ?: NOTIFICATION_IDLE_SAFETY_MS)
                         continue
                     }
                     // 2 s (3 s in battery mode); never the old once-a-second refresh.

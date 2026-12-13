@@ -49,6 +49,16 @@ object RuntimePolicy {
     }
 
     /**
+     * App closed with «tunnel only» on but the screen on: no live speed, but the notification's
+     * totals still move every [STATS_HIDDEN_MS] (they would otherwise freeze at the value they had
+     * when the app was closed). Null when the live notification runs, or the screen is off.
+     */
+    fun notificationTotalsIntervalMs(i: Inputs): Long? = when {
+        !i.screenOn || uiWorkWanted(i) -> null
+        else -> STATS_HIDDEN_MS
+    }
+
+    /**
      * The widget's own tunnel ping: only with a widget on the home screen, screen on, and the app
      * closed (the open app pings already and shares the result), and never in «tunnel only».
      */
