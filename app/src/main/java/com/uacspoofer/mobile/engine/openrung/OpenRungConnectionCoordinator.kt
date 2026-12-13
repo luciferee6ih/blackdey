@@ -65,6 +65,7 @@ internal class OpenRungConnectionCoordinator(private val service: VpnService) {
             publish(OpenRungPhase.CONNECTING, "اتصال به OpenRung · $label", relayLabel = label)
             val started = SystemClock.elapsedRealtime()
 
+            var splitStarted = false
             try {
                 val proc = OpenRungProcess.start(
                     context = app,
@@ -88,6 +89,7 @@ internal class OpenRungConnectionCoordinator(private val service: VpnService) {
                     check(DomesticSocksSplit.start(front, proc.port)) {
                         "Iran split failed on $front -> ${proc.port}"
                     }
+                    splitStarted = true
                 }
                 val s = Session(proc.port, front, proxyMode, split || proxyMode, label)
                 if (!proxyMode) startTun(settings, backend, s, establishTun)
@@ -99,6 +101,8 @@ internal class OpenRungConnectionCoordinator(private val service: VpnService) {
                     "[OPENRUNG] connected relay=$label ${latency}ms in ${SystemClock.elapsedRealtime() - started}ms split=${s.split}",
                 )
             } catch (t: Throwable) {
+                if (t !is CancellationException) AppLogRepository.warning(LogSource.SERVICE, "[OPENRUNG] connect failed: ${t.message.orEmpty().take(160)}")
+                if (splitStarted) runCatching { DomesticSocksSplit.stop() }
                 stopProcess()
                 if (t !is CancellationException) {
                     publish(OpenRungPhase.FAILED, t.message.orEmpty().ifBlank { "OpenRung وصل نشد" })
