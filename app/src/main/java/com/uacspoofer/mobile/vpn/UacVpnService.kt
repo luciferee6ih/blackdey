@@ -366,7 +366,7 @@ class UacVpnService : VpnService() {
             ACTION_CANCEL_ROUTE_MTU_PROBE -> cancelRouteMtuProbe(intent.getStringExtra(EXTRA_ROUTE_PROBE_ID), startId)
             ACTION_APPLY_NETWORK_GUARD -> applyNetworkGuard()
             ACTION_APPLY_DIRECT_WHITELIST -> requestApplyDirectWhitelist()
-            ACTION_CONNECT, null -> if (com.uacspoofer.mobile.security.IntegrityGuard.isTrusted(this)) requestConnect() else stopSelf()
+            ACTION_CONNECT, null -> if (com.uacspoofer.mobile.security.SignatureLock.engineStartAllowed(this)) requestConnect() else stopSelf()
         }
         val guard = networkGuardStore.snapshot()
         return if (

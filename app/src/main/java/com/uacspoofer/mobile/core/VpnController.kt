@@ -19,7 +19,7 @@ object VpnController {
 
     /** Starts the service with whatever engine is selected right now. */
     fun startEngine(context: Context) {
-        if (!com.uacspoofer.mobile.security.IntegrityGuard.isTrusted(context)) return
+        if (!com.uacspoofer.mobile.security.SignatureLock.engineStartAllowed(context)) return
         // One VPN at a time: the tunnel replaces Game DNS mode.
         if (com.uacspoofer.mobile.engine.gamedns.GameDnsVpnService.running.value != null) {
             com.uacspoofer.mobile.engine.gamedns.GameDnsVpnService.stop(context)

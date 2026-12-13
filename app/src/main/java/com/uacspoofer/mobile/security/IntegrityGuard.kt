@@ -17,6 +17,11 @@ import java.security.MessageDigest
 internal object IntegrityGuard {
     enum class Problem { SIGNATURE, DEBUGGABLE, HOOKED, DEBUGGER }
 
+    /** Advisory findings that are detected but do NOT block by default, because
+     *  many legitimate users in the target region run rooted phones. The owner
+     *  can promote any of these to blocking by adding it in [evaluate]. */
+    enum class Advisory { ROOTED, EMULATOR }
+
     @Volatile private var cached: Problem? = null
     @Volatile private var checked = false
 
@@ -57,6 +62,35 @@ internal object IntegrityGuard {
         return signatures.map { sig ->
             md.digest(sig.toByteArray()).joinToString("") { "%02x".format(it) }
         }.toSet()
+    }
+
+    /** Non-blocking environment findings, for logging or a future strict mode. */
+    fun advisories(): Set<Advisory> {
+        val found = HashSet<Advisory>()
+        if (isRooted()) found += Advisory.ROOTED
+        if (isEmulator()) found += Advisory.EMULATOR
+        return found
+    }
+
+    private fun isRooted(): Boolean {
+        val suPaths = listOf(
+            "/system/bin/su", "/system/xbin/su", "/sbin/su", "/system/app/Superuser.apk",
+            "/system/bin/magisk", "/data/adb/magisk", "/data/local/xbin/su", "/su/bin/su",
+        )
+        if (suPaths.any { runCatching { File(it).exists() }.getOrDefault(false) }) return true
+        val tags = Build.TAGS
+        return tags != null && tags.contains("test-keys")
+    }
+
+    private fun isEmulator(): Boolean {
+        val f = Build.FINGERPRINT.lowercase()
+        val model = Build.MODEL.lowercase()
+        val product = Build.PRODUCT.lowercase()
+        val hardware = Build.HARDWARE.lowercase()
+        return f.startsWith("generic") || f.contains("vbox") || f.contains("emulator") ||
+            model.contains("emulator") || model.contains("android sdk built for") ||
+            product.contains("sdk") || product.contains("emulator") ||
+            hardware.contains("goldfish") || hardware.contains("ranchu")
     }
 
     private fun hookFrameworkLoaded(): Boolean {
