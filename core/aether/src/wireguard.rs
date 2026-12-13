@@ -193,21 +193,41 @@ impl WgTunnel {
                         let mut tunn = tunn_r.lock().await;
                         match tunn.decapsulate(None, &buf[..n], &mut tmp) {
                             TunnResult::Done => {
-                                *last_valid_rx_r.lock().unwrap() = Instant::now();
+                                *last_valid_rx_r.lock().unwrap_or_else(|p| p.into_inner()) = Instant::now();
                             }
                             TunnResult::Err(e) => {
                                 log::trace!("decapsulate error: {e:?}");
                             }
                             TunnResult::WriteToNetwork(pkt) => {
-                                *last_valid_rx_r.lock().unwrap() = Instant::now();
+                                *last_valid_rx_r.lock().unwrap_or_else(|p| p.into_inner()) =
+                                    Instant::now();
                                 let mut pkt_vec = pkt.to_vec();
                                 inject_client_id(&mut pkt_vec, &client_id);
+                                // boringtun queues packets encapsulated while no session was up
+                                // (first handshake, or after an idle session expired); they only
+                                // leave when decapsulate is called again with an empty datagram
+                                // until it reports Done. Without this drain they were lost and the
+                                // first connections after a handshake waited on retransmits.
+                                let mut queued = Vec::new();
+                                loop {
+                                    match tunn.decapsulate(None, &[], &mut tmp) {
+                                        TunnResult::WriteToNetwork(more) => {
+                                            let mut more = more.to_vec();
+                                            inject_client_id(&mut more, &client_id);
+                                            queued.push(more);
+                                        }
+                                        _ => break,
+                                    }
+                                }
                                 drop(tunn);
                                 let _ = sock_r.send(&pkt_vec).await;
+                                for packet in queued {
+                                    let _ = sock_r.send(&packet).await;
+                                }
                             }
                             TunnResult::WriteToTunnelV4(pkt, _)
                             | TunnResult::WriteToTunnelV6(pkt, _) => {
-                                *last_valid_rx_r.lock().unwrap() = Instant::now();
+                                *last_valid_rx_r.lock().unwrap_or_else(|p| p.into_inner()) = Instant::now();
                                 let pkt_vec = pkt.to_vec();
                                 drop(tunn);
                                 let _ = inbound_tx.send(pkt_vec).await;
@@ -325,7 +345,7 @@ impl WgTunnel {
             loop {
                 interval.tick().await;
 
-                let idle = last_valid_rx_h.lock().unwrap().elapsed();
+                let idle = last_valid_rx_h.lock().unwrap_or_else(|p| p.into_inner()).elapsed();
                 if idle >= stale_timeout {
                     log::warn!(
                         "[wg] no valid data from peer {} in {:?}; tunnel considered dead",
