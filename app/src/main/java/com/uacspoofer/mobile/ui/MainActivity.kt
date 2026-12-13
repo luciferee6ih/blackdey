@@ -298,6 +298,11 @@ class MainActivity : ComponentActivity() {
 
     private fun startVpnService() {
         if (ConnectionStateStore.state.value != ConnectionState.CONNECTING) return
+        // A blocked build never starts the service: say so instead of spinning on "connecting".
+        if (!runCatching { com.uacspoofer.mobile.security.SignatureLock.engineStartAllowed(this) }.getOrDefault(false)) {
+            ConnectionStateStore.markErrorNow("اتصال در این نسخه ممکن نیست")
+            return
+        }
         try {
             VpnController.start(this)
         } catch (_: Throwable) {

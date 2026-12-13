@@ -34,7 +34,8 @@
   "هنگام روشن شدن گوشی": "When the phone starts",
   "هوشمند (خودکار)": "Smart (automatic)",
   "کشور و نسخه‌ی IP را بگویید؛ بهترین کانفیگ را برای هر شبکه انتخاب می‌کند": "Tell it the country and IP version; it picks the best config for each network",
-  "گنبد، حلقه و نوار شناور": "Dome, ring and floating bar"
+  "گنبد، حلقه و نوار شناور": "Dome, ring and floating bar",
+  "اتصال در این نسخه ممکن نیست": "Connecting is not possible in this version"
  },
  "patterns": []
 }
