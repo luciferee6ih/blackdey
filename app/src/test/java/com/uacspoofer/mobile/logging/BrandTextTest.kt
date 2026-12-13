@@ -18,4 +18,13 @@ class BrandTextTest {
         assertEquals("[DIRECT UAC] up", BrandText.apply("[DIRECT UAC] up"))
         assertEquals("Blackdey", BrandText.apply("UAC"))
     }
+
+    @Test
+    fun oldAppNameShowsAsBlackdey() {
+        assertEquals("Blackdey ready", BrandText.apply("Simorgh ready"))
+        assertEquals("Blackdey وصل شد", BrandText.apply("سیمرغ وصل شد"))
+        // Identifiers are left alone.
+        assertEquals("SimorghShell", BrandText.apply("SimorghShell"))
+        assertEquals("com.uacspoofer.mobile.simorgh", BrandText.apply("com.uacspoofer.mobile.simorgh"))
+    }
 }

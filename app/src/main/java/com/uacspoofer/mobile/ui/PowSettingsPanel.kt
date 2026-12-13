@@ -611,7 +611,7 @@ private fun PowAdvancedCard(
             PowSwitchRow(
                 icon = Icons.Outlined.BugReport,
                 title = homeText("Logs to logcat", "لاگ در logcat"),
-                subtitle = homeText("Read SHAHPAR logs over adb (tag SMG-POW)", "برای عیب‌یابی با کامپیوتر (adb)"),
+                subtitle = homeText("For troubleshooting from a computer (adb)", "برای عیب‌یابی با کامپیوتر (adb)"),
                 checked = settings.logcatMirror,
                 accent = accent,
                 onCheckedChange = { store.save(settings.copy(logcatMirror = it)) },

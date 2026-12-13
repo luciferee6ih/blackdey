@@ -17,6 +17,8 @@ internal object BrandText {
         "Aether" to "WARP", "AETHER" to "WARP",
         "Foxy" to "Firefox VPN", "FOXY" to "FIREFOX VPN",
         "UAC" to "Blackdey",
+        // The old app name in log lines and error texts.
+        "Simorgh" to "Blackdey", "SIMORGH" to "BLACKDEY", "سیمرغ" to "Blackdey",
     )
     private val regex = Regex(
         map.keys.joinToString("|", prefix = "(?<![A-Za-z0-9_./-])(", postfix = ")(?![A-Za-z0-9_/-])") { Regex.escape(it) },

@@ -50,7 +50,8 @@ object CrashReportStore {
             thrown.printStackTrace(PrintWriter(writer))
         }.toString()
         val whenText = SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.US).format(Date(atMs))
-        return buildString {
+        // The report is pasted into chats: engine labels and error texts show their real names.
+        return BrandText.apply(buildString {
             appendLine("Blackdey crash report")
             appendLine("time=$whenText")
             appendLine("version=$versionName ($versionCode)")
@@ -64,7 +65,7 @@ object CrashReportStore {
                 appendLine("--- recent logs ---")
                 appendLine(logs)
             }
-        }.take(MAX_CHARS)
+        }).take(MAX_CHARS)
     }
 
     private fun persist(app: Application, thread: Thread, error: Throwable) {

@@ -21,4 +21,20 @@ class CrashReportStoreTest {
         assertTrue(report.contains("IllegalStateException: boom"))
         assertTrue(report.contains("12:00:00.001 ERROR APP failed"))
     }
+
+    @Test
+    fun internalEngineWordsAreRewrittenInTheCopiedReport() {
+        val report = CrashReportStore.format(
+            thrown = IllegalStateException("PoW connect failed"),
+            threadName = "main",
+            processName = "com.uacspoofer.mobile",
+            versionName = "1.0.7",
+            versionCode = 11,
+            logs = "12:00:00.001 INFO POW Simorgh service up",
+            atMs = 1_726_444_800_000L,
+        )
+        assertTrue(report.contains("WARP UAC connect failed"))
+        assertTrue(report.contains("Blackdey service up"))
+        assertTrue(!report.contains("PoW") && !report.contains("Simorgh"))
+    }
 }
