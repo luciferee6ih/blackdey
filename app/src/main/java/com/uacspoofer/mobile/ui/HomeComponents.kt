@@ -188,7 +188,8 @@ internal fun HomeHeader(
         }
         if (engineStore.setMode(target) == EngineModeChangeResult.APPLIED && reconnect) {
             delay(250)
-            VpnController.start(context)
+            // A refused service start (background limits) must not crash the home screen.
+            runCatching { VpnController.start(context) }.onFailure { ConnectionStateStore.markError() }
         }
         pendingEngine = null
     }
