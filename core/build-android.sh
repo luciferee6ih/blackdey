@@ -95,13 +95,23 @@ export CMAKE_GENERATOR="Ninja"
 export CARGO_TARGET_DIR="$TARGET"
 export PATH="$(dirname "$CMAKE"):$PATH"
 # bindgen needs libclang's C API; the NDK's libclang-cpp shim does not export it.
+# Ubuntu's libclang-dev puts it under /usr/lib/llvm-<N>/lib (and /usr/lib/x86_64-linux-gnu),
+# never directly in /usr/lib, so look in each place before falling back to the NDK's copy.
 if [[ -z "${LIBCLANG_PATH:-}" ]]; then
-  if compgen -G "/usr/lib/libclang.so*" >/dev/null; then
-    export LIBCLANG_PATH="/usr/lib"
-  else
-    export LIBCLANG_PATH="$NDK/toolchains/llvm/prebuilt/$HOST_TAG/musl/lib"
+  for candidate in /usr/lib /usr/lib/llvm-*/lib /usr/lib/x86_64-linux-gnu \
+      "$NDK/toolchains/llvm/prebuilt/$HOST_TAG/musl/lib" "$NDK/toolchains/llvm/prebuilt/$HOST_TAG/lib64" \
+      "$NDK/toolchains/llvm/prebuilt/$HOST_TAG/lib"; do
+    if compgen -G "$candidate/libclang.so*" >/dev/null || compgen -G "$candidate/libclang-*.so*" >/dev/null; then
+      export LIBCLANG_PATH="$candidate"
+      break
+    fi
+  done
+  if [[ -z "${LIBCLANG_PATH:-}" ]]; then
+    echo "libclang not found; install libclang-dev or set LIBCLANG_PATH" >&2
+    exit 1
   fi
 fi
+echo "Using libclang from $LIBCLANG_PATH"
 
 # boring-sys builds BoringSSL before its known second-configure failure.
 set +e
@@ -147,6 +157,10 @@ else
 fi
 
 LIBRARY="$TARGET/$TARGET_TRIPLE/release/$FILE_NAME"
+if [[ ! -f "$LIBRARY" ]]; then
+  echo "Build finished without $LIBRARY" >&2
+  exit 1
+fi
 for DESTINATION in "$ROOT/core/android-libs/$ABI" "$ROOT/app/src/main/jniLibs/$ABI"; do
   mkdir -p "$DESTINATION"
   cp -f "$LIBRARY" "$DESTINATION/$FILE_NAME"
