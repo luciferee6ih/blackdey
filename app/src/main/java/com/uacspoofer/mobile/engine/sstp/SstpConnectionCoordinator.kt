@@ -66,6 +66,7 @@ internal class SstpConnectionCoordinator(private val service: VpnService) {
             publish(SstpPhase.CONNECTING, "اتصال به SSTP · ${server.address}", serverLabel = server.address)
             val started = SystemClock.elapsedRealtime()
 
+            var splitStarted = false
             try {
                 val proc = SstpProcess.start(
                     context = app,
@@ -90,6 +91,7 @@ internal class SstpConnectionCoordinator(private val service: VpnService) {
                     check(DomesticSocksSplit.start(front, proc.port)) {
                         "Iran split failed on $front -> ${proc.port}"
                     }
+                    splitStarted = true
                 }
                 val s = Session(proc.port, front, proxyMode, split || proxyMode, server.address)
                 if (!proxyMode) startTun(settings, backend, s, establishTun)
@@ -101,6 +103,8 @@ internal class SstpConnectionCoordinator(private val service: VpnService) {
                     "[SSTP] connected server=${server.address} ${latency}ms in ${SystemClock.elapsedRealtime() - started}ms split=${s.split}",
                 )
             } catch (t: Throwable) {
+                if (t !is CancellationException) AppLogRepository.warning(LogSource.SERVICE, "[SSTP] connect failed: ${t.message.orEmpty().take(160)}")
+                if (splitStarted) runCatching { DomesticSocksSplit.stop() }
                 stopProcess()
                 if (t !is CancellationException) {
                     publish(SstpPhase.FAILED, t.message.orEmpty().ifBlank { "SSTP وصل نشد" })

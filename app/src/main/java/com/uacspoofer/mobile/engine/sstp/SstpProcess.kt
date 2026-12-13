@@ -48,7 +48,8 @@ internal class SstpProcess private constructor(
     companion object {
         const val LIB_NAME = "libsstp_proxy.so"
         const val LOG_TAG = "[SSTP]"
-        const val START_TIMEOUT_MS = 15_000L
+        /** TLS, PPP and sign-in to the server happen before the SOCKS5 port opens. */
+        const val START_TIMEOUT_MS = 30_000L
 
         fun binary(context: Context): File? {
             return NativeBins.find(context, LIB_NAME)
@@ -82,8 +83,13 @@ internal class SstpProcess private constructor(
                 "$LOG_TAG starting on 127.0.0.1:$port (server=${server.address}, fp=${settings.fingerprint.ifBlank { "default" }})",
             )
             // Bundled / add-on binary: exec'd as before; downloaded engine: runs in an engine host.
-            val proc = withContext(Dispatchers.IO) {
-                EngineRunner.start(context, LIB_NAME, "sstp", args, work, linkerFallback = false)
+            val proc = try {
+                withContext(Dispatchers.IO) {
+                    EngineRunner.start(context, LIB_NAME, "sstp", args, work, linkerFallback = false)
+                }
+            } catch (t: Throwable) {
+                if (t !is CancellationException) AppLogRepository.error(LogSource.PROXY, "$LOG_TAG could not start: ${t.message.orEmpty().take(160)}")
+                throw t
             }
             val reader = Thread {
                 runCatching {

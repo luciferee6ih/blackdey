@@ -23,10 +23,23 @@ object DnsttSettings {
         val r = resolver.trim()
         return when {
             r.startsWith("https://") -> listOf("-doh", r)
-            r.startsWith("dot:") -> listOf("-dot", r.removePrefix("dot:"))
-            r.startsWith("udp:") -> listOf("-udp", r.removePrefix("udp:"))
+            r.startsWith("dot:") -> withPort(r.removePrefix("dot:"), 853)?.let { listOf("-dot", it) }
+            r.startsWith("udp:") -> withPort(r.removePrefix("udp:"), 53)?.let { listOf("-udp", it) }
             r.isEmpty() && !systemDns.isNullOrBlank() -> listOf("-udp", if (':' in systemDns) "[$systemDns]:53" else "$systemDns:53")
             else -> null
+        }
+    }
+
+    /** "host" or "host:port" / "[v6]:port"; dnstt-client needs the port, so a bare host gets [port]. */
+    internal fun withPort(hostPort: String, port: Int): String? {
+        val h = hostPort.trim()
+        if (h.isEmpty()) return null
+        if (h.startsWith("[")) return if ("]:" in h) h else "${h.removeSuffix("]")}]:$port"
+        val colons = h.count { it == ':' }
+        return when {
+            colons == 0 -> "$h:$port"
+            colons == 1 -> h
+            else -> "[$h]:$port" // bare IPv6
         }
     }
 

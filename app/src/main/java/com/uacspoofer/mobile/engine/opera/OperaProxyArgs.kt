@@ -43,7 +43,7 @@ object OperaProxyArgs {
         }
         val dns = settings.bootstrapDns?.trim()?.takeIf { it.isNotEmpty() }
         if (dns != null) {
-            // TODO(verify): confirm -bootstrap-dns flag name on Alexey71/opera-proxy v1.32.0 binary
+            // Resolvers used only to find the API address at start.
             args += listOf("-bootstrap-dns", dns)
         }
         if (upstreamSocksPort != null) {

@@ -65,7 +65,13 @@ internal class GephProcess private constructor(val name: String, private val pro
             runCatching { EngineRunner.start(context, BINARY, "geph", args, workDir, mapOf("RUST_LOG" to "geph=info,geph5_client=info", "NO_COLOR" to "1", "TERM" to "dumb", "HOME" to workDir.absolutePath, "TMPDIR" to context.cacheDir.absolutePath)) }
                 .onSuccess { started = it }
                 .onFailure { lastError = it }
-            val process = started ?: throw IllegalStateException("Could not start Geph", lastError)
+            val process = started ?: run {
+                com.uacspoofer.mobile.logging.AppLogRepository.error(
+                    com.uacspoofer.mobile.logging.LogSource.SERVICE,
+                    "[GEPH] $name could not start: ${lastError?.message.orEmpty().take(160)}",
+                )
+                throw IllegalStateException("Could not start Geph", lastError)
+            }
             val gp = GephProcess(name, process)
             Thread({
                 runCatching {

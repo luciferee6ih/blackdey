@@ -15,7 +15,9 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
+import kotlin.coroutines.coroutineContext
 
 internal object ProxyHarvestRunner {
     const val LIB_NAME = "libproxyharvest.so"
@@ -53,21 +55,39 @@ internal object ProxyHarvestRunner {
             concurrency = 50,
         )
         AppLogRepository.info(LogSource.PROXY, "$LOG_TAG starting (upstream=${upstreamPort ?: "direct"})")
-        val proc = EngineRunner.start(context, LIB_NAME, "harvest", args, context.applicationContext.cacheDir, linkerFallback = false)
+        val proc = try {
+            EngineRunner.start(context, LIB_NAME, "harvest", args, context.applicationContext.cacheDir, linkerFallback = false)
+        } catch (t: Throwable) {
+            AppLogRepository.error(LogSource.PROXY, "$LOG_TAG could not start: ${t.message.orEmpty().take(160)}")
+            throw t
+        }
+        // Reading the output blocks, so neither withTimeout nor cancellation can stop it by
+        // themselves: a watchdog and a cancel hook end the process, which ends the stream.
+        val timedOut = java.util.concurrent.atomic.AtomicBoolean(false)
+        val watchdog = Thread({
+            try {
+                Thread.sleep(MAX_RUN_MS)
+                timedOut.set(true)
+                AppLogRepository.warning(LogSource.PROXY, "$LOG_TAG still running after ${MAX_RUN_MS / 1000}s; stopping it")
+                killFully(proc)
+            } catch (_: InterruptedException) {
+            }
+        }, "harvest-watchdog").apply { isDaemon = true; start() }
+        val cancelHook = coroutineContext[Job]?.invokeOnCompletion { cause -> if (cause != null) killFully(proc) }
 
         try {
-            withTimeout(MAX_RUN_MS) {
-                proc.inputStream.bufferedReader().useLines { lines ->
-                    lines.forEach { raw ->
-                        val line = raw.replace('\r', ' ').trim()
-                        if (line.isNotEmpty()) {
-                            AppLogRepository.info(LogSource.PROXY, "$LOG_TAG ${line.take(200)}")
-                            onProgress(line.take(90))
-                        }
+            proc.inputStream.bufferedReader().useLines { lines ->
+                lines.forEach { raw ->
+                    val line = raw.replace('\r', ' ').trim()
+                    if (line.isNotEmpty()) {
+                        AppLogRepository.info(LogSource.PROXY, "$LOG_TAG ${line.take(200)}")
+                        onProgress(line.take(90))
                     }
                 }
-                proc.waitFor()
             }
+            proc.waitFor(5, TimeUnit.SECONDS)
+            coroutineContext.ensureActive()
+            if (timedOut.get()) AppLogRepository.warning(LogSource.PROXY, "$LOG_TAG timed out; importing what it found so far")
             if (!outFile.isFile) return@withContext 0
             val uris = parseOutputToSocksUris(outFile.readText())
             if (uris.isEmpty()) return@withContext 0
@@ -79,6 +99,8 @@ internal object ProxyHarvestRunner {
             killFully(proc)
             throw c
         } finally {
+            watchdog.interrupt()
+            cancelHook?.dispose()
             killFully(proc)
             runCatching { outFile.delete() }
         }

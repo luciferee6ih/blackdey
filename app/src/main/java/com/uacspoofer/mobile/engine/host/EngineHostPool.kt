@@ -30,6 +30,7 @@ object EngineHostPool {
     private const val TAG = "EngineHostPool"
     const val SLOTS = 6
     private const val BIND_TIMEOUT_MS = 10_000L
+    private const val FREE_SLOT_WAIT_MS = 3_000L
 
     private val hostClasses: List<Class<out EngineHostService>> = listOf(
         EngineHost0::class.java, EngineHost1::class.java, EngineHost2::class.java,
@@ -96,7 +97,10 @@ object EngineHostPool {
         // A slot whose previous process has not finished dying yet answers "used": let it go and
         // take another (or the same one again once its process is gone).
         repeat(SLOTS + 2) {
-            val lease = acquire(app) ?: throw EngineHostException(EngineHostProtocol.ERR_USED, "all $SLOTS engine hosts are busy")
+            val lease = acquireWaiting(app)
+                ?: throw EngineHostException(EngineHostProtocol.ERR_USED, "all $SLOTS engine hosts are busy").also {
+                    Log.w(TAG, "no free engine host slot in ${FREE_SLOT_WAIT_MS} ms (${inUse()} busy)")
+                }
             try {
                 val binder = lease.await() ?: throw IOException("engine host did not connect")
                 val (pid, used) = ping(binder)
@@ -109,13 +113,30 @@ object EngineHostPool {
                 return launch(lease, binder, pid, lib, size, sha256, argv, env, workDir, mergeStderr)
             } catch (e: EngineHostException) {
                 lease.release()
-                throw e
+                // A host that turned out to be used already (its process was still ending): take another.
+                if (e.code != EngineHostProtocol.ERR_USED) throw e
+                Log.w(TAG, "engine host slot ${lease.slot} was already used; retrying")
+                lastError = e
             } catch (e: Throwable) {
                 lease.release()
+                Log.w(TAG, "engine host slot ${lease.slot} failed: ${e.message}")
                 lastError = e
             }
         }
         throw IOException("could not start an engine host", lastError)
+    }
+
+    /**
+     * A free slot, waiting briefly when all are taken: an engine that was just stopped frees its
+     * slot only once its host process has ended (up to [HostedEngineProcess.GRACE_MS]).
+     */
+    private fun acquireWaiting(app: Context): Lease? {
+        val deadline = android.os.SystemClock.elapsedRealtime() + FREE_SLOT_WAIT_MS
+        while (true) {
+            acquire(app)?.let { return it }
+            if (android.os.SystemClock.elapsedRealtime() >= deadline) return null
+            Thread.sleep(100)
+        }
     }
 
     private fun acquire(app: Context): Lease? {

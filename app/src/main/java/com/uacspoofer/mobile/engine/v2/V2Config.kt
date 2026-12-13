@@ -26,6 +26,8 @@ object V2Config {
     const val AUTO_TAG = "auto"
     const val ENTRY_TAG = "in"
     const val IR_RULE_SET = "ir"
+    /** juicity-client processes one plan may start; further Juicity nodes are skipped. */
+    const val MAX_JUICITY_HELPERS = 3
 
     /**
      * [entryPort]: the SOCKS5 entry for a run (null in a test). [testPorts]: node id to its own
@@ -73,6 +75,9 @@ object V2Config {
                     tags[node.id] = tag
                 }
                 V2Core.JUICITY -> {
+                    // One juicity-client process per node: a large group (or a test batch) would
+                    // otherwise start dozens of them, and downloaded cores share a few host slots.
+                    if (juicity.size >= MAX_JUICITY_HELPERS) { skipped.add(node); return@forEachIndexed }
                     val port = freePort()
                     juicity.add(port to V2Juicity.config(node, port))
                     helperPorts.add(port)

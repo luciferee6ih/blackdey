@@ -231,6 +231,9 @@ internal class OutlineConnectionCoordinator(private val service: VpnService) {
                         "${winner.latencyMs}ms prefix=${winner.appliedPrefixId} in ${winner.elapsedMs}ms split=${s.split}",
                 )
             } catch (error: Throwable) {
+                AppLogRepository.error(LogSource.SERVICE, "[OUTLINE] tunnel setup failed after core start: ${error.message.orEmpty().take(160)}")
+                // The split may already be listening; never leave it behind with no core.
+                if (session == null) runCatching { DomesticSocksSplit.stop() }
                 stopLocked()
                 throw error
             }

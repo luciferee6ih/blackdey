@@ -68,6 +68,7 @@ internal class FluxcoreConnectionCoordinator(private val service: VpnService) {
             publish(FluxcorePhase.CONNECTING, "اتصال به Fluxcore · $label", transport = prefs.transport.name)
             val started = SystemClock.elapsedRealtime()
 
+            var splitStarted = false
             try {
                 val proc = FluxcoreProcess.start(
                     context = app,
@@ -92,6 +93,7 @@ internal class FluxcoreConnectionCoordinator(private val service: VpnService) {
                     check(DomesticSocksSplit.start(front, proc.port)) {
                         "Iran split failed on $front -> ${proc.port}"
                     }
+                    splitStarted = true
                 }
                 val s = Session(proc.port, front, proxyMode, split || proxyMode, label)
                 if (!proxyMode) startTun(settings, backend, s, establishTun)
@@ -103,6 +105,8 @@ internal class FluxcoreConnectionCoordinator(private val service: VpnService) {
                     "[FLUXCORE] connected ($label) ${latency}ms in ${SystemClock.elapsedRealtime() - started}ms split=${s.split}",
                 )
             } catch (t: Throwable) {
+                if (t !is CancellationException) AppLogRepository.warning(LogSource.SERVICE, "[FLUXCORE] connect failed: ${t.message.orEmpty().take(160)}")
+                if (splitStarted) runCatching { DomesticSocksSplit.stop() }
                 stopProcess()
                 if (t !is CancellationException) {
                     publish(FluxcorePhase.FAILED, t.message.orEmpty().ifBlank { "Fluxcore وصل نشد" })

@@ -13,9 +13,8 @@ package com.uacspoofer.mobile.engine.geph
  *  3. Geph + Direct split: enables domestic bypass (`DomesticDirect` / `DomesticSocksSplit`) by
  *     default so `.ir` and Iranian destinations do not traverse Geph's overseas tunnel.
  *
- * TODO(geph-probe): `GephProbe.kt` was not present in the provided source set. Parallel exit
- *  probing requires isolated `cache` SQLite files and `control_listen_unix` sockets per concurrent
- *  `geph5-client` process so parallel probes do not collide on `dir(app)/ctl`.
+ * Exits are tried one after another: parallel probing would need its own `cache` SQLite file and
+ * `control_listen_unix` socket per `geph5-client` process so probes never collide on `dir(app)/ctl`.
  */
 object GephExitPlanner {
 
@@ -111,8 +110,8 @@ object GephExitPlanner {
         // DomesticDirect + DomesticSocksSplit handle Iranian destinations in both TUN and proxy
         // mode when split is enabled.
         val domesticDirectEnabled = directSplitPref || guardIranDirect
-        // TODO(direct-upstream): geph5-client Config (GephConfig.KEYS) has no upstream proxy
-        //  field and uses #[serde(deny_unknown_fields)], so directUpstream cannot be wired yet.
+        // geph5-client Config (GephConfig.KEYS) has no upstream proxy field and uses
+        // #[serde(deny_unknown_fields)], so directUpstream stays off.
         val directUpstreamActive = false
         return SplitPlan(
             domesticDirectEnabled = domesticDirectEnabled,
@@ -221,9 +220,8 @@ object GephExitMemory {
 /**
  * Pure-JVM Iranian destination matcher helper for Geph + Direct split.
  *
- * TODO(category-ir): Runtime SOCKS split uses `DomesticDirect` / `DomesticSocksSplit` (whose
- *  internal rule list is outside the provided source files). If `DomesticDirect` does not bundle
- *  the full `category-ir` geosite domain list, load `category-ir` into `DomesticDirect` here.
+ * The runtime SOCKS split itself is `DomesticDirect` / `DomesticSocksSplit` with the app's
+ * Iran list; this helper only covers `.ir` names.
  */
 object GephDirectSplit {
     fun isIranianDomain(host: String): Boolean {

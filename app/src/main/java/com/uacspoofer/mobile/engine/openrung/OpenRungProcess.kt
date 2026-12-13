@@ -52,6 +52,7 @@ internal class OpenRungProcess private constructor(
         const val LIB_NAME = "libopenrung_proxy.so"
         const val LOG_TAG = "[OPENRUNG]"
         const val START_TIMEOUT_MS = 15_000L
+        private const val LIST_TIMEOUT_S = 30L
 
         fun binary(context: Context): File? {
             return NativeBins.find(context, LIB_NAME)
@@ -81,14 +82,26 @@ internal class OpenRungProcess private constructor(
             val args = OpenRungArgs.buildList(dir.absolutePath, upstreamProxy)
             val proc = EngineRunner.start(context, LIB_NAME, "openrung-list", args, dir, linkerFallback = false, mergeStderr = false)
             try {
-                val stdout = proc.inputStream.bufferedReader().use { it.readText() }
-                val finished = proc.waitFor(30, TimeUnit.SECONDS)
+                // Both pipes are drained on their own threads: a full stderr pipe would otherwise
+                // block the core and stdout would never end, and a hung core must not outlive the timeout.
+                val out = StringBuilder()
+                val errText = StringBuilder()
+                val outThread = Thread({ runCatching { proc.inputStream.bufferedReader().use { r -> out.append(r.readText()) } } }, "openrung-list-out")
+                    .apply { isDaemon = true; start() }
+                val errThread = Thread({ runCatching { proc.errorStream.bufferedReader().use { r -> errText.append(r.readText().takeLast(4_000)) } } }, "openrung-list-err")
+                    .apply { isDaemon = true; start() }
+                val finished = proc.waitFor(LIST_TIMEOUT_S, TimeUnit.SECONDS)
                 if (!finished) {
                     proc.destroyForcibly()
+                    AppLogRepository.warning(LogSource.PROXY, "$LOG_TAG relay list timed out after ${LIST_TIMEOUT_S}s")
                     error("openrung-proxy list timed out")
                 }
+                outThread.join(2_000L)
+                errThread.join(1_000L)
+                val stdout = synchronized(out) { out.toString() }
                 if (proc.exitValue() != 0) {
-                    val err = runCatching { proc.errorStream.bufferedReader().use { it.readText() } }.getOrDefault("")
+                    val err = synchronized(errText) { errText.toString() }
+                    AppLogRepository.warning(LogSource.PROXY, "$LOG_TAG relay list failed (${proc.exitValue()}): ${err.trim().take(160)}")
                     error(err.trim().ifBlank { "openrung-proxy list failed (${proc.exitValue()})" })
                 }
                 parseRelaysJson(stdout)
@@ -164,7 +177,12 @@ internal class OpenRungProcess private constructor(
                 "TMPDIR" to File(dir, "tmp").apply { mkdirs() }.absolutePath,
             )
             // Bundled / add-on binary: exec'd as before; downloaded engine: runs in an engine host.
-            val proc = withContext(Dispatchers.IO) { EngineRunner.start(context, LIB_NAME, "openrung", args, dir, env, linkerFallback = false) }
+            val proc = try {
+                withContext(Dispatchers.IO) { EngineRunner.start(context, LIB_NAME, "openrung", args, dir, env, linkerFallback = false) }
+            } catch (t: Throwable) {
+                if (t !is CancellationException) AppLogRepository.error(LogSource.PROXY, "$LOG_TAG could not start: ${t.message.orEmpty().take(160)}")
+                throw t
+            }
             val reader = Thread {
                 runCatching {
                     proc.inputStream.bufferedReader().useLines { lines ->

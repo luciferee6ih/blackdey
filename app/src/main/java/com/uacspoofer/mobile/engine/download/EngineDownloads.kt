@@ -150,9 +150,22 @@ object EngineDownloads {
     @Suppress("UNUSED_PARAMETER")
     private fun folders(context: Context): List<String> = ENGINE_FOLDERS
 
+    /** The verified cached manifest and the file stamp it was read at (screens ask for it often). */
+    @Volatile private var cachedManifest: Pair<Long, EngineManifest?>? = null
+
     /** The manifest known now (fetched this session or the verified cache); no network. */
-    fun known(context: Context): EngineManifest? =
-        (_manifest.value as? ManifestState.Ready)?.manifest ?: if (enabled) source(context).cached() else null
+    fun known(context: Context): EngineManifest? {
+        (_manifest.value as? ManifestState.Ready)?.manifest?.let { return it }
+        if (!enabled) return null
+        // Reading and verifying the cached pair costs file reads and an Ed25519 check: do it once
+        // per change of the file, not on every status call from a screen.
+        val file = File(store(context).root, EngineManifest.FILE)
+        val stamp = file.lastModified() * 31 + file.length()
+        cachedManifest?.let { (s, m) -> if (s == stamp) return m }
+        val m = runCatching { source(context).cached() }.getOrNull()
+        cachedManifest = stamp to m
+        return m
+    }
 
     /** Fetches the manifest (blocking). Null when downloads are off or no manifest is available. */
     fun loadManifest(context: Context): EngineManifest? {

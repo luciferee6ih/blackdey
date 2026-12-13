@@ -149,13 +149,21 @@ internal class OpenVpnConnectionCoordinator(private val service: VpnService) {
                         split -> WgProbe.freePort()
                         else -> enginePort
                     }
-                    if (split || proxyMode) {
-                        DomesticDirect.ensure(app)
-                        DomesticDirect.applyEnabled(split)
-                        check(DomesticSocksSplit.start(front, enginePort)) { "Iran split failed on $front -> $enginePort" }
-                    }
                     val s = Session(profile, enginePort, front, proxyMode, split || proxyMode, exitCountry)
-                    if (!proxyMode) startTun(settings, backend, s, establishTun)
+                    try {
+                        if (split || proxyMode) {
+                            DomesticDirect.ensure(app)
+                            DomesticDirect.applyEnabled(split)
+                            check(DomesticSocksSplit.start(front, enginePort)) { "Iran split failed on $front -> $enginePort" }
+                        }
+                        if (!proxyMode) startTun(settings, backend, s, establishTun)
+                    } catch (error: Throwable) {
+                        // The core is up but the device side failed: never leave it or the split running.
+                        AppLogRepository.error(LogSource.SERVICE, "[OPENVPN] tunnel setup failed after core start: ${error.message.orEmpty().take(160)}")
+                        if (s.split) runCatching { DomesticSocksSplit.stop() }
+                        stopCore()
+                        throw error
+                    }
                     session = s
                     OpenVpnStatusStore.socksPort = front
                     runCatching {

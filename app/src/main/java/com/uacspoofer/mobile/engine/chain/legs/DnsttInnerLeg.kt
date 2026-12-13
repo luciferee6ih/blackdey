@@ -34,7 +34,10 @@ internal class DnsttInnerLeg(
         val pubkey = inputs.field(DnsttSettings.FIELD_PUBKEY)
         DnsttSettings.problem(domain, pubkey)?.let { error(it) }
         val resolver = DnsttSettings.resolverArgs(inputs.field(DnsttSettings.FIELD_RESOLVER), systemDns())
-            ?: error("no DNS resolver to use")
+            ?: run {
+                log("dnstt: no usable resolver (setting \"${inputs.field(DnsttSettings.FIELD_RESOLVER).take(60)}\", phone DNS unknown)")
+                error("no DNS resolver to use")
+            }
         log("dnstt: tunnel domain $domain, resolver ${resolver.joinToString(" ")}")
         val p = CoreProcess.start(context, LIB, "dnstt", DnsttSettings.args(domain, pubkey, resolver, port)) { line ->
             log("dnstt: ${line.take(160)}")
@@ -46,7 +49,9 @@ internal class DnsttInnerLeg(
 
     private fun systemDns(): String? = runCatching {
         val cm = context.getSystemService(ConnectivityManager::class.java)
-        cm.getLinkProperties(cm.activeNetwork)?.dnsServers?.firstOrNull()?.hostAddress
+        val servers = cm.getLinkProperties(cm.activeNetwork)?.dnsServers.orEmpty()
+        // IPv4 first: a link-local IPv6 resolver often does not answer from a child process.
+        (servers.firstOrNull { it is java.net.Inet4Address } ?: servers.firstOrNull())?.hostAddress
     }.getOrNull()
 
     override fun isAlive(): Boolean = core?.isAlive == true
