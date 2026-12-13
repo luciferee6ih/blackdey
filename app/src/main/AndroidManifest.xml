@@ -41,6 +41,10 @@
         <package android:name="${applicationId}.addon.amnezia" />
         <package android:name="${applicationId}.addon.proxyharvest" />
         <package android:name="${applicationId}.addon.arman" />
+        <package android:name="${applicationId}.addon.v2box" />
+        <package android:name="${applicationId}.addon.v2meta" />
+        <package android:name="${applicationId}.addon.v2juicity" />
+        <package android:name="${applicationId}.addon.urnetwork" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />

@@ -48,4 +48,22 @@ class EngineAddonsTest {
         assertTrue(!AddonPrefs.isAllowedUrl("http://example.com/x.apk"))
         assertTrue(!AddonPrefs.isAllowedUrl("file:///sdcard/x.apk"))
     }
+
+    @Test
+    fun everyAddonPackageIsQueryable() {
+        val manifest = listOf(File("src/main/AndroidManifest.xml"), File("app/src/main/AndroidManifest.xml")).first { it.isFile }.readText()
+        EngineAddons.all.forEach {
+            assertTrue(it.id, manifest.contains("<package android:name=\"\${applicationId}${EngineAddons.PACKAGE_INFIX}${it.id}\" />"))
+        }
+    }
+
+    @Test
+    fun neutralPublicMirrorIsTriedFirst() {
+        assertEquals(AddonHosting.PUBLIC_MIRROR, AddonHosting.BASES.first())
+        assertTrue(AddonHosting.PUBLIC_MIRROR.startsWith("https://"))
+        assertTrue(AddonHosting.PUBLIC_MIRROR.endsWith("/"))
+        assertEquals("https://github.com/aboutsg99-png/assets-cache/releases/download/v1/addons.json", AddonHosting.manifestUrls(null, null).first())
+        assertEquals(4, AddonHosting.BASES.size)
+        assertTrue(AddonHosting.BASES.drop(1).all { it.contains(AddonHosting.REPO) })
+    }
 }

@@ -11,7 +11,8 @@ import java.net.URLEncoder
  * mirror the user typed on the add-ons page and the Cloudflare Worker proxy, if set
  * ([AddonPrefs]). A URL listed inside the manifest itself for an add-on is tried first.
  *
- * Nothing here is published yet; the owner fills in [BASES] when the hosting exists. jsDelivr
+ * The first base is a neutral public mirror (a plain release folder that carries the same files);
+ * the `luciferee6ih/blackdey` entries after it are placeholders until that release exists. jsDelivr
  * serves files up to 20 MB from a GitHub repo, so the larger add-ons need the release or the
  * Worker.
  */
@@ -22,8 +23,13 @@ object AddonHosting {
     /** Release tag and branch name the add-ons are published under. */
     const val CHANNEL = "addons"
 
+    /** Neutral public mirror: a release folder with `addons.json` and the add-on APKs. */
+    const val PUBLIC_MIRROR = "https://github.com/aboutsg99-png/assets-cache/releases/download/v1/"
+
     /** Mirror bases, tried in order. */
     val BASES: List<String> = listOf(
+        // 0. Neutral public mirror (release assets, anonymous download).
+        PUBLIC_MIRROR,
         // 1. GitHub release assets.
         "https://github.com/$REPO/releases/download/$CHANNEL/",
         // 2. jsDelivr CDN in front of the public repo's `addons` branch (files <= 20 MB).
