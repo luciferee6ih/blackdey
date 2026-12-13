@@ -39,9 +39,14 @@ android {
         applicationId = "app.simorgh.vpn"
         minSdk = 24
         targetSdk = 35
-        versionCode = 9
-        versionName = "1.0.5"
+        versionCode = 10
+        versionName = "1.0.6"
 
+        // ABI-independent version code for the forced-update gate. defaultConfig.versionCode is
+        // overridden per-ABI (base*10 + abi suffix) at output time, so the installed manifest code
+        // is 101/102/103 for this build; the gate must compare on this flat BASE code instead, or a
+        // lower-ABI split would be wrongly blocked. Keep it equal to versionCode above.
+        buildConfigField("int", "BASE_VERSION_CODE", "10")
         buildConfigField("boolean", "TV_MODE", "false")
         buildConfigField(
             "String",
@@ -172,6 +177,35 @@ android.applicationVariants.configureEach {
         }
     }
 }
+
+// ---------------------------------------------------------------------------
+// Forced-update gate manifest. The app fetches this from the MAIN public repo
+// (raw.githubusercontent.com/luciferee6ih/blackdey/main/version.json) on launch;
+// a build whose BASE_VERSION_CODE < minVersionCode is hard-blocked. Generated
+// here from the gradle version fields so it never drifts. Owner commits the file
+// to the repo's main branch. See UpdateGate.kt and docs/hardening.md.
+val generateVersionJson = tasks.register("generateVersionJson") {
+    val base = android.defaultConfig.versionCode ?: 0
+    val name = android.defaultConfig.versionName
+    val outFile = layout.buildDirectory.file("outputs/version.json")
+    outputs.file(outFile)
+    doLast {
+        val json = """
+            {
+              "minVersionCode": $base,
+              "latestVersionCode": $base,
+              "latestVersionName": "$name",
+              "url": "https://github.com/luciferee6ih/blackdey/releases/latest"
+            }
+        """.trimIndent() + "\n"
+        val f = outFile.get().asFile
+        f.parentFile.mkdirs()
+        f.writeText(json)
+        println("Wrote forced-update manifest -> ${f.absolutePath}")
+    }
+}
+tasks.matching { it.name == "assembleRelease" || it.name == "assembleDebug" }
+    .configureEach { finalizedBy(generateVersionJson) }
 
 tasks.register("copyTvApkNextToDebug") {
     dependsOn("assembleTv")

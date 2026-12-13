@@ -37,6 +37,14 @@ class ProfileStore(context: Context) {
 
     @Synchronized
     fun importText(text: String, nameOverride: String? = null): ProfileImportResult {
+        // aether:// links configure the WARP-MASQUE engine, not a proxy profile.
+        if (com.uacspoofer.mobile.engine.pow.AetherLink.isAetherLink(text)) {
+            return runCatching { com.uacspoofer.mobile.engine.pow.AetherLink.import(appContext, text.trim()) }
+                .fold(
+                    onSuccess = { ProfileImportResult(snapshot(), 1, emptyList()) },
+                    onFailure = { ProfileImportResult(snapshot(), 0, listOf(it.message ?: "Invalid aether:// link")) },
+                )
+        }
         val candidates = ProfileUriParser.extractUris(text).ifEmpty {
             if (
                 text.trim().startsWith("vless://", true) ||

@@ -36,6 +36,8 @@ internal object SignatureLock {
      * circuits there), so local development is unaffected.
      */
     fun engineStartAllowed(context: Context): Boolean {
+        // Forced-update gate: a build below the server minimum must not connect.
+        if (UpdateGate.blocksStart()) return false
         if (!IntegrityGuard.isTrusted(context)) return false
         pass?.let { return it }
         val ok = runCatching {

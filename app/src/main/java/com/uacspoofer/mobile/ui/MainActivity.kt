@@ -117,6 +117,7 @@ class MainActivity : ComponentActivity() {
             setContent { UacSniSpooferTheme { TamperScreen() } }
             return
         }
+        com.uacspoofer.mobile.security.UpdateGate.ensureChecked(this)
         applyShellOrientation()
         GpsSpoofRuntime.attach(this)
         NetworkGuardStore.get(this)
@@ -128,6 +129,13 @@ class MainActivity : ComponentActivity() {
         )
         setContent {
             val state = ConnectionStateStore.state.collectAsStateWithLifecycle().value
+            val updateStatus = com.uacspoofer.mobile.security.UpdateGate.status
+                .collectAsStateWithLifecycle().value
+            val required = updateStatus as? com.uacspoofer.mobile.security.UpdateGate.Status.UpdateRequired
+            if (required != null) {
+                UacSniSpooferTheme { UpdateRequiredScreen(downloadUrl = required.url) }
+                return@setContent
+            }
             UacSniSpooferTheme {
                 TvFocusProvider {
                     com.uacspoofer.mobile.ui.shell.SimorghShell(
