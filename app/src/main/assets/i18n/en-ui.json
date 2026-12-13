@@ -35,7 +35,11 @@
   "هوشمند (خودکار)": "Smart (automatic)",
   "کشور و نسخه‌ی IP را بگویید؛ بهترین کانفیگ را برای هر شبکه انتخاب می‌کند": "Tell it the country and IP version; it picks the best config for each network",
   "گنبد، حلقه و نوار شناور": "Dome, ring and floating bar",
-  "اتصال در این نسخه ممکن نیست": "Connecting is not possible in this version"
+  "اتصال در این نسخه ممکن نیست": "Connecting is not possible in this version",
+  "تست سرعت مسیرها": "Route speed test",
+  "تست سرعت مسیرها در پس‌زمینه ادامه پیدا می‌کند": "Keeps the route speed test running in the background",
+  "تست سرعت مسیرها در حال اجراست": "Route speed test is running",
+  "نتیجه‌ها پیوسته ذخیره می‌شوند": "Results are saved continuously"
  },
  "patterns": []
 }

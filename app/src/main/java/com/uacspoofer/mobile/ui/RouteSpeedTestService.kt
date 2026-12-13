@@ -41,14 +41,25 @@ internal class RouteSpeedTestService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    /**
+     * Android 15 stops a data-sync foreground service after its daily time limit; the service
+     * must then end within seconds or the app is killed. Pause the test (it resumes from its
+     * saved state) and stop.
+     */
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        runCatching { controller.pauseTest() }
+        runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+        stopSelf()
+    }
+
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "Route Speed Test",
+            com.uacspoofer.mobile.ui.i18n.tr("تست سرعت مسیرها"),
             NotificationManager.IMPORTANCE_LOW,
         ).apply {
-            description = "Keeps the adaptive Route Tournament running in the background"
+            description = com.uacspoofer.mobile.ui.i18n.tr("تست سرعت مسیرها در پس‌زمینه ادامه پیدا می‌کند")
             setShowBadge(false)
         }
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
@@ -71,14 +82,14 @@ internal class RouteSpeedTestService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_uac)
-            .setContentTitle("Route Tournament is running")
-            .setContentText("Champion and backup results are saved continuously")
+            .setContentTitle(com.uacspoofer.mobile.ui.i18n.tr("تست سرعت مسیرها در حال اجراست"))
+            .setContentText(com.uacspoofer.mobile.ui.i18n.tr("نتیجه‌ها پیوسته ذخیره می‌شوند"))
             .setContentIntent(openIntent)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setProgress(0, 0, true)
-            .addAction(R.drawable.ic_notification_disconnect, "Pause", pauseIntent)
+            .addAction(R.drawable.ic_notification_disconnect, com.uacspoofer.mobile.ui.i18n.tr("توقف"), pauseIntent)
             .build()
     }
 
