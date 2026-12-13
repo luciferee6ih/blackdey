@@ -33,6 +33,7 @@ import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -109,6 +110,25 @@ class DirectConnectionCoordinator(private val context: VpnService) {
         val settings = DirectEngineStore.get(context).snapshot()
         val s = advanced.validated()
         stop()
+        try {
+            connectOnce(settings, s, proxyMode, establishTun)
+        } catch (error: Throwable) {
+            if (error !is CancellationException) {
+                AppLogRepository.warning(
+                    LogSource.DIRECT,
+                    "[DIRECT] connect failed (${error.javaClass.simpleName}): ${error.message.orEmpty().take(300)}",
+                )
+            }
+            throw error
+        }
+    }
+
+    private suspend fun connectOnce(
+        settings: DirectEngineSettings,
+        s: AdvancedSettingsData,
+        proxyMode: Boolean,
+        establishTun: () -> ParcelFileDescriptor?,
+    ) {
         connectWithLegFallback(
             chained = settings.wireGuardOverDirect,
             connectChained = {
@@ -118,7 +138,7 @@ class DirectConnectionCoordinator(private val context: VpnService) {
                     prepareRetry = { failedCarrier, detail ->
                         AppLogRepository.warning(
                             LogSource.DIRECT,
-                            "Direct startup verification failed via $failedCarrier; trying another route: $detail",
+                            "[DIRECT] startup verification failed via $failedCarrier; trying another route: $detail",
                         )
                         // Keep capturing VPN traffic while the replacement carrier starts.
                         stopConnection(keepTun = true)
@@ -128,7 +148,7 @@ class DirectConnectionCoordinator(private val context: VpnService) {
             connectPlain = { failure ->
                 AppLogRepository.warning(
                     LogSource.DIRECT,
-                    "WARP leg over Direct did not come up (${failure.message.orEmpty().take(160)}); " +
+                    "[DIRECT] WARP leg over Direct did not come up (${failure.message.orEmpty().take(160)}); " +
                         "continuing on Direct alone for this session",
                 )
                 DirectStatusStore.update(DirectPhase.BUILDING, 15, "WARP leg failed; using Direct alone")
@@ -147,6 +167,7 @@ class DirectConnectionCoordinator(private val context: VpnService) {
         establishTun: () -> ParcelFileDescriptor?,
         excludedCarrierIp: String?,
         excludedRecipeIds: Set<String> = emptySet(),
+        allowNullDpi: Boolean = true,
     ): ProbeResult {
         DirectStatusStore.setDnsSelection(null)
         val networkKey = currentNetworkKey()
@@ -157,10 +178,10 @@ class DirectConnectionCoordinator(private val context: VpnService) {
             DirectStatusStore.update(DirectPhase.BUILDING, 10, detail)
             wireGuard.start(settings, excludedCarrierIp)
         } else null
-        val nullDpiPort = if (chainedPort == null && NullDpiSettings.load(context).enabled && NullDpiSidecar.isBundled(context)) {
+        val nullDpiPort = if (allowNullDpi && chainedPort == null && NullDpiSettings.load(context).enabled && NullDpiSidecar.isBundled(context)) {
             DirectStatusStore.update(DirectPhase.BUILDING, 12, "Starting NullDPI")
             runCatching { NullDpiSidecar.start(context) }
-                .onFailure { AppLogRepository.warning(LogSource.DIRECT, "NullDPI failed to start; continuing with plain Direct", it) }
+                .onFailure { AppLogRepository.warning(LogSource.DIRECT, "[DIRECT] NullDPI failed to start (${it.message.orEmpty().take(160)}); continuing with plain Direct", it) }
                 .getOrNull()
                 ?.also { nullDpi = it }
                 ?.port
@@ -268,6 +289,26 @@ class DirectConnectionCoordinator(private val context: VpnService) {
             }
             AppLogRepository.success(LogSource.DIRECT, "Direct DNS and HTTPS verified: ${result.detail}")
         } else {
+            AppLogRepository.warning(
+                LogSource.DIRECT,
+                "[DIRECT] startup checks failed (wireguard=${chainedPort != null} nulldpi=${nullDpiPort != null} " +
+                    "shape=${shapeSelection?.recipe?.id ?: "none"}): ${result.detail.take(240)}",
+            )
+            if (nullDpiPort != null) {
+                // NullDPI came up but carried nothing on this network. Plain Direct (with its own
+                // TLS shaping ladder) is the next rung instead of failing the whole engine.
+                AppLogRepository.warning(LogSource.DIRECT, "[DIRECT] retrying without NullDPI")
+                stopConnection(keepTun = true)
+                return startAndVerify(
+                    settings = settings,
+                    s = s,
+                    proxyMode = proxyMode,
+                    establishTun = establishTun,
+                    excludedCarrierIp = excludedCarrierIp,
+                    excludedRecipeIds = excludedRecipeIds,
+                    allowNullDpi = false,
+                )
+            }
             learner.recordFailure(networkKey, strategy.id)
             val failedRecipe = shapeSelection?.recipe
             if (failedRecipe != null) {
@@ -286,6 +327,7 @@ class DirectConnectionCoordinator(private val context: VpnService) {
                         establishTun = establishTun,
                         excludedCarrierIp = excludedCarrierIp,
                         excludedRecipeIds = excludedRecipeIds + failedRecipe.id,
+                        allowNullDpi = allowNullDpi,
                     )
                 }
             }
