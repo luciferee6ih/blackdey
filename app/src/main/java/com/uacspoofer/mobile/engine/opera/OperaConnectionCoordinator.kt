@@ -101,15 +101,24 @@ internal class OperaConnectionCoordinator(private val service: VpnService) {
                         split -> WgProbe.freePort()
                         else -> proc.port
                     }
-                    if (split || proxyMode) {
-                        DomesticDirect.ensure(app)
-                        DomesticDirect.applyEnabled(split)
-                        check(DomesticSocksSplit.start(front, proc.port)) {
-                            "Iran split failed on $front -> ${proc.port}"
-                        }
-                    }
                     val s = Session(proc.port, front, proxyMode, split || proxyMode, region)
-                    if (!proxyMode) startTun(settings, backend, s, establishTun)
+                    try {
+                        if (split || proxyMode) {
+                            DomesticDirect.ensure(app)
+                            DomesticDirect.applyEnabled(split)
+                            check(DomesticSocksSplit.start(front, proc.port)) {
+                                "Iran split failed on $front -> ${proc.port}"
+                            }
+                        }
+                        if (!proxyMode) startTun(settings, backend, s, establishTun)
+                    } catch (error: Throwable) {
+                        // The core is up but the device side failed: never leave opera-proxy or the split running.
+                        AppLogRepository.error(LogSource.SERVICE, "[OPERA] tunnel setup failed after core start: ${error.message.orEmpty().take(160)}")
+                        if (s.split) runCatching { DomesticSocksSplit.stop() }
+                        stopProcess()
+                        publish(OperaPhase.FAILED, "Opera Proxy وصل نشد")
+                        throw error
+                    }
                     session = s
                     OperaStatusStore.socksPort = front
                     publish(OperaPhase.CONNECTED, "وصل شد · Opera Proxy · $region", region = region, latency = latency)
@@ -205,7 +214,8 @@ internal class OperaConnectionCoordinator(private val service: VpnService) {
     }
 
     companion object {
-        const val START_TIMEOUT_MS = 15_000L
+        /** opera-proxy logs in to its API (3 tries, 5 s apart) before it listens. */
+        const val START_TIMEOUT_MS = 30_000L
         private const val PROBE_TIMEOUT_MS = 8_000
         const val RELAY_MTU = 1500
 
