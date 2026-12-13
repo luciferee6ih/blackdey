@@ -61,6 +61,10 @@ object EngineRunner {
                 val fallback = addon?.let { NativeBins.fromAddon(app, it) }
                     ?: throw IllegalStateException(brokenMessage(addon), e)
                 exec(app, fallback, name, args, workDir, env, linkerFallback, mergeStderr)
+            } catch (e: Throwable) {
+                // Binding or talking to the host failed (not the library itself): say so in the log.
+                AppLogRepository.error(LogSource.SERVICE, "[ENGINE] $name ($libName) engine host failed: ${e.message.orEmpty().take(160)}")
+                throw e
             }
         }
     }
@@ -95,6 +99,7 @@ object EngineRunner {
             started.getOrNull()?.let { return it }
             last = started.exceptionOrNull()
         }
+        AppLogRepository.error(LogSource.SERVICE, "[ENGINE] $name: could not exec ${bin.name} (${attempts.size} way(s)): ${last?.message.orEmpty().take(160)}")
         throw IllegalStateException("could not start ${bin.name}", last)
     }
 
