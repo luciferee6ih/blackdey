@@ -70,6 +70,8 @@ class PowConnectionCoordinator(
     @Volatile private var processEpoch = 0L
     private val psiphonGeneration = AtomicInteger(0)
     private val txBytes = AtomicLong(0L)
+    /** WARP-only sessions have no Psiphon byte callbacks; the core's own traffic ticks feed the counters. */
+    private val nativeTraffic = PowNativeTraffic()
     private val rxBytes = AtomicLong(0L)
     private val txPackets = AtomicLong(0L)
     private val rxPackets = AtomicLong(0L)
@@ -230,6 +232,7 @@ class PowConnectionCoordinator(
         rxBytes.set(0L)
         txPackets.set(0L)
         rxPackets.set(0L)
+        nativeTraffic.reset()
         innerReady = false
         innerStarted = false
         psiphonTunnelCount.set(0)
@@ -306,7 +309,7 @@ class PowConnectionCoordinator(
                 if (directPsiphon && !psiphonOnly) {
                     AppLogRepository.warning(
                         LogSource.POW,
-                        "No WARP transport came up; Psiphon will connect on its own",
+                        "[WARP] No WARP transport came up; Psiphon will connect on its own",
                     )
                 }
                 // directPsiphon is only known now: pick the ladder, start
@@ -332,7 +335,7 @@ class PowConnectionCoordinator(
                     withTimeout(INNER_CONNECT_TIMEOUT_MS) { connected.await() }
                 } catch (timeout: TimeoutCancellationException) {
                     if (experimentalH3 && !directPsiphon) {
-                        AppLogRepository.warning(LogSource.POW, "H3 diagnostic: D Psiphon timed out after H3 payload validation")
+                        AppLogRepository.warning(LogSource.POW, "[WARP] H3 diagnostic: D Psiphon timed out after H3 payload validation")
                     }
                     error("Psiphon did not connect in time")
                 }
@@ -390,6 +393,10 @@ class PowConnectionCoordinator(
             withContext(NonCancellable) { stop() }
             throw cancelled
         } catch (error: Throwable) {
+            AppLogRepository.warning(
+                LogSource.POW,
+                "[WARP] connect failed (${error.javaClass.simpleName}): ${error.message.orEmpty().take(300)}",
+            )
             PowStatusStore.update(
                 PowPhase.FAILED,
                 0,
@@ -475,7 +482,7 @@ class PowConnectionCoordinator(
         if (PowStatusStore.status.value.phase != PowPhase.FAILED) {
             PowStatusStore.reset()
         }
-        AppLogRepository.warning(LogSource.POW, "PoW force-released after stop timeout")
+        AppLogRepository.warning(LogSource.POW, "[WARP] PoW force-released after stop timeout")
     }
 
     fun notifyPathLost(reason: String) {
@@ -492,7 +499,7 @@ class PowConnectionCoordinator(
                 !restoreWaiting.get() &&
                 crashRecovers.incrementAndGet() > PowQualityPolicy.MAX_CRASH_RECOVERS
             ) {
-                AppLogRepository.warning(LogSource.POW, "PoW path refresh limit reached")
+                AppLogRepository.warning(LogSource.POW, "[WARP] PoW path refresh limit reached")
                 return@withLock false
             }
             // Outer must accept SOCKS and actually forward traffic — isRunning alone can be a zombie.
@@ -662,7 +669,7 @@ class PowConnectionCoordinator(
         cancelQualityWork()
         publishReconnecting(reason)
         registerNetworkCallback()
-        AppLogRepository.warning(LogSource.POW, "PoW waiting to reconnect: $reason")
+        AppLogRepository.warning(LogSource.POW, "[WARP] PoW waiting to reconnect: $reason")
         scheduleRestoreAttempt(reason, immediate = false)
     }
 
@@ -686,7 +693,7 @@ class PowConnectionCoordinator(
             } else {
                 AppLogRepository.warning(
                     LogSource.POW,
-                    "PoW reconnect missed ($reason); waiting for the next attempt",
+                    "[WARP] PoW reconnect missed ($reason); waiting for the next attempt",
                 )
                 if (!stopRequested.get() && restoreWaiting.get()) {
                     scheduleRestoreAttempt(reason, immediate = false)
@@ -778,10 +785,10 @@ class PowConnectionCoordinator(
             )
             true
         } catch (_: TimeoutCancellationException) {
-            AppLogRepository.warning(LogSource.POW, "Inner-only rebuild timeout — escalating to full handover")
+            AppLogRepository.warning(LogSource.POW, "[WARP] Inner-only rebuild timeout — escalating to full handover")
             retuneLocked(reason, quality = false)
         } catch (e: Throwable) {
-            AppLogRepository.warning(LogSource.POW, "Inner-only failed: ${e.message}")
+            AppLogRepository.warning(LogSource.POW, "[WARP] Inner-only failed: ${e.message}")
             false
         } finally {
             retuneSignal = null
@@ -846,6 +853,26 @@ class PowConnectionCoordinator(
     fun onNativeEvent(json: String) {
         val event = runCatching { JSONObject(json) }.getOrNull() ?: return
         when (event.optString("type")) {
+            "traffic" -> {
+                // Only a WARP-only session counts the core's bytes: in a Psiphon chain the same
+                // bytes already arrive through Psiphon's callbacks and would be counted twice.
+                if (!warpOnly || stopRequested.get()) return
+                val (tx, rx) = nativeTraffic.update(event.optLong("tx", -1L), event.optLong("rx", -1L))
+                txBytes.set(tx)
+                rxBytes.set(rx)
+            }
+            "status" -> {
+                val status = event.optString("status")
+                val detail = event.optString("detail").takeIf { !event.isNull("detail") }.orEmpty()
+                if (status == "connecting" && outerCommitted && !stopRequested.get()) {
+                    AppLogRepository.warning(
+                        LogSource.POW,
+                        "[WARP] core is reconnecting the outer tunnel: ${detail.ifBlank { "no detail" }.take(240)}",
+                    )
+                } else if (status == "connected" && outerCommitted && !stopRequested.get()) {
+                    AppLogRepository.info(LogSource.POW, "[WARP] core reports the outer tunnel connected")
+                }
+            }
             "log" -> {
                 val message = event.optString("message")
                 if (message.isNotBlank()) {
@@ -922,7 +949,7 @@ class PowConnectionCoordinator(
                 // domain cannot reach the MASQUE handshake (it uses the core's built-in SNI).
                 AppLogRepository.warning(
                     LogSource.POW,
-                    "MASQUE SNI override unavailable in this core build: firewall domain / Smart SNI are not applied",
+                    "[WARP] MASQUE SNI override unavailable in this core build: firewall domain / Smart SNI are not applied",
                 )
             }
             if ("masque" in ladder) {
@@ -997,28 +1024,22 @@ class PowConnectionCoordinator(
             if (prepared.isFailure) {
                 AppLogRepository.warning(
                     LogSource.POW,
-                    "$label could not be prepared: ${AetherNative.lastError()}",
+                    "[WARP] $label could not be prepared: ${AetherNative.lastError()}",
                 )
                 stopOuterLeg()
                 continue
             }
             val generation = sessionGeneration.get()
             val thread = Thread({
+                var result: Int? = null
+                var failure: Throwable? = null
                 try {
                     if (stopRequested.get() || generation != sessionGeneration.get()) return@Thread
-                    val result = AetherNative.startProxy(config)
-                    if (result != 0 && !stopRequested.get() && generation == sessionGeneration.get()) {
-                        AppLogRepository.warning(
-                            LogSource.POW,
-                            "$label ended: ${AetherNative.lastError().ifBlank { "exit $result" }}",
-                        )
-                        qualityScope.launch {
-                            onOuterLegDied(label)
-                        }
-                    }
+                    result = AetherNative.startProxy(config)
                 } catch (error: Throwable) {
-                    AppLogRepository.warning(LogSource.POW, "$label threw: ${error.message}")
+                    failure = error
                 }
+                outerThreadEnded(label, generation, result, failure)
             }, "uac-pow-outer-$protocol")
             thread.isDaemon = true
             outerThread = thread
@@ -1034,7 +1055,7 @@ class PowConnectionCoordinator(
                 return label
             }
             if (stopRequested.get()) return null
-            AppLogRepository.warning(LogSource.POW, "$label did not come up in ${budget / 1000}s")
+            AppLogRepository.warning(LogSource.POW, "[WARP] $label did not come up in ${budget / 1000}s")
             if (smartSni != null) PowCoreConfig.invalidateSmartSni(appContext)
             stopOuterLeg()
             // A forced (remembered) gateway that missed is not the end of
@@ -1045,13 +1066,13 @@ class PowConnectionCoordinator(
             if (protocol == "masque" && (!auto || offset == ordered.lastIndex)) {
                 AppLogRepository.warning(
                     LogSource.POW,
-                    "$label address scan finished. Staying on this method.",
+                    "[WARP] $label address scan finished. Staying on this method.",
                 )
                 PowStatusStore.note("Scan finished. Staying on this method.", true)
                 return null
             }
             if (protocol == "masque") {
-                AppLogRepository.warning(LogSource.POW, "$label did not come up; trying the next WARP transport")
+                AppLogRepository.warning(LogSource.POW, "[WARP] $label did not come up; trying the next WARP transport")
             }
         }
         return null
@@ -1085,7 +1106,7 @@ class PowConnectionCoordinator(
             forcedBudgetMs = budgetMs,
         )
         if (won == null && !stopRequested.get()) {
-            AppLogRepository.warning(LogSource.POW, "Custom MASQUE address did not answer; running the normal search")
+            AppLogRepository.warning(LogSource.POW, "[WARP] Custom MASQUE address did not answer; running the normal search")
         }
         return won
     }
@@ -1201,9 +1222,31 @@ class PowConnectionCoordinator(
             delay(200)
         }
         if (thread?.isAlive == true) {
-            AppLogRepository.warning(LogSource.POW, "Outer leg thread still alive after stop grace; detaching it")
+            AppLogRepository.warning(LogSource.POW, "[WARP] Outer leg thread still alive after stop grace; detaching it")
         }
         outerThread = null
+    }
+
+    /**
+     * The native outer session returned. It returns 0 both for a requested stop and for a tunnel
+     * that ended on its own, so only "was this thread still the committed outer leg and nobody
+     * asked it to stop" tells a death apart. Before, an exit code 0 or a thrown error left a
+     * connected session pointing at a dead SOCKS port until the slow watchdog noticed.
+     */
+    private fun outerThreadEnded(label: String, generation: Int, result: Int?, failure: Throwable?) {
+        val stillOurs = !stopRequested.get() && generation == sessionGeneration.get()
+        val committed = stillOurs && outerCommitted && outerThread === Thread.currentThread()
+        val reason = failure?.let { "${it.javaClass.simpleName}: ${it.message.orEmpty()}" }
+            ?: AetherNative.lastError().ifBlank { "exit ${result ?: "-"}" }
+        when {
+            !stillOurs -> return
+            committed -> {
+                AppLogRepository.warning(LogSource.POW, "[WARP] $label ended while carrying the session: $reason")
+                qualityScope.launch { onOuterLegDied(label) }
+            }
+            failure != null || (result != null && result != 0) ->
+                AppLogRepository.warning(LogSource.POW, "[WARP] $label attempt ended before it was ready: $reason")
+        }
     }
 
     private fun openDeviceTun(
@@ -1680,7 +1723,7 @@ class PowConnectionCoordinator(
             if (psiphonTunnelCount.get() <= 0) {
                 AppLogRepository.warning(
                     LogSource.POW,
-                    "Psiphon tunnel dropped and failed to recover in ${ZERO_TUNNEL_GRACE_MS / 1000}s ($reason); recovering path",
+                    "[WARP] Psiphon tunnel dropped and failed to recover in ${ZERO_TUNNEL_GRACE_MS / 1000}s ($reason); recovering path",
                 )
                 notifyPathLost("psiphon tunnel dropped ($reason)")
             }
@@ -1735,10 +1778,10 @@ class PowConnectionCoordinator(
             psiphonTunnelCount.set(0)
             if (stopRequested.get() || retuning.get() || !innerCallbacksArmed.get()) return
             if (!innerReady && ladderActive.get()) {
-                AppLogRepository.warning(LogSource.POW, "Psiphon exited before connect; trying the next strategy")
+                AppLogRepository.warning(LogSource.POW, "[WARP] Psiphon exited before connect; trying the next strategy")
             }
             if (innerReady) {
-                AppLogRepository.warning(LogSource.POW, "Psiphon tunnel stopped; waiting to reconnect")
+                AppLogRepository.warning(LogSource.POW, "[WARP] Psiphon tunnel stopped; waiting to reconnect")
                 notifyPathLost("psiphon exited")
             }
         }
@@ -2105,7 +2148,7 @@ class PowConnectionCoordinator(
 
             AppLogRepository.warning(
                 LogSource.POW,
-                "SIM/operator switch - ordered outer→Psiphon reset ($reason) " +
+                "[WARP] SIM/operator switch - ordered outer→Psiphon reset ($reason) " +
                     "${previous.summary()} → ${current.summary()}",
             )
             publishSimSwitchReconnecting()
@@ -2152,7 +2195,7 @@ class PowConnectionCoordinator(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Throwable) {
-                AppLogRepository.warning(LogSource.POW, "SIM switch rebuild failed: ${error.message}")
+                AppLogRepository.warning(LogSource.POW, "[WARP] SIM switch rebuild failed: ${error.message}")
                 false
             } finally {
                 PowSocksConnectOnly.setFailFast(false)
@@ -2213,7 +2256,7 @@ class PowConnectionCoordinator(
         if (!sessionSupposedUp() && !innerReady) return
         AppLogRepository.warning(
             LogSource.POW,
-            "$label died mid-session - stopping Psiphon and rebuilding from outer",
+            "[WARP] $label died mid-session - stopping Psiphon and rebuilding from outer",
         )
         publishReconnecting("$label ended")
         PowSocksConnectOnly.setFailFast(true)
@@ -2236,7 +2279,7 @@ class PowConnectionCoordinator(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Throwable) {
-            AppLogRepository.warning(LogSource.POW, "Outer-died rebuild failed: ${error.message}")
+            AppLogRepository.warning(LogSource.POW, "[WARP] Outer-died rebuild failed: ${error.message}")
             false
         } finally {
             PowSocksConnectOnly.setFailFast(false)
@@ -2329,7 +2372,7 @@ class PowConnectionCoordinator(
                     watchdogStallStrikes = 0
                     watchdogTx = stats.txBytes
                     watchdogRx = stats.rxBytes
-                    AppLogRepository.warning(LogSource.POW, "Watchdog: ${verdict.reason}")
+                    AppLogRepository.warning(LogSource.POW, "[WARP] Watchdog: ${verdict.reason}")
                     notifyPathLost(verdict.reason)
                 }
             }
@@ -2469,13 +2512,13 @@ class PowConnectionCoordinator(
             val port = ghostInner.warm(lastPsiphonConfig, PowQualityPolicy.GHOST_HANDOVER_TIMEOUT_MS)
             if (port <= 0 || stopRequested.get()) {
                 if (port > 0) ghostInner.release("session stopping")
-                AppLogRepository.warning(LogSource.POW, "Ghost handover failed; keeping the current tunnel")
+                AppLogRepository.warning(LogSource.POW, "[WARP] Ghost handover failed; keeping the current tunnel")
                 return false
             }
             val ghostMs = PowPathProbe.measureMsLite(port)
             if (ghostMs <= 0L) {
                 ghostInner.release("probe failed")
-                AppLogRepository.warning(LogSource.POW, "Ghost tunnel did not answer a probe; keeping the current tunnel")
+                AppLogRepository.warning(LogSource.POW, "[WARP] Ghost tunnel did not answer a probe; keeping the current tunnel")
                 return false
             }
             ghostServing = true
@@ -2501,14 +2544,14 @@ class PowConnectionCoordinator(
             } else {
                 // No ladder restart: the ghost keeps serving and tunnel 1 keeps trying;
                 // its onConnected hands traffic back later.
-                AppLogRepository.warning(LogSource.POW, "Tunnel 1 not back yet; the ghost tunnel keeps serving")
+                AppLogRepository.warning(LogSource.POW, "[WARP] Tunnel 1 not back yet; the ghost tunnel keeps serving")
             }
             lastRetuneAt = SystemClock.elapsedRealtime()
             return true
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Throwable) {
-            AppLogRepository.warning(LogSource.POW, "Ghost handover error: ${error.message}")
+            AppLogRepository.warning(LogSource.POW, "[WARP] Ghost handover error: ${error.message}")
             return false
         } finally {
             retuneSignal = null
@@ -2623,7 +2666,7 @@ class PowConnectionCoordinator(
                 }
             }
             if (outer == null) {
-                AppLogRepository.warning(LogSource.POW, "Could not raise a fresh WARP hop")
+                AppLogRepository.warning(LogSource.POW, "[WARP] Could not raise a fresh WARP hop")
                 return false
             }
             if (stopRequested.get()) return false
@@ -2641,7 +2684,7 @@ class PowConnectionCoordinator(
             try {
                 withTimeout(PowQualityPolicy.INNER_RETUNE_TIMEOUT_MS) { connected.await() }
             } catch (_: TimeoutCancellationException) {
-                AppLogRepository.warning(LogSource.POW, "Psiphon did not reconnect through the new hop in time")
+                AppLogRepository.warning(LogSource.POW, "[WARP] Psiphon did not reconnect through the new hop in time")
                 return false
             }
             if (stopRequested.get()) return false
@@ -2664,7 +2707,7 @@ class PowConnectionCoordinator(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Throwable) {
-            AppLogRepository.warning(LogSource.POW, "PoW path refresh failed: ${error.message}")
+            AppLogRepository.warning(LogSource.POW, "[WARP] PoW path refresh failed: ${error.message}")
             false
         } finally {
             retuneSignal = null
