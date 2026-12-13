@@ -25,7 +25,8 @@ if(EXISTS "${DIRECT_SO}")
     target_link_options(direct_jni PRIVATE
         "-Wl,-z,max-page-size=16384"
         "-Wl,-z,common-page-size=16384")
-    target_link_libraries(direct_jni PRIVATE Direct)
+    find_library(direct-log-lib log)
+    target_link_libraries(direct_jni PRIVATE Direct ${direct-log-lib})
 endif()
 
 # In-app engine host bridge: dlopens a downloaded engine library inside an engine host process and

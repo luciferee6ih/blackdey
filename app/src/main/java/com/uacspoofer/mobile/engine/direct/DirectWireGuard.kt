@@ -114,12 +114,14 @@ internal class DirectWireGuard(private val service: VpnService) {
             .put("api_camo", "auto")
             .put("log_level", "info")
             .toString()
+        awaitPreviousWorker()
         val (task, previousLog) = synchronized(this) {
             check(worker?.isAlive != true) { "Previous Direct WireGuard session is still stopping" }
             DirectNative.attach(service)
             val baseline = DirectNative.lastLog()
             DirectStatusStore.beginIpScan()
-            val newWorker = Thread({ DirectNative.startProxy(config) }, "direct-wireguard")
+            stopping = false
+            val newWorker = Thread({ runWorker(config, profile) }, "direct-wireguard")
             worker = newWorker
             try {
                 newWorker.start()
@@ -153,7 +155,19 @@ internal class DirectWireGuard(private val service: VpnService) {
             budgetExpired = ready == null
             collectProgress()
             check(ready == true) {
-                DirectNative.lastError().ifBlank { "WireGuard over Direct did not become ready" }
+                val native = DirectNative.lastError()
+                when {
+                    // Our own budget ran out before the core gave up: that is the same startup
+                    // timeout, so the no-fragmentation retry must still get its turn.
+                    budgetExpired -> {
+                        if (native.isNotBlank()) {
+                            AppLogRepository.warning(LogSource.DIRECT, "[DIRECT] startup budget expired; core said: ${native.take(200)}")
+                        }
+                        DIRECT_STARTUP_TIMEOUT
+                    }
+                    native.isNotBlank() -> native
+                    else -> "WireGuard over Direct did not become ready"
+                }
             }
             val peer = DirectIpScan.selectedCarrierIp(lastLog) ?: "unknown"
             AppLogRepository.success(
@@ -167,13 +181,52 @@ internal class DirectWireGuard(private val service: VpnService) {
             if (error !is CancellationException) {
                 AppLogRepository.warning(
                     LogSource.DIRECT,
-                    "Direct native startup failed: profile=$profile elapsed_ms=$elapsed budget_expired=$budgetExpired",
+                    "[DIRECT] native startup failed: profile=$profile elapsed_ms=$elapsed budget_expired=$budgetExpired " +
+                        "reason=${error.message.orEmpty().take(200)}",
                 )
                 val snapshot = runCatching { DirectNative.lastLog() }.getOrDefault("")
                     .takeUnless { it == previousLog }.orEmpty()
                 directStartupReport(snapshot).forEach { AppLogRepository.debug(LogSource.DIRECT, it) }
             }
             throw error
+        }
+    }
+
+    /**
+     * The native call returns when the session ends: on a stop we asked for, or on its own (carrier
+     * dropped, WireGuard went stale). Log the second kind so a phone log shows why DIRECT fell over.
+     */
+    private fun runWorker(config: String, profile: String) {
+        val code = try {
+            DirectNative.startProxy(config)
+        } catch (error: Throwable) {
+            AppLogRepository.warning(LogSource.DIRECT, "[DIRECT] native session threw: ${error.javaClass.simpleName}: ${error.message}")
+            return
+        }
+        if (stopping || worker !== Thread.currentThread()) return
+        val reason = runCatching { DirectNative.lastError() }.getOrDefault("").ifBlank { "exit $code" }
+        AppLogRepository.warning(LogSource.DIRECT, "[DIRECT] WireGuard lane ended on its own: profile=$profile code=$code reason=${reason.take(200)}")
+    }
+
+    @Volatile private var stopping = false
+
+    /**
+     * A stop that outlived its 2 s join keeps [worker] set; starting the fallback profile or a
+     * reconnect right then used to fail with "still stopping" and drop DIRECT entirely. Give the
+     * old session a bounded extra moment (the core caps its own teardown at ~1.5 s).
+     */
+    private suspend fun awaitPreviousWorker() {
+        val previous = worker ?: return
+        if (!previous.isAlive) return
+        val deadline = SystemClock.elapsedRealtime() + PREVIOUS_WORKER_WAIT_MS
+        while (previous.isAlive && SystemClock.elapsedRealtime() < deadline) {
+            DirectNative.stop()
+            delay(100)
+        }
+        if (previous.isAlive) {
+            AppLogRepository.warning(LogSource.DIRECT, "[DIRECT] previous native session still stopping after ${PREVIOUS_WORKER_WAIT_MS} ms")
+        } else {
+            stopWorker(previous)
         }
     }
 
@@ -188,6 +241,7 @@ internal class DirectWireGuard(private val service: VpnService) {
     @Synchronized
     private fun stopWorker(task: Thread) {
         if (worker !== task) return
+        stopping = true
         val deadline = SystemClock.elapsedRealtime() + 2_000L
         while (task.isAlive) {
             DirectNative.stop()
@@ -198,7 +252,13 @@ internal class DirectWireGuard(private val service: VpnService) {
         if (!task.isAlive) {
             DirectNative.detach()
             worker = null
+        } else {
+            AppLogRepository.warning(LogSource.DIRECT, "[DIRECT] native session did not stop within 2 s; it is left to finish")
         }
+    }
+
+    private companion object {
+        const val PREVIOUS_WORKER_WAIT_MS = 4_000L
     }
 }
 
@@ -216,6 +276,9 @@ internal fun directStartupReport(snapshot: String): List<String> {
     return listOfNotNull(stage) + priority + recent
 }
 
+/** The core's message for a MASQUE carrier that never came up; also used when our budget ends first. */
+internal const val DIRECT_STARTUP_TIMEOUT = "masque: candidate startup timed out"
+
 internal suspend fun startDirectH2WithFallback(
     allowRetry: Boolean,
     startPrimary: suspend () -> Int,
@@ -223,7 +286,7 @@ internal suspend fun startDirectH2WithFallback(
 ): Int = try {
     startPrimary()
 } catch (error: IllegalStateException) {
-    if (error is CancellationException || !allowRetry || error.message != "masque: candidate startup timed out") throw error
+    if (error is CancellationException || !allowRetry || error.message != DIRECT_STARTUP_TIMEOUT) throw error
     currentCoroutineContext().ensureActive()
     startWithoutFragments()
 }

@@ -72,11 +72,12 @@ const RUNTIME_SHUTDOWN_GRACE: Duration = Duration::from_millis(1_500);
 
 #[cfg_attr(feature = "pow", no_mangle)]
 pub extern "C" fn aether_set_event_callback(callback: Option<EventCallback>) {
-    *EVENT_CALLBACK.write().unwrap() = callback;
+    *EVENT_CALLBACK.write().unwrap_or_else(|poisoned| poisoned.into_inner()) = callback;
 }
 
 pub(crate) fn emit_event(event: Event) {
-    let Some(callback) = *EVENT_CALLBACK.read().unwrap() else {
+    // Poison-tolerant: a panic elsewhere must not turn every later log line into a panic.
+    let Some(callback) = *EVENT_CALLBACK.read().unwrap_or_else(|poisoned| poisoned.into_inner()) else {
         return;
     };
     if let Ok(json) = serde_json::to_string(&event) {
@@ -101,8 +102,11 @@ pub(crate) fn emit_exit_ip(ip: String) {
     emit_event(Event::ExitIp { ip });
 }
 
+/// Unknown keys are ignored on purpose: the app may be newer than this core and send options it
+/// does not know yet (for example `connect_sni`). Rejecting them used to fail every WARP and
+/// DIRECT start with "unknown field" instead of running without the newer option.
 #[derive(Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 struct NativeStartOptions {
     config_path: String,
     protocol: String,
@@ -309,12 +313,12 @@ fn set_last_error(error: impl ToString) {
     if !clean.is_empty() {
         persist_log_line(&format!("ERROR {clean}"));
     }
-    *LAST_ERROR.lock().unwrap() = CString::new(clean).unwrap();
+    *lock_or_recover(&LAST_ERROR) = CString::new(clean).unwrap_or_default();
 }
 
 fn clear_logs() {
-    LOGS.lock().unwrap().clear();
-    *LAST_LOG.lock().unwrap() = CString::new("").unwrap();
+    lock_or_recover(&LOGS).clear();
+    *lock_or_recover(&LAST_LOG) = CString::default();
     persist_log_line("--- new session ---");
 }
 
@@ -326,11 +330,11 @@ pub(crate) fn set_log_path(path: Option<String>) {
             }
         }
     }
-    *LOG_PATH.lock().unwrap() = path;
+    *lock_or_recover(&LOG_PATH) = path;
 }
 
 fn persist_log_line(line: &str) {
-    let path = LOG_PATH.lock().unwrap().clone();
+    let path = lock_or_recover(&LOG_PATH).clone();
     let Some(path) = path else {
         return;
     };
@@ -352,18 +356,19 @@ pub fn record_log(message: impl ToString) {
     });
     persist_log_line(&text);
     let snapshot = {
-        let mut logs = LOGS.lock().unwrap();
+        let mut logs = lock_or_recover(&LOGS);
         if logs.len() == 400 {
             logs.pop_front();
         }
         logs.push_back(text);
         logs.iter().cloned().collect::<Vec<_>>().join("\n")
     };
-    *LAST_LOG.lock().unwrap() = CString::new(snapshot).unwrap();
+    *lock_or_recover(&LAST_LOG) = CString::new(snapshot).unwrap_or_default();
 }
 
 fn set_last_result(result: impl ToString) {
-    *LAST_RESULT.lock().unwrap() = CString::new(result.to_string()).unwrap();
+    *lock_or_recover(&LAST_RESULT) =
+        CString::new(result.to_string().replace('\0', " ")).unwrap_or_default();
 }
 
 unsafe fn options_from_json(json: *const c_char) -> Result<StartOptions, String> {
@@ -695,12 +700,30 @@ pub unsafe extern "C" fn aether_zt_confirm_email_code(code: *const c_char) -> i3
 /// Returns the most recent native error. Copy it before another native call.
 #[cfg_attr(feature = "pow", no_mangle)]
 pub extern "C" fn aether_last_error() -> *const c_char {
-    LAST_ERROR.lock().unwrap().as_ptr()
+    // Same reason as aether_last_log: the session thread replaces LAST_ERROR while the app
+    // reads it, so hand out a per-thread copy instead of a pointer into the shared string.
+    thread_local! {
+        static SNAPSHOT: RefCell<CString> = RefCell::new(CString::default());
+    }
+    SNAPSHOT.with(|snapshot| {
+        snapshot.replace(lock_or_recover(&LAST_ERROR).clone());
+        snapshot.borrow().as_ptr()
+    })
+}
+
+fn lock_or_recover<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 #[cfg_attr(feature = "pow", no_mangle)]
 pub extern "C" fn aether_last_result() -> *const c_char {
-    LAST_RESULT.lock().unwrap().as_ptr()
+    thread_local! {
+        static SNAPSHOT: RefCell<CString> = RefCell::new(CString::default());
+    }
+    SNAPSHOT.with(|snapshot| {
+        snapshot.replace(lock_or_recover(&LAST_RESULT).clone());
+        snapshot.borrow().as_ptr()
+    })
 }
 
 #[cfg_attr(feature = "pow", no_mangle)]
@@ -710,7 +733,7 @@ pub extern "C" fn aether_last_log() -> *const c_char {
     }
     // JNI copies the pointer after this call returns, while other threads can append logs.
     SNAPSHOT.with(|snapshot| {
-        snapshot.replace(LAST_LOG.lock().unwrap().clone());
+        snapshot.replace(lock_or_recover(&LAST_LOG).clone());
         snapshot.borrow().as_ptr()
     })
 }
@@ -823,6 +846,42 @@ mod tests {
         assert_eq!(options.route_block.as_deref(), Some("ads.example"));
         assert_eq!(options.team.as_deref(), Some("acme"));
         assert!(options.gateway);
+    }
+
+    #[test]
+    fn newer_app_options_do_not_break_an_older_core() {
+        // An app newer than the core may send keys this core does not know yet.
+        let native: NativeStartOptions = serde_json::from_str(
+            r#"{"config_path":"aether.toml","protocol":"masque","some_future_option":true,"another":{"x":1}}"#,
+        )
+        .unwrap();
+        assert!(StartOptions::try_from(native).is_ok());
+    }
+
+    #[test]
+    fn last_error_pointer_is_a_stable_per_thread_copy() {
+        set_last_error("first failure");
+        let pointer = aether_last_error();
+        // Another thread replacing the shared error must not free what this thread holds.
+        std::thread::spawn(|| set_last_error("second failure from another thread with a longer text"))
+            .join()
+            .unwrap();
+        let seen = unsafe { CStr::from_ptr(pointer) }.to_str().unwrap().to_string();
+        assert_eq!(seen, "first failure");
+        let fresh = unsafe { CStr::from_ptr(aether_last_error()) }.to_str().unwrap().to_string();
+        assert!(fresh.starts_with("second failure"));
+        set_last_error("");
+    }
+
+    #[test]
+    fn errors_with_nul_bytes_are_kept_readable() {
+        set_last_error("bad\0byte");
+        let seen = unsafe { CStr::from_ptr(aether_last_error()) }.to_str().unwrap().to_string();
+        assert_eq!(seen, "bad byte");
+        set_last_result("{\"a\":\"x\0y\"}");
+        let result = unsafe { CStr::from_ptr(aether_last_result()) }.to_str().unwrap().to_string();
+        assert!(!result.is_empty());
+        set_last_error("");
     }
 
     #[test]

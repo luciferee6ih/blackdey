@@ -13,7 +13,6 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
-import java.util.concurrent.TimeUnit
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -30,14 +29,20 @@ internal class NullDpiSidecar private constructor(
     private val readerThread: Thread,
     val port: Int,
 ) {
-    val isAlive: Boolean get() = runCatching { process.isAlive }.getOrDefault(false)
+    // Process.isAlive / waitFor(timeout) / destroyForcibly are API 26; minSdk is 24. On Android 7
+    // isAlive threw NoSuchMethodError, runCatching turned it into "dead", and NullDPI always
+    // "exited before opening SOCKS5 port". exitValue() works on every level.
+    val isAlive: Boolean get() = processAlive(process)
+
+    fun exitCode(): Int? = runCatching { process.exitValue() }.getOrNull()
 
     fun stop() {
         val wasAlive = isAlive
         runCatching { process.destroy() }
-        if (!runCatching { process.waitFor(2_000L, TimeUnit.MILLISECONDS) }.getOrDefault(false)) {
-            runCatching { process.destroyForcibly() }
-            runCatching { process.waitFor(1_500L, TimeUnit.MILLISECONDS) }
+        if (!waitForExit(process, 2_000L)) {
+            if (android.os.Build.VERSION.SDK_INT >= 26) runCatching { process.destroyForcibly() }
+            else runCatching { process.destroy() }
+            waitForExit(process, 1_500L)
         }
         runCatching { readerThread.join(250L) }
         runCatching { process.inputStream.close() }
@@ -49,6 +54,24 @@ internal class NullDpiSidecar private constructor(
     }
 
     companion object {
+        internal fun processAlive(process: Process): Boolean = try {
+            process.exitValue()
+            false
+        } catch (_: IllegalThreadStateException) {
+            true
+        } catch (_: Throwable) {
+            false
+        }
+
+        private fun waitForExit(process: Process, timeoutMs: Long): Boolean {
+            val deadline = SystemClock.elapsedRealtime() + timeoutMs
+            while (processAlive(process)) {
+                if (SystemClock.elapsedRealtime() >= deadline) return false
+                runCatching { Thread.sleep(40L) }
+            }
+            return true
+        }
+
         const val LIB_NAME = "libnulldpi.so"
         const val LOG_TAG = "[NULLDPI]"
         const val START_TIMEOUT_MS = 15_000L
@@ -110,7 +133,7 @@ internal class NullDpiSidecar private constructor(
             } catch (t: Throwable) {
                 wrapper.stop()
                 if (t !is CancellationException) {
-                    AppLogRepository.warning(LogSource.PROXY, "$LOG_TAG failed to open SOCKS5 on 127.0.0.1:$port", t)
+                    AppLogRepository.warning(LogSource.PROXY, "[DIRECT] $LOG_TAG failed to open SOCKS5 on 127.0.0.1:$port: ${t.message}", t)
                 }
                 throw t
             }
@@ -122,7 +145,10 @@ internal class NullDpiSidecar private constructor(
             val deadline = SystemClock.elapsedRealtime() + timeoutMs
             while (SystemClock.elapsedRealtime() < deadline) {
                 coroutineContext.ensureActive()
-                if (!proc.isAlive) error("nulldpi exited before opening SOCKS5 port")
+                if (!proc.isAlive) {
+                    val code = runCatching { proc.exitCode() }.getOrNull()
+                    error("nulldpi exited before opening SOCKS5 port (exit ${code ?: "?"})")
+                }
                 val ready = withContext(Dispatchers.IO) {
                     runCatching {
                         Socket().use { s ->
