@@ -39,14 +39,14 @@ android {
         applicationId = "app.simorgh.vpn"
         minSdk = 24
         targetSdk = 35
-        versionCode = 10
-        versionName = "1.0.6"
+        versionCode = 9
+        versionName = "1.0.5"
 
         // ABI-independent version code for the forced-update gate. defaultConfig.versionCode is
         // overridden per-ABI (base*10 + abi suffix) at output time, so the installed manifest code
         // is 101/102/103 for this build; the gate must compare on this flat BASE code instead, or a
         // lower-ABI split would be wrongly blocked. Keep it equal to versionCode above.
-        buildConfigField("int", "BASE_VERSION_CODE", "10")
+        buildConfigField("int", "BASE_VERSION_CODE", "9")
         buildConfigField("boolean", "TV_MODE", "false")
         buildConfigField(
             "String",
