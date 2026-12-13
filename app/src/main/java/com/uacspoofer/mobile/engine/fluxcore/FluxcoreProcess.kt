@@ -49,6 +49,8 @@ internal class FluxcoreProcess private constructor(
         const val LIB_NAME = "libfluxcore.so"
         const val LOG_TAG = "[FLUXCORE]"
         const val START_TIMEOUT_MS = 15_000L
+        /** A downloaded core starts in an engine host (decrypt + load) before it runs. */
+        private const val IMPORT_TIMEOUT_S = 20L
 
         fun binary(context: Context): File? {
             return NativeBins.find(context, LIB_NAME)
@@ -85,12 +87,19 @@ internal class FluxcoreProcess private constructor(
                     val work = workDir(context)
                     val args = FluxcoreArgs.buildIdentityImport(recoveryKey)
                     val proc = EngineRunner.start(context, LIB_NAME, "fluxcore-import", args, work, buildEnv(work), linkerFallback = false)
-                    val output = proc.inputStream.bufferedReader().use { it.readText().trim() }
-                    val finished = proc.waitFor(10, TimeUnit.SECONDS)
+                    // Read on a side thread: a core that hangs must not block past the timeout.
+                    val buf = StringBuilder()
+                    val reader = Thread({
+                        runCatching { proc.inputStream.bufferedReader().use { r -> buf.append(r.readText()) } }
+                    }, "fluxcore-import-out").apply { isDaemon = true; start() }
+                    val finished = proc.waitFor(IMPORT_TIMEOUT_S, TimeUnit.SECONDS)
                     if (!finished) {
-                        proc.destroyForcibly()
+                        runCatching { proc.destroyForcibly() }
+                        AppLogRepository.warning(LogSource.PROXY, "$LOG_TAG identity import timed out after ${IMPORT_TIMEOUT_S}s")
                         error("identity import timed out")
                     }
+                    reader.join(2_000L)
+                    val output = synchronized(buf) { buf.toString() }.trim()
                     if (proc.exitValue() != 0) {
                         error(output.ifBlank { "identity import failed (${proc.exitValue()})" })
                     }
@@ -118,7 +127,12 @@ internal class FluxcoreProcess private constructor(
                 "$LOG_TAG starting on 127.0.0.1:$socksPort (transport=${settings.transport.name}, country=${settings.country.ifBlank { "auto" }})",
             )
             // Bundled / add-on binary: exec'd as before; downloaded engine: runs in an engine host.
-            val proc = withContext(Dispatchers.IO) { EngineRunner.start(context, LIB_NAME, "fluxcore", args, work, buildEnv(work), linkerFallback = false) }
+            val proc = try {
+                withContext(Dispatchers.IO) { EngineRunner.start(context, LIB_NAME, "fluxcore", args, work, buildEnv(work), linkerFallback = false) }
+            } catch (t: Throwable) {
+                if (t !is CancellationException) AppLogRepository.error(LogSource.PROXY, "$LOG_TAG could not start: ${t.message.orEmpty().take(160)}")
+                throw t
+            }
             val reader = Thread {
                 runCatching {
                     proc.inputStream.bufferedReader().useLines { lines ->
