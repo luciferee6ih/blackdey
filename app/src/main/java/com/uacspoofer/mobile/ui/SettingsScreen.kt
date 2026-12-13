@@ -261,7 +261,7 @@ internal fun SettingsScreen(
                     SettingsNavRow(
                         icon = Icons.Outlined.Apps,
                         title = "آیکون برنامه",
-                        summary = "لاله یا یکی از آیکون‌های سیمرغ برای صفحهٔ گوشی",
+                        summary = "لاله یا یکی از آیکون‌های بلک‌دی برای صفحهٔ گوشی",
                         isPersian = isPersian,
                         showDivider = false,
                         onClick = { onOpen(com.uacspoofer.mobile.ui.shell.Route.APP_ICON) },

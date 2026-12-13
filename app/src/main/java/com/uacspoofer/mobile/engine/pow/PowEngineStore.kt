@@ -35,7 +35,8 @@ internal data class PowLastConnect(
             ip == "v4" || host.count { it == '.' } == 3 -> "IPv4"
             else -> ""
         }
-        val head = listOf(name, transportLabel, ipLabel, peer).filter { it.isNotBlank() }.joinToString(" · ")
+        // Server/gateway address (peer) is deliberately NOT shown in the UI for the UAC engine.
+        val head = listOf(name, transportLabel, ipLabel).filter { it.isNotBlank() }.joinToString(" · ")
         return head + if (throughPsiphon) " · Psiphon" else " · WARP"
     }
 }

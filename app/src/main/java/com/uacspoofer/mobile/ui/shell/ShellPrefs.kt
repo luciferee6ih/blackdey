@@ -20,9 +20,9 @@ enum class HeroStyle(val fa: String) { ARCS("سه کمان"), SOLID("یک‌رن
 enum class LogoChoice(val fa: String, val icon: AppIcon?) {
     FOLLOW_APP("همان آیکون", null),
     TULIP("لاله", AppIcon.DEFAULT),
-    SIMORGH_SHIELD("سپر سیمرغ", AppIcon.SHIELD),
-    SIMORGH_POWER("دکمهٔ سیمرغ", AppIcon.POWER),
-    SIMORGH_PRISM("سیمرغ هندسی", AppIcon.PRISM),
+    SIMORGH_SHIELD("سپر بلک‌دی", AppIcon.SHIELD),
+    SIMORGH_POWER("دکمهٔ بلک‌دی", AppIcon.POWER),
+    SIMORGH_PRISM("بلک‌دی هندسی", AppIcon.PRISM),
     SIMORGH_NEON("نئون", AppIcon.NEON),
     SIMORGH_NIGHT("شب پرستاره", AppIcon.NIGHT),
     CUSTOM("سفارشی", null),
@@ -46,9 +46,9 @@ enum class UiDesign(val fa: String) { BLACKDEY("طراحی ۱"), CLASSIC("طرا
 enum class AppIcon(val fa: String, val alias: String) {
     /** The red tulip, unchanged. */
     DEFAULT("لاله", ".ui.LauncherDefault"),
-    SHIELD("سپر سیمرغ", ".ui.LauncherIcon1"),
-    POWER("دکمهٔ سیمرغ", ".ui.LauncherIcon2"),
-    PRISM("سیمرغ هندسی", ".ui.LauncherIcon3"),
+    SHIELD("سپر بلک‌دی", ".ui.LauncherIcon1"),
+    POWER("دکمهٔ بلک‌دی", ".ui.LauncherIcon2"),
+    PRISM("بلک‌دی هندسی", ".ui.LauncherIcon3"),
     NEON("نئون", ".ui.LauncherIcon4"),
     NIGHT("شب پرستاره", ".ui.LauncherIcon5"),
     ;

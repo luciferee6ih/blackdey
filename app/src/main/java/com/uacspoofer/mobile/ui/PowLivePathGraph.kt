@@ -192,7 +192,8 @@ private fun PowLivePathContent(modifier: Modifier) {
         live.outerProtocol.isNotBlank() -> PowCoreConfig.outerLabel(live.outerProtocol)
         else -> settings.linkRecipe
     }
-    val gateway = last.peer.ifBlank { last.ip }.ifBlank { "—" }
+    // Server/gateway address is not revealed for the UAC engine; show only the IP family.
+    val gateway = when (last.ip) { "v4" -> "IPv4"; "v6" -> "IPv6"; else -> "—" }
     val obfs = PowCoreConfig.obfuscationFor(
         settings, "masque",
         PowCoreConfig.outerPlan(settings, false),

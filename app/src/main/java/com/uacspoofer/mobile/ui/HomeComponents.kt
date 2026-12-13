@@ -393,11 +393,11 @@ internal fun AppTitle(compact: Boolean, accent: Color) {
     ) {
         Text(
             text = when {
-                engineMode.isTor -> "SIMORGH TOR BRIDGE"
+                engineMode.isTor -> "BLACKDEY TOR BRIDGE"
                 engineMode.isPow -> "WARP UAC"
                 engineMode.isDirect -> "TIR"
                 engineMode.isFoxy -> "RUBAH"
-                else -> "SIMORGH"
+                else -> "BLACKDEY"
             },
             fontSize = if (neonTitle != null) neonSp(compact, 23f, 20f, neonTitle.titleSize) else if (compact) 20.sp else 23.sp,
             fontWeight = if (neonTitle != null) FontWeight(neonTitle.titleWeight) else FontWeight.ExtraBold,
@@ -1216,8 +1216,8 @@ internal fun ConnectionStatus(state: ConnectionState, accent: Color) {
                 TorStatusCopy.errorHint(true, torStatus.detail) ?: torStatus.detail,
             )
             engineMode.isPow && powStatus.detail.isNotBlank() -> homeText(
-                powStatus.detail,
-                PowStatusCopy.errorHint(true, powStatus.detail) ?: powStatus.detail,
+                com.uacspoofer.mobile.logging.BrandText.apply(powStatus.detail),
+                com.uacspoofer.mobile.logging.BrandText.apply(PowStatusCopy.errorHint(true, powStatus.detail) ?: powStatus.detail),
             )
             engineMode.isDirect && directStatus.detail.isNotBlank() -> homeText(
                 directStatus.detail,
@@ -1559,7 +1559,13 @@ private data class PowStepRow(
 private fun powStepRows(steps: List<com.uacspoofer.mobile.engine.pow.PowStep>, persian: Boolean): List<PowStepRow> {
     val rows = mutableListOf<PowStepRow>()
     steps.forEach { step ->
-        val copy = stageLabel(step.text, persian)
+        // Display-only renaming (PoW -> WARP UAC, etc.); engine strings stay as-is.
+        val copy = stageLabel(step.text, persian).let {
+            PowStepCopy(
+                com.uacspoofer.mobile.logging.BrandText.apply(it.title),
+                com.uacspoofer.mobile.logging.BrandText.apply(it.detail),
+            )
+        }
         val last = rows.lastOrNull()
         if (last != null && last.title == copy.title && last.detail == copy.detail) {
             rows[rows.lastIndex] = last.copy(state = step.state, repeats = last.repeats + 1)
