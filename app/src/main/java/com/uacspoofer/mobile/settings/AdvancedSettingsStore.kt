@@ -120,12 +120,10 @@ class AdvancedSettingsStore(context: Context) {
             editor.apply()
         }
     }
-    private val mutable = MutableStateFlow(read())
+    // One flow for every instance: stores are created freely (each settings row, each connect),
+    // and a per-instance flow kept in a static list was never released.
+    private val mutable = sharedState(read())
     val state: StateFlow<AdvancedSettingsData> = mutable
-
-    init {
-        listeners.add(mutable)
-    }
 
     fun snapshot(): AdvancedSettingsData = read().copy(iranDirect = NetworkGuardStore.get(appContext).snapshot().iranDirect).also { mutable.value = it }
     fun update(block: (AdvancedSettingsData) -> AdvancedSettingsData) = save(block(snapshot()))
@@ -153,7 +151,7 @@ class AdvancedSettingsStore(context: Context) {
             .putBoolean("enableFinalmask", v.enableFinalmask)
             .apply()
         NetworkGuardStore.get(appContext).setIranDirect(v.iranDirect)
-        listeners.forEach { it.value = v }
+        mutable.value = v
         return v
     }
 
@@ -193,7 +191,12 @@ class AdvancedSettingsStore(context: Context) {
     }
 
     companion object {
-        private val listeners = java.util.concurrent.CopyOnWriteArrayList<MutableStateFlow<AdvancedSettingsData>>()
+        @Volatile private var shared: MutableStateFlow<AdvancedSettingsData>? = null
+
+        /** The process-wide flow, refreshed with [fresh] (the prefs just read). */
+        @Synchronized
+        private fun sharedState(fresh: AdvancedSettingsData): MutableStateFlow<AdvancedSettingsData> =
+            (shared ?: MutableStateFlow(fresh).also { shared = it }).also { it.value = fresh }
         private const val PREF="advanced_runtime_settings"
         private const val TELEGRAM_EDGE9_MIGRATION="telegram_edge9_primary_v1"
         private const val STREAMING_MTU1400_MIGRATION="streaming_mtu1400_no_telegram_route_tcp443_v2"
