@@ -19,7 +19,7 @@ data class GephSettings(
     val directSplit: Boolean = true,
     /**
      * Option to route Geph's own traffic through Direct engine's local SOCKS as upstream.
-     * TODO(direct-upstream): inactive until `geph5-client` supports an upstream proxy field.
+     * Inactive until `geph5-client` supports an upstream proxy field.
      */
     val directUpstream: Boolean = false,
 )

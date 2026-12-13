@@ -85,10 +85,9 @@ data class GephRun(
  * written here is one of that struct's, and GephConfigTest pins the set. It is written as JSON,
  * which is valid YAML, to avoid any quoting trap.
  *
- * TODO(direct-upstream): `geph5-client-v0.5.5`'s `Config` struct (`KEYS` below) does not expose
- *  an upstream SOCKS/HTTP proxy field, and `#[serde(deny_unknown_fields)]` rejects any unknown
- *  key. Running Geph's own broker/bridge connections through the Direct engine's local SOCKS
- *  requires either upstream `geph5-client` support or an external transparent/redirect layer.
+ * Not supported yet: `geph5-client-v0.5.5`'s `Config` struct (`KEYS` below) has no upstream
+ * SOCKS/HTTP proxy field, and `#[serde(deny_unknown_fields)]` rejects any unknown key, so Geph's
+ * own broker/bridge connections cannot ride the Direct engine's local SOCKS.
  */
 object GephConfig {
 

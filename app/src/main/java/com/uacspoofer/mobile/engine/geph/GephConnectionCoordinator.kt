@@ -94,8 +94,8 @@ internal class GephConnectionCoordinator(private val service: VpnService) {
                 proxyMode = proxyMode,
             )
             if (splitPlan.directUpstreamRequested && !splitPlan.directUpstreamActive) {
-                // TODO(direct-upstream): geph5-client Config (GephConfig.KEYS) does not expose an
-                //  upstream proxy field; Geph connects directly/via its own bridges for now.
+                // geph5-client Config (GephConfig.KEYS) has no upstream proxy field; Geph
+                // connects directly or via its own bridges.
                 AppLogRepository.warning(
                     LogSource.SERVICE,
                     "[GEPH] directUpstream requested but unsupported by geph5-client config; using direct Geph transport",
@@ -142,13 +142,22 @@ internal class GephConnectionCoordinator(private val service: VpnService) {
                         split -> WgProbe.freePort()
                         else -> enginePort
                     }
-                    if (split || proxyMode) {
-                        DomesticDirect.ensure(app)
-                        DomesticDirect.applyEnabled(split)
-                        check(DomesticSocksSplit.start(front, enginePort)) { "Iran split failed on $front -> $enginePort" }
-                    }
                     val s = Session(enginePort, front, proxyMode, split || proxyMode, country)
-                    if (!proxyMode) startTun(settings, backend, s, establishTun)
+                    try {
+                        if (split || proxyMode) {
+                            DomesticDirect.ensure(app)
+                            DomesticDirect.applyEnabled(split)
+                            check(DomesticSocksSplit.start(front, enginePort)) { "Iran split failed on $front -> $enginePort" }
+                        }
+                        if (!proxyMode) startTun(settings, backend, s, establishTun)
+                    } catch (error: Throwable) {
+                        // Geph is up but the device side failed: never leave the engine or the split running.
+                        AppLogRepository.error(LogSource.SERVICE, "[GEPH] tunnel setup failed after engine start: ${error.message.orEmpty().take(160)}")
+                        if (s.split) runCatching { DomesticSocksSplit.stop() }
+                        stopEngine()
+                        publish(GephPhase.FAILED, "Geph وصل نشد")
+                        throw error
+                    }
                     session = s
                     GephStatusStore.socksPort = front
                     GephEngine.liveControl = control
