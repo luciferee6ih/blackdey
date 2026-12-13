@@ -1,5 +1,9 @@
 # Engine add-ons
 
+> Since the in-app engine download (docs/engine-download.md) these engines can also be downloaded
+> inside the app, with no install screen. The add-on APKs below stay as the fallback for one
+> version; `NativeBins` uses base APK → downloaded verified library → signed add-on, in that order.
+
 The base APK carries only the core engines (Xray, WARP/Psiphon, DIRECT, Tor + WebTunnel,
 SoftEther JNI and every library loaded with `System.loadLibrary`). Engines that run as a separate
 process ship as **add-ons**: small APKs with no code (`android:hasCode="false"`,

@@ -1,12 +1,11 @@
 package com.uacspoofer.mobile.engine.chain.legs
 
-import com.uacspoofer.mobile.runtime.startTracked
+import com.uacspoofer.mobile.engine.addon.EngineRunner
 import com.uacspoofer.mobile.engine.addon.NativeBins
 
 import android.content.Context
 import android.os.SystemClock
 import com.uacspoofer.mobile.engine.chain.Socks5Greeting
-import com.uacspoofer.mobile.engine.tor.TorExec
 import java.io.File
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.delay
@@ -73,48 +72,36 @@ internal class CoreProcess private constructor(private val process: Process, pri
             executable: File? = null,
             onLine: (String) -> Unit = {},
         ): CoreProcess {
-            val bin = executable ?: binary(context, libName) ?: error(NativeBins.missingMessage(libName))
+            if (executable == null && binary(context, libName) == null) error(NativeBins.missingMessage(libName))
             val dir = workDir(context, name.lowercase().filter { it.isLetterOrDigit() })
-            val attempts = listOfNotNull(
-                TorExec.argv(bin, args),
-                TorExec.detectLinker()?.let { TorExec.argv(bin, args, linker = it) },
-            ).distinct()
-            var last: Throwable? = null
-            for (argv in attempts) {
-                val started = runCatching {
-                    ProcessBuilder(argv).directory(dir).redirectErrorStream(true).also { pb ->
-                        pb.environment().apply {
-                            put("HOME", dir.absolutePath)
-                            put("TMPDIR", context.cacheDir.absolutePath)
-                            put("GOGC", "50")
-                            putAll(env)
-                        }
-                    }.startTracked(name, context)
-                }
-                val p = started.getOrNull()
-                if (p == null) {
-                    last = started.exceptionOrNull()
-                    continue
-                }
-                val core = CoreProcess(p, name)
-                Thread({
-                    runCatching {
-                        p.inputStream.bufferedReader().useLines { lines ->
-                            lines.forEach { raw ->
-                                val line = raw.trim()
-                                if (line.isEmpty()) return@forEach
-                                synchronized(core.tail) {
-                                    core.tail.addLast(line.take(200))
-                                    if (core.tail.size > 6) core.tail.removeFirst()
-                                }
-                                runCatching { onLine(line) }
+            val env2 = linkedMapOf(
+                "HOME" to dir.absolutePath,
+                "TMPDIR" to context.cacheDir.absolutePath,
+                "GOGC" to "50",
+            ).apply { putAll(env) }
+            // Bundled / add-on binaries are exec'd as before; a downloaded engine runs in an engine host.
+            val p = if (executable != null) {
+                EngineRunner.exec(context, executable, name, args, dir, env2)
+            } else {
+                EngineRunner.start(context, libName, name, args, dir, env2)
+            }
+            val core = CoreProcess(p, name)
+            Thread({
+                runCatching {
+                    p.inputStream.bufferedReader().useLines { lines ->
+                        lines.forEach { raw ->
+                            val line = raw.trim()
+                            if (line.isEmpty()) return@forEach
+                            synchronized(core.tail) {
+                                core.tail.addLast(line.take(200))
+                                if (core.tail.size > 6) core.tail.removeFirst()
                             }
+                            runCatching { onLine(line) }
                         }
                     }
-                }, "core-$name").apply { isDaemon = true }.start()
-                return core
-            }
-            throw IllegalStateException("could not start $libName", last)
+                }
+            }, "core-$name").apply { isDaemon = true }.start()
+            return core
         }
     }
 }

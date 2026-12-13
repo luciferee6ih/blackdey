@@ -335,15 +335,6 @@ private fun PersonalizeBody(onBack: () -> Unit, contentPadding: PaddingValues) {
             SText("با کلید هر کارت را پنهان یا نمایان کنید و با فلش‌ها ترتیبشان را عوض کنید.", size = 12.sp, color = sx.textFaint, maxLines = 3, modifier = Modifier.padding(horizontal = 8.dp))
         }
 
-        // ---- app icon
-        item(key = "icon-t") { SectionTitle("آیکون برنامه") }
-        item(key = "icon") {
-            AppIconGrid(frosted = true)
-        }
-        item(key = "icon-f") {
-            SText("آیکون تازه بعد از بستن برنامه روی صفحه‌ی گوشی نشان داده می‌شود.", size = 12.sp, color = sx.textFaint, maxLines = 2, modifier = Modifier.padding(horizontal = 8.dp))
-        }
-
         // ---- splash logo
         item(key = "logo-t") { SectionTitle("لوگوی شروع برنامه") }
         item(key = "logo") {
@@ -572,53 +563,6 @@ private fun DesignThumb(design: UiDesign, modifier: Modifier) {
     }
 }
 
-/** The launcher icons, three to a row; shared by Personalize and the Settings page. */
-@Composable
-internal fun AppIconGrid(modifier: Modifier = Modifier, frosted: Boolean = false) {
-    val sx = LocalSx.current
-    val context = LocalContext.current
-    val store = remember(context) { ShellPrefsStore.get(context) }
-    val p by store.prefsFlow.collectAsStateWithLifecycle()
-    Column(modifier.fillMaxWidth().then(if (frosted) Modifier.d2Frost(sx) else Modifier.sxCard(sx)).padding(vertical = 12.dp, horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        AppIcon.entries.chunked(3).forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                row.forEach { icon ->
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        AppIconOption(icon, icon == p.appIcon) {
-                            if (icon != p.appIcon) {
-                                store.update { it.copy(appIcon = icon) }
-                                AppIconSwitcher.request(context, icon)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** One launcher icon to pick. */
-@Composable
-private fun AppIconOption(icon: AppIcon, selected: Boolean, onClick: () -> Unit) {
-    val sx = LocalSx.current
-    val context = LocalContext.current
-    val bitmap = rememberAppIconBitmap(icon)
-    val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    Column(
-        Modifier.pressScale(press, 0.92f).clip(RoundedCornerShape(16.dp)).sxClick(press, onClick).padding(6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(
-            Modifier.size(66.dp).border(2.5.dp, if (selected) sx.accent else Color.Transparent, RoundedCornerShape(19.dp)).padding(5.dp)
-                .clip(RoundedCornerShape(14.dp)).background(Color.Black),
-        ) {
-            if (bitmap != null) androidx.compose.foundation.Image(bitmap, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-        }
-        Spacer(Modifier.height(6.dp))
-        SText(icon.fa, size = 12.5.sp, color = if (selected) sx.accent else sx.textDim, weight = if (selected) FontWeight.Bold else FontWeight.Normal)
-    }
-}
-
 /**
  * Custom main colour: hue, saturation and brightness on gradient tracks with a live swatch;
  * applied with «استفاده». Ported from the old app's picker.
@@ -764,14 +708,3 @@ private fun MiniPower(style: ButtonStyle, filled: Boolean, size: androidx.compos
     }
 }
 
-/** «آیکون برنامه» from Settings: the same picker as in Personalize, on its own page. */
-@Composable
-internal fun AppIconPage(onBack: () -> Unit) {
-    val sx = LocalSx.current
-    SubPage(title = "آیکون برنامه", subtitle = "آیکون بلک‌دی روی صفحهٔ گوشی", onBack = onBack) {
-        item(key = "grid") { AppIconGrid() }
-        item(key = "note") {
-            SText("آیکون تازه بعد از بستن برنامه روی صفحه‌ی گوشی نشان داده می‌شود. آیکون‌ها با شکل آیکون گوشی (گرد یا چهارگوش) و آیکون‌های تک‌رنگ اندروید ۱۳ جور می‌شوند.", size = 12.sp, color = sx.textFaint, maxLines = 4, modifier = Modifier.padding(horizontal = 8.dp))
-        }
-    }
-}

@@ -167,8 +167,9 @@ class MainActivity : ComponentActivity() {
         // Geph's helper engine (account and exit-list questions) has nothing to do once the
         // app is out of sight: stop it now instead of letting it idle in the background.
         com.uacspoofer.mobile.engine.geph.GephEngine.onAppBackground()
-        // A launcher icon picked in Personalize is switched only now, out of sight.
-        com.uacspoofer.mobile.ui.shell.AppIconSwitcher.applyPending(this)
+        // The launcher-icon picker is gone: put an icon an older build switched back to the
+        // default, once, out of sight.
+        com.uacspoofer.mobile.ui.shell.AppIconSwitcher.resetOnce(this)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -227,7 +228,16 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun beginConnect() {
+        // The chosen engine is not on the phone but can be downloaded in-app: download it first
+        // (with a progress bar, asking on mobile data); the shell connects when it is done.
+        if (interceptForEngineDownload()) return
         if (!ConnectionStateStore.tryBeginConnect()) return
+        // An engine that ships empty (Lantern, V2, DNS Tunnel, …) with nothing set yet: show why
+        // on the home screen and do not start the VPN at all.
+        engineInputsMissing()?.let { reason ->
+            ConnectionStateStore.markErrorNow(reason)
+            return
+        }
         if (
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
@@ -238,6 +248,24 @@ class MainActivity : ComponentActivity() {
             continueConnectionStart()
         }
     }
+
+    private fun engineInputsMissing(): String? = runCatching {
+        val auto = com.uacspoofer.mobile.simorgh.auto.AutoEngineStore.get(this).snapshot().enabled
+        if (auto) null // Auto already skips engines with nothing to run.
+        else com.uacspoofer.mobile.engine.chain.ChainAvailability.inputsMissing(
+            this,
+            com.uacspoofer.mobile.engine.EngineModeStore.get(this).snapshot(),
+        )
+    }.getOrNull()
+
+    private fun interceptForEngineDownload(): Boolean = runCatching {
+        val auto = com.uacspoofer.mobile.simorgh.auto.AutoEngineStore.get(this).snapshot().enabled
+        // Auto skips engines that are not on the phone (or fetches them itself when allowed).
+        !auto && com.uacspoofer.mobile.engine.download.EngineDownloads.interceptConnect(
+            this,
+            com.uacspoofer.mobile.engine.EngineModeStore.get(this).snapshot(),
+        )
+    }.getOrDefault(false)
 
     private fun handleQuickTileIntent(source: Intent?) {
         if (source?.getBooleanExtra(EXTRA_CONNECT_FROM_QUICK_TILE, false) != true) return

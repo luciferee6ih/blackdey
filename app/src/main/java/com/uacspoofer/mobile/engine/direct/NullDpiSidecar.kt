@@ -1,6 +1,6 @@
 package com.uacspoofer.mobile.engine.direct
 
-import com.uacspoofer.mobile.runtime.startTracked
+import com.uacspoofer.mobile.engine.addon.EngineRunner
 import com.uacspoofer.mobile.engine.addon.NativeBins
 
 import android.content.Context
@@ -69,7 +69,7 @@ internal class NullDpiSidecar private constructor(
             settings: NullDpiSettings = NullDpiSettings.load(context),
             readyTimeoutMs: Long = START_TIMEOUT_MS,
         ): NullDpiSidecar {
-            val bin = binary(context) ?: error(NativeBins.missingMessage(LIB_NAME))
+            binary(context) ?: error(NativeBins.missingMessage(LIB_NAME))
             val port = pickFreeLoopbackPort()
             val args = NullDpiArgs.buildServe(
                 socksPort = port,
@@ -77,16 +77,16 @@ internal class NullDpiSidecar private constructor(
                 strategy = settings.strategy,
             )
             val work = File(context.applicationContext.filesDir, "nulldpi").apply { mkdirs() }
-            val pb = ProcessBuilder(listOf(bin.absolutePath) + args)
-                .directory(work)
-                .redirectErrorStream(true)
-            pb.environment()["HOME"] = work.absolutePath
-            pb.environment()["XDG_CONFIG_HOME"] = File(work, "config").apply { mkdirs() }.absolutePath
-            pb.environment()["XDG_STATE_HOME"] = File(work, "state").apply { mkdirs() }.absolutePath
-            pb.environment()["TMPDIR"] = File(work, "tmp").apply { mkdirs() }.absolutePath
+            val env = mapOf(
+                "HOME" to work.absolutePath,
+                "XDG_CONFIG_HOME" to File(work, "config").apply { mkdirs() }.absolutePath,
+                "XDG_STATE_HOME" to File(work, "state").apply { mkdirs() }.absolutePath,
+                "TMPDIR" to File(work, "tmp").apply { mkdirs() }.absolutePath,
+            )
 
             AppLogRepository.info(LogSource.PROXY, "$LOG_TAG starting on 127.0.0.1:$port (strategy=${settings.strategy})")
-            val proc = withContext(Dispatchers.IO) { pb.startTracked("nulldpi", context) }
+            // Bundled / add-on binary: exec'd as before; downloaded engine: runs in an engine host.
+            val proc = withContext(Dispatchers.IO) { EngineRunner.start(context, LIB_NAME, "nulldpi", args, work, env, linkerFallback = false) }
             val reader = Thread {
                 runCatching {
                     proc.inputStream.bufferedReader().useLines { lines ->

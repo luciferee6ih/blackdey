@@ -6,48 +6,48 @@ import android.content.pm.PackageManager
 import android.util.Log
 
 /**
- * Switches the launcher icon by enabling one activity-alias and disabling the others (see the
- * manifest). Picking an icon only records it; the switch happens when the app goes to the
- * background ([applyPending] from MainActivity.onStop), because flipping the alias the task was
- * launched from closes the app on several launchers.
+ * The launcher-icon picker was removed: the launcher entry is always `.ui.LauncherDefault` with
+ * the default icon. An older build may have left another launcher alias enabled (and the default
+ * one disabled) when the user picked an icon; those aliases stay declared in the manifest only so
+ * such a phone never ends up without a launcher entry, and [resetOnce] puts every alias back to its
+ * manifest state (default on, the rest off) the first time the app goes to the background after
+ * the update. Flipping the alias the task was launched from closes the app on several launchers,
+ * hence not while it is in front.
  */
 object AppIconSwitcher {
+    /** Same preferences file the picker used; only a new key is added. */
     private const val PREFS = "app_icon"
-    private const val KEY = "pending"
+    private const val KEY_PENDING = "pending"
+    private const val KEY_RESET = "launcher_reset_v1"
+    private const val NAMESPACE = "com.uacspoofer.mobile"
+    private const val DEFAULT_ALIAS = ".ui.LauncherDefault"
+    private val OLD_ALIASES = listOf(
+        ".ui.LauncherIcon1", ".ui.LauncherIcon2", ".ui.LauncherIcon3", ".ui.LauncherIcon4", ".ui.LauncherIcon5",
+        ".ui.LauncherMidnight", ".ui.LauncherMono",
+    )
 
-    fun request(context: Context, icon: AppIcon) {
-        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, icon.name).apply()
-    }
-
-    fun applyPending(context: Context) {
-        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val name = prefs.getString(KEY, null) ?: return
-        prefs.edit().remove(KEY).apply()
-        val icon = AppIcon.entries.firstOrNull { it.name == name } ?: return
-        apply(context.applicationContext, icon)
-    }
-
-    private fun apply(context: Context, icon: AppIcon) {
-        val pm = context.packageManager
-        // Aliases are declared relative to the namespace (com.uacspoofer.mobile), whatever the
-        // application id of the build is.
-        val namespace = "com.uacspoofer.mobile"
+    fun resetOnce(context: Context) {
+        val app = context.applicationContext
+        val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(KEY_RESET, false)) return
+        val pm = app.packageManager
         try {
-            // Enable the new one first so the app never has zero launcher entries.
+            // Default entry first, so the app never has zero launcher entries.
             pm.setComponentEnabledSetting(
-                ComponentName(context.packageName, namespace + icon.alias),
-                PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                ComponentName(app.packageName, NAMESPACE + DEFAULT_ALIAS),
+                PackageManager.COMPONENT_ENABLED_STATE_DEFAULT,
                 PackageManager.DONT_KILL_APP,
             )
-            (AppIcon.entries.filter { it != icon }.map { it.alias } + AppIcon.LEGACY_ALIASES).forEach { other ->
+            OLD_ALIASES.forEach { alias ->
                 pm.setComponentEnabledSetting(
-                    ComponentName(context.packageName, namespace + other),
-                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                    ComponentName(app.packageName, NAMESPACE + alias),
+                    PackageManager.COMPONENT_ENABLED_STATE_DEFAULT,
                     PackageManager.DONT_KILL_APP,
                 )
             }
+            prefs.edit().remove(KEY_PENDING).putBoolean(KEY_RESET, true).apply()
         } catch (e: RuntimeException) {
-            Log.w("AppIconSwitcher", "Could not switch the launcher icon", e)
+            Log.w("AppIconSwitcher", "Could not reset the launcher entry", e)
         }
     }
 }

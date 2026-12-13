@@ -22,6 +22,12 @@ data class EngineAddon(
     val modes: Set<EngineMode> = emptySet(),
     /** False for an add-on CI does not publish yet: the resolver knows it, the list hides it. */
     val listed: Boolean = true,
+    /**
+     * Whether the engine may run as an in-app library (downloaded, loaded in an engine host
+     * process). False for a binary that can only run exec'd (Arman stops by closing stdin).
+     * Snowflake is in-app too: tor reaches the hosted client over SOCKS5 instead of exec'ing it.
+     */
+    val inApp: Boolean = true,
 )
 
 object EngineAddons {
@@ -45,7 +51,7 @@ object EngineAddons {
         EngineAddon("v2meta", "libv2meta.so", "V2 · mihomo", "هستهٔ mihomo موتور V2 برای Mieru، SSR، Snell و VLESS XHTTP (اختیاری)", 18),
         EngineAddon("v2juicity", "libv2juicity.so", "V2 · Juicity", "کلاینت Juicity موتور V2 (اختیاری)", 5),
         EngineAddon("urnetwork", "liburnetwork.so", "URnetwork", "موتور URnetwork", 12, setOf(EngineMode.URNETWORK, EngineMode.DIRECT_URNETWORK)),
-        EngineAddon("arman", "libarman.so", "Arman", "هستهٔ Arman", 3, listed = false),
+        EngineAddon("arman", "libarman.so", "Arman", "هستهٔ Arman", 3, listed = false, inApp = false),
     )
 
     val listed: List<EngineAddon> get() = all.filter { it.listed }
@@ -76,17 +82,69 @@ object EngineAddons {
     const val PACKAGE_INFIX = ".addon."
 }
 
-/** Where an exec'd engine binary lives: in the app itself, or in its signed add-on. */
+/** How an engine binary is run: exec'd from a native library folder, or loaded in an engine host. */
+sealed interface EngineBinary {
+    val file: File
+
+    /** In the base APK or a trusted add-on APK: exec'd as a child process (the old path). */
+    data class Exec(override val file: File) : EngineBinary
+
+    /** Downloaded and verified in-app library: loaded by an engine host process ([EngineRunner]). */
+    data class Library(
+        /** The encrypted file in the app's storage; decrypted only inside the engine host. */
+        override val file: File,
+        /** Size and SHA-256 of the plain library (from the verified manifest). */
+        val size: Long,
+        val sha256: String,
+        val version: String,
+        /** Build markers read from the plain bytes at install. */
+        val markers: Set<String> = emptySet(),
+    ) : EngineBinary
+}
+
+/** Where an engine binary lives: in the app itself, downloaded in-app, or in its signed add-on. */
 object NativeBins {
     /**
-     * [libName] in this app's own native folder first, then in the installed add-on for it, and
-     * only when that add-on is signed with this app's key. Null when neither has it.
+     * [libName] in this order: the app's own native folder (base APK), then a downloaded library
+     * that the verified manifest recorded, then the installed add-on for it (only when that add-on
+     * is signed with this app's key). Null when none has it.
+     *
+     * A downloaded library cannot be exec'd: start engines through [EngineRunner], which picks the
+     * right way for whatever this returns.
      */
-    fun find(context: Context, libName: String): File? {
+    fun find(context: Context, libName: String): File? = resolve(context, libName)?.file
+
+    /** Same order as [find], saying how the file must be run. */
+    fun resolve(context: Context, libName: String): EngineBinary? {
+        val app = context.applicationContext ?: context
+        own(app, libName)?.let { return EngineBinary.Exec(it) }
+        val addon = EngineAddons.forLib(libName)
+        downloaded(app, libName)?.let { return it }
+        if (addon == null) return null
+        return fromAddon(app, addon)?.let { EngineBinary.Exec(it) }
+    }
+
+    /**
+     * Only binaries that can be exec'd by path (base APK or trusted add-on). For engines another
+     * program starts itself (tor's pluggable transports).
+     */
+    fun findExecutable(context: Context, libName: String): File? {
         val app = context.applicationContext ?: context
         own(app, libName)?.let { return it }
         val addon = EngineAddons.forLib(libName) ?: return null
         return fromAddon(app, addon)
+    }
+
+    /** The downloaded, recorded library for [libName] (size checked; the hash is checked at start). */
+    fun downloaded(context: Context, libName: String): EngineBinary.Library? {
+        val addon = EngineAddons.forLib(libName)
+        if (addon != null && !addon.inApp) return null
+        if (!com.uacspoofer.mobile.engine.download.EngineDownloads.enabled) return null
+        val app = context.applicationContext ?: context
+        val (file, item) = runCatching {
+            com.uacspoofer.mobile.engine.download.EngineDownloads.store(app).presentFileForLib(libName)
+        }.getOrNull() ?: return null
+        return EngineBinary.Library(file, item.size, item.sha256, item.version, item.markers)
     }
 
     fun own(context: Context, libName: String): File? =
@@ -100,7 +158,7 @@ object NativeBins {
         return File(info.nativeLibraryDir.orEmpty(), addon.lib).takeIf { it.isFile && it.length() > 0L }
     }
 
-    /** Whether everything [addon] provides is present (bundled or from a trusted add-on). */
+    /** Whether everything [addon] provides is present (bundled, downloaded or from a trusted add-on). */
     fun isAvailable(context: Context, addon: EngineAddon): Boolean = find(context, addon.lib) != null
 
     /** Whether the add-on package is installed at all (trusted or not). */
@@ -129,8 +187,14 @@ object NativeBins {
     }
 
     fun missingMessage(addon: EngineAddon): String =
-        "افزونهٔ موتور «${addon.title}» نصب نیست. از تنظیمات › افزونه موتورها نصبش کنید."
+        if (addon.inApp && com.uacspoofer.mobile.engine.download.EngineDownloads.enabled) {
+            "موتور «${addon.title}» هنوز دانلود نشده است. از تنظیمات › موتورهای داخل برنامه دانلودش کنید."
+        } else if (!com.uacspoofer.mobile.engine.download.EngineDownloads.enabled) {
+            "موتور «${addon.title}» روی گوشی نیست و دانلود موتور در این نسخه خاموش است."
+        } else {
+            "موتور «${addon.title}» هنوز برای دانلود داخل برنامه آماده نیست."
+        }
 }
 
-/** Thrown when an engine binary is neither bundled nor provided by a trusted add-on. */
+/** Thrown when an engine binary is neither bundled, downloaded nor provided by a trusted add-on. */
 class EngineAddonMissingException(val libName: String) : IllegalStateException(NativeBins.missingMessage(libName))

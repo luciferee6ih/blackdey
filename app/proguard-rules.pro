@@ -57,6 +57,14 @@
 -keep class com.uacspoofer.mobile.engine.pow.AetherNative { *; }
 -keep class com.uacspoofer.mobile.engine.softether.SoftEtherNative { *; }
 -keep class com.uacspoofer.mobile.vpn.SocksTunRelay { *; }
+# Called BY NAME from native code (GetMethodID on the VpnService object handed to nativeAttach):
+# app/src/main/cpp/aether_jni.cpp (WARP / aether core) and core/direct/android/jni.cpp (DIRECT
+# UAC WireGuard lane). Nothing in Kotlin calls them, so without this R8 removes them and
+# nativeAttach throws NoSuchMethodError the moment WARP or DIRECT's WireGuard lane connects.
+-keepclassmembers class * extends android.net.VpnService {
+    public boolean protectSocket(int);
+    public void onEvent(java.lang.String);
+}
 # Belt-and-braces: any other native method anywhere keeps its class+method name.
 -keepclasseswithmembernames,includedescriptorclasses class * {
     native <methods>;

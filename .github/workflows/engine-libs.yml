@@ -1,0 +1,60 @@
+name: Engine libraries
+
+# In-app engine libraries (docs/engine-download.md): the Go engines rebuilt as shared libraries
+# with the Blackdey engine C ABI, listed in engines.json and signed with the Ed25519 key in the
+# ENGINES_SIGNING_KEY secret. Output: the Blackdey-engines artifact (libraries, engines.json,
+# engines.json.sig). Publishing them to the mirrors is a separate, manual step.
+on:
+  workflow_dispatch:
+  workflow_call:
+    secrets:
+      ENGINES_SIGNING_KEY:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  engine-libs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/local/lib/node_modules /usr/share/swift
+          df -h /
+      - uses: actions/checkout@v4
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'ndk;26.3.11579264'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.x'
+          cache: false
+      - name: Build engine libraries
+        env:
+          GOTOOLCHAIN: auto
+        run: |
+          export ANDROID_NDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/ndk/26.3.11579264"
+          bash ci/build-engine-libs.sh build "$RUNNER_TEMP/engines-out"
+      - name: Sign engines.json
+        env:
+          ENGINES_SIGNING_KEY: ${{ secrets.ENGINES_SIGNING_KEY }}
+        run: |
+          if [ -z "$ENGINES_SIGNING_KEY" ]; then
+            echo "::warning::ENGINES_SIGNING_KEY is not set: engines.json is left unsigned and the app will not use it."
+            exit 0
+          fi
+          bash ci/build-engine-libs.sh sign "$RUNNER_TEMP/engines-out"
+          if [ -n "${{ vars.ENGINES_PUBKEY }}" ]; then
+            bash ci/build-engine-libs.sh verify "$RUNNER_TEMP/engines-out" "${{ vars.ENGINES_PUBKEY }}"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Blackdey-engines
+          path: |
+            ${{ runner.temp }}/engines-out/*.so
+            ${{ runner.temp }}/engines-out/engines.json
+            ${{ runner.temp }}/engines-out/engines.json.sig
+          if-no-files-found: error
+          retention-days: 14

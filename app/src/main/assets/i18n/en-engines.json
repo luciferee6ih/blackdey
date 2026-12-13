@@ -1,0 +1,121 @@
+{
+ "exact": {
+  "دانلود موتور": "Download engine",
+  "دانلود موتور در این نسخه خاموش است.": "Engine downloads are off in this build.",
+  "فهرست موتورها از هیچ آینه‌ای دریافت نشد.": "Could not get the engine list from any mirror.",
+  "امضای فهرست موتورها درست نبود؛ چیزی دانلود نشد.": "The engine list signature was not valid; nothing was downloaded.",
+  "فهرستی قدیمی‌تر از قبلی رسید و رد شد.": "An older engine list arrived and was refused.",
+  "این موتور برای این گوشی منتشر نشده است.": "This engine is not published for this phone.",
+  "فایل موتور هنوز روی آینه‌ها منتشر نشده است.": "The engine file is not on the mirrors yet.",
+  "دانلود از همهٔ آینه‌ها ناموفق بود.": "Download failed on every mirror.",
+  "اندازهٔ فایل با فهرست نمی‌خواند؛ استفاده نشد.": "The file size did not match the list; it was not used.",
+  "هش فایل با فهرست نمی‌خواند؛ استفاده نشد.": "The file hash did not match the list; it was not used.",
+  "فایل موتور بیش از حد بزرگ است.": "The engine file is too large.",
+  "ذخیره روی گوشی انجام نشد.": "Could not save it on the phone.",
+  "برای دانلود با اینترنت همراه، اجازه لازم است.": "Permission is needed to download on mobile data.",
+  "متوقف شد.": "Stopped.",
+  "دانلود نشده": "Not downloaded",
+  "آماده": "Ready",
+  "به‌روزرسانی هست": "Update available",
+  "آسیب‌دیده؛ دوباره دانلود کنید": "Damaged; download it again",
+  "دانلود موتور درون برنامه در این نسخه خاموش است. افزونه‌ها همچنان از فهرست پایین نصب می‌شوند.": "In-app engine downloads are off in this build. Add-ons can still be installed from the list below.",
+  "موتورهای درون‌برنامه": "In-app engines",
+  "موتور بدون نصب جداگانه دانلود می‌شود و قبل از هر اجرا با فهرست امضاشده بررسی می‌شود.": "Engines download without a separate install and are checked against the signed list before every start.",
+  "دانلود خودکار در حالت Auto": "Auto-download in Auto mode",
+  "اگر خاموش باشد، Auto موتورهایی را که روی گوشی نیستند رد می‌کند.": "When off, Auto skips engines that are not on the phone.",
+  "دانلود با اینترنت همراه بدون پرسش": "Download on mobile data without asking",
+  "اگر خاموش باشد، پیش از دانلود روی اینترنت همراه می‌پرسیم.": "When off, you are asked before downloading on mobile data.",
+  "از افزونهٔ نصب‌شده": "From the installed add-on",
+  "توقف": "Stop",
+  "به‌روزرسانی": "Update",
+  "تلاش دوباره": "Retry",
+  "دانلود": "Download",
+  "در حال بررسی و نصب…": "Checking and installing…",
+  "در صف دانلود": "Queued",
+  "دانلود موتور ناموفق بود": "Engine download failed",
+  "بستن": "Close",
+  "دانلود با اینترنت همراه؟": "Download on mobile data?",
+  "دانلود (این بار)": "Download (this time)",
+  "همیشه دانلود کن": "Always download",
+  "انصراف": "Cancel",
+  "Lantern هنوز کانفیگی ندارد. در صفحهٔ Lantern یک کانفیگ lantern-box (JSON) اضافه کنید.": "Lantern has no config yet. Add a lantern-box (JSON) config on the Lantern page.",
+  "موتور V2 هنوز کانفیگی ندارد. در صفحهٔ V2 لینک یا کانفیگ خودتان را اضافه کنید.": "V2 has no config yet. Add your own link or config on the V2 page.",
+  "DNS Tunnel هنوز تنظیم نشده است. دامنهٔ سرور و کلید عمومی را در صفحهٔ DNS Tunnel وارد کنید.": "DNS Tunnel is not set up yet. Enter the server domain and public key on the DNS Tunnel page.",
+  "Hysteria2 / TUIC هنوز سروری ندارد. در صفحهٔ آن یک لینک hy2:// یا tuic:// اضافه کنید.": "Hysteria2 / TUIC has no server yet. Add an hy2:// or tuic:// link on its page.",
+  "Hysteria2 / TUIC: اول هشدار صفحهٔ این موتور را بخوانید و بپذیرید، بعد لینک سرور اضافه کنید.": "Hysteria2 / TUIC: read and accept the warning on its page first, then add a server link.",
+  "Lantern Unbounded هنوز تنظیم نشده است. نشانی سیگنالینگ و خروجی را در صفحهٔ آن وارد کنید.": "Lantern Unbounded is not set up yet. Enter the signaling and egress addresses on its page.",
+  "URnetwork هنوز حساب ندارد. در صفحهٔ URnetwork وارد حساب خودتان شوید.": "URnetwork has no account yet. Sign in to your account on the URnetwork page.",
+  "موتورهای داخل برنامه": "In-app engines",
+  "دانلود موتورها داخل خود برنامه (Lantern، OpenVPN، V2 و…)": "Download engines into the app itself (Lantern, OpenVPN, V2…)",
+  "موتورها داخل خود برنامه دانلود و رمزگذاری‌شده نگه داشته می‌شوند؛ هیچ برنامهٔ جداگانه‌ای نصب نمی‌شود": "Engines are downloaded into the app and kept encrypted; nothing is installed as a separate app",
+  "افزونه‌های قدیمی": "Old add-ons",
+  "نسخهٔ قبلی این‌ها را به‌صورت برنامهٔ جدا نصب کرده بود. تا وقتی حذفشان نکنید کار می‌کنند؛ بعد از دانلود همان موتور در بالا، می‌توانید حذفشان کنید.": "An older version installed these as separate apps. They keep working until you remove them; once the same engine is downloaded above, you can remove them.",
+  "امضای آن با برنامه یکی نیست و اجرا نمی‌شود؛ حذفش کنید.": "Its signature does not match the app, so it will not run; remove it.",
+  "برنامهٔ جدا · نسخهٔ قدیمی": "Separate app · old version",
+  "پوشه‌ای که engines.json، امضای آن و فایل‌های موتور در آن هستند. بعد از آینه‌های داخلی امتحان می‌شود. فقط https.": "The folder holding engines.json, its signature and the engine files. Tried after the built-in mirrors. https only.",
+  "اگر آینه‌ها باز نشدند، دانلود از راه ورکر خودتان انجام می‌شود. نشانی ورکر، یا الگویی با {url}. فقط https.": "If the mirrors do not open, downloads go through your own Worker. The Worker address, or a pattern with {url}. https only.",
+  "موتور لازم است": "Engine needed",
+  "موتور NullDPI روی گوشی نیست (تنظیمات › موتورهای داخل برنامه)": "The NullDPI engine is not on the phone (Settings › In-app engines)",
+  "دانلود موتور درون برنامه در این نسخه خاموش است.": "In-app engine downloads are off in this build.",
+  "موتور بدون نصب جداگانه داخل برنامه دانلود می‌شود، رمزگذاری‌شده نگه داشته می‌شود و قبل از هر اجرا با فهرست امضاشده بررسی می‌شود.": "Engines download into the app with no separate install, are kept encrypted, and are checked against the signed list before every start.",
+  "از نسخهٔ قدیمی (برنامهٔ جدا)": "From the old version (separate app)"
+ },
+ "patterns": [
+  [
+   "^نسخهٔ (.+?) · ([0-9.]+) مگابایت · (.+)$",
+   "Version {0} · {1} MB · {2}"
+  ],
+  [
+   "^نسخهٔ (.+?) · (.+)$",
+   "Version {0} · {1}"
+  ],
+  [
+   "^([0-9.]+) مگابایت · (.+)$",
+   "{0} MB · {1}"
+  ],
+  [
+   "^در حال دانلود… ([0-9]+)٪ · ([0-9.]+) از ([0-9.]+) مگابایت$",
+   "Downloading… {0}% · {1} of {2} MB"
+  ],
+  [
+   "^دانلود موتور \\(([0-9.]+) مگابایت\\)$",
+   "Download engine ({0} MB)"
+  ],
+  [
+   "^(.+?) · ([0-9]+) موتور دیگر در صف$",
+   "{0} · {1} more queued"
+  ],
+  [
+   "^حدود ([0-9.]+) مگابایت دانلود می‌شود \\((.+)\\)\\. الان روی اینترنت همراه هستید\\.$",
+   "About {0} MB will be downloaded ({1}). You are on mobile data now."
+  ],
+  [
+   "^(.+): کانفیگی برای امتحان نیست؛ در صفحهٔ این موتور کانفیگ اضافه کنید$",
+   "{0}: no config to try; add one on this engine's page"
+  ],
+  [
+   "^(.+): کانفیگی برای امتحان نیست$",
+   "{0}: no config to try"
+  ],
+  [
+   "^هر موتور فقط وقتی لازم است دانلود می‌شود، روی گوشی رمزگذاری‌شده می‌ماند و پیش از هر اجرا با فهرست امضاشده بررسی می‌شود\\. نوع پردازنده: (.+)$",
+   "Each engine is downloaded only when needed, stays encrypted on the phone and is checked against the signed list before every start. Processor type: {0}"
+  ],
+  [
+   "^موتور «(.+?)» هنوز دانلود نشده است\\. از تنظیمات › موتورهای داخل برنامه دانلودش کنید\\.$",
+   "The \"{0}\" engine is not downloaded yet. Download it from Settings › In-app engines."
+  ],
+  [
+   "^موتور «(.+?)» روی گوشی نیست و دانلود موتور در این نسخه خاموش است\\.$",
+   "The \"{0}\" engine is not on the phone and engine downloads are off in this build."
+  ],
+  [
+   "^موتور «(.+?)» هنوز برای دانلود داخل برنامه آماده نیست\\.$",
+   "The \"{0}\" engine is not available as an in-app download yet."
+  ],
+  [
+   "^فایل موتور «(.+?)» آسیب دیده بود و پاک شد\\. از تنظیمات › موتورهای داخل برنامه دوباره دانلودش کنید\\.$",
+   "The \"{0}\" engine file was damaged and has been removed. Download it again from Settings › In-app engines."
+  ]
+ ]
+}

@@ -5,7 +5,6 @@ import com.uacspoofer.mobile.engine.EngineMode
 import com.uacspoofer.mobile.engine.addon.NativeBins
 import com.uacspoofer.mobile.engine.chain.CoreInputStore
 import com.uacspoofer.mobile.engine.chain.InnerAttempt
-import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -71,7 +70,7 @@ object V2Engine {
     @Volatile private var naiveCache: Pair<String, Boolean>? = null
 
     fun caps(context: Context): V2Caps {
-        val box = NativeBins.find(context, V2Core.BOX.lib)
+        val box = NativeBins.resolve(context, V2Core.BOX.lib)
         return V2Caps(
             box = box != null,
             meta = NativeBins.find(context, V2Core.META.lib) != null,
@@ -80,10 +79,21 @@ object V2Engine {
         )
     }
 
-    /** Whether the installed sing-box was built with NaiveProxy: its `version` lists the build tags. */
-    private fun hasNaive(bin: File): Boolean {
+    /**
+     * Whether the installed sing-box was built with NaiveProxy: its `version` lists the build tags.
+     * A downloaded in-app library cannot be exec'd (and is stored encrypted), so the tag found in
+     * its plain bytes at install is used instead (Go records the build tags in the binary).
+     */
+    private fun hasNaive(binary: com.uacspoofer.mobile.engine.addon.EngineBinary): Boolean {
+        val bin = binary.file
         val key = "${bin.absolutePath}:${bin.lastModified()}:${bin.length()}"
         naiveCache?.let { (k, v) -> if (k == key) return v }
+        if (binary is com.uacspoofer.mobile.engine.addon.EngineBinary.Library) {
+            // Stored encrypted: the build tags were read from the plain bytes at install.
+            val found = runCatching { "with_naive_outbound" in binary.markers }.getOrDefault(false)
+            naiveCache = key to found
+            return found
+        }
         val v = runCatching {
             val p = ProcessBuilder(com.uacspoofer.mobile.engine.tor.TorExec.argv(bin, listOf("version"))).redirectErrorStream(true).start()
             val out = p.inputStream.bufferedReader().use { it.readText() }

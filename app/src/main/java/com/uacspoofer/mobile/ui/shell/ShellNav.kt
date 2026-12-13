@@ -34,7 +34,7 @@ enum class Route {
     XRAY_SETTINGS, POW_SETTINGS, TOR_SETTINGS, DIRECT_SETTINGS, FIREFOX, WIREGUARD, PROTON_SIGN_IN,
     TOR_COUNTRIES, POW_COUNTRIES, FOXY_COUNTRIES, URNETWORK, GEPH, GEPH_COUNTRIES, AMNEZIA, OUTLINE, OPENVPN, OPERA, FLUXCORE, OPENRUNG, SSTP, CLOUDFLARE, CHAIN_WARP_PSIPHON, CHAIN_DIRECT_TOR, CHAIN_DIRECT_PSIPHON, DNSTT, DONATED_QUIC, UNBOUNDED, LANTERN, V2, SNOWFLAKE, FLUX, CLEAN_IP, GAME_DNS,
     // Configs and tools
-    APP_ICON, CONFIGS, SHARE, APP_BYPASS, SNI_MAKER, ROUTE_TEST, LIVE_LOGS, BATTERY, DIAGNOSTICS, ENGINE_ADDONS,
+    CONFIGS, SHARE, APP_BYPASS, SNI_MAKER, ROUTE_TEST, LIVE_LOGS, BATTERY, DIAGNOSTICS, ENGINE_ADDONS,
     // About
     SUPPORT, REPORT,
 }
@@ -130,7 +130,6 @@ internal fun RouteHost(
             Route.V2 -> ChainPage(EngineMode.V2, onBack = onBack, onConnect = onConnect)
             Route.URNETWORK -> UrnetworkPage(onBack = onBack, onConnect = onConnect)
             Route.GAME_DNS -> GameScreen(onBack = onBack)
-            Route.APP_ICON -> AppIconPage(onBack = onBack)
             Route.SNOWFLAKE -> ChainPage(EngineMode.SNOWFLAKE, onBack = onBack, onConnect = onConnect)
             Route.FIREFOX -> FirefoxPage(onBack = onBack, onOpenCountries = { onOpen(Route.FOXY_COUNTRIES) })
             Route.APP_BYPASS -> SplitTunnelPage(onBack = onBack)

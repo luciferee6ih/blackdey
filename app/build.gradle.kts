@@ -55,6 +55,13 @@ android {
                 ?: "BB:0A:4F:E8:DC:12:DD:E8:36:30:18:7E:E7:FC:08:26:AC:E1:B2:46:4C:D3:49:64:49:A8:EA:AB:76:88:7E:ED") + "\"",
         )
         buildConfigField("boolean", "GPS_MOCK_TEST", "false")
+        // Ed25519 public key (base64 of the raw 32 bytes) that signs engines.json for in-app engine
+        // downloads. From -PenginesPubkey=... or the ENGINES_PUBKEY environment variable; empty
+        // turns in-app downloads off (the add-on APK path keeps working). See docs/engine-download.md.
+        val enginesPubkey = (providers.gradleProperty("enginesPubkey").orNull
+            ?: providers.environmentVariable("ENGINES_PUBKEY").orNull).orEmpty().trim()
+        check(enginesPubkey.matches(Regex("^[A-Za-z0-9+/=]*$"))) { "enginesPubkey must be base64" }
+        buildConfigField("String", "ENGINES_PUBKEY", "\"" + enginesPubkey + "\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

@@ -1,6 +1,6 @@
 package com.uacspoofer.mobile.engine.fluxcore
 
-import com.uacspoofer.mobile.runtime.startTracked
+import com.uacspoofer.mobile.engine.addon.EngineRunner
 import com.uacspoofer.mobile.engine.addon.NativeBins
 
 import android.content.Context
@@ -81,14 +81,10 @@ internal class FluxcoreProcess private constructor(
         suspend fun importRecoveryKey(context: Context, recoveryKey: String): Result<String> =
             withContext(Dispatchers.IO) {
                 runCatching {
-                    val bin = binary(context) ?: throw FluxcoreMissingException()
+                    binary(context) ?: throw FluxcoreMissingException()
                     val work = workDir(context)
                     val args = FluxcoreArgs.buildIdentityImport(recoveryKey)
-                    val pb = ProcessBuilder(listOf(bin.absolutePath) + args)
-                        .directory(work)
-                        .redirectErrorStream(true)
-                    pb.environment().putAll(buildEnv(work))
-                    val proc = pb.startTracked("fluxcore-import")
+                    val proc = EngineRunner.start(context, LIB_NAME, "fluxcore-import", args, work, buildEnv(work), linkerFallback = false)
                     val output = proc.inputStream.bufferedReader().use { it.readText().trim() }
                     val finished = proc.waitFor(10, TimeUnit.SECONDS)
                     if (!finished) {
@@ -121,12 +117,8 @@ internal class FluxcoreProcess private constructor(
                 LogSource.PROXY,
                 "$LOG_TAG starting on 127.0.0.1:$socksPort (transport=${settings.transport.name}, country=${settings.country.ifBlank { "auto" }})",
             )
-            val pb = ProcessBuilder(listOf(bin.absolutePath) + args)
-                .directory(work)
-                .redirectErrorStream(true)
-            pb.environment().putAll(buildEnv(work))
-
-            val proc = withContext(Dispatchers.IO) { pb.startTracked("fluxcore") }
+            // Bundled / add-on binary: exec'd as before; downloaded engine: runs in an engine host.
+            val proc = withContext(Dispatchers.IO) { EngineRunner.start(context, LIB_NAME, "fluxcore", args, work, buildEnv(work), linkerFallback = false) }
             val reader = Thread {
                 runCatching {
                     proc.inputStream.bufferedReader().useLines { lines ->

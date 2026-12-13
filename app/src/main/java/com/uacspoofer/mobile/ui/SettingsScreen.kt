@@ -48,7 +48,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Apps
 import java.util.Date
 import java.text.DateFormat
 import kotlinx.coroutines.withContext
@@ -259,15 +258,6 @@ internal fun SettingsScreen(
                     )
                     SettingsHairline()
                     SettingsNavRow(
-                        icon = Icons.Outlined.Apps,
-                        title = "آیکون برنامه",
-                        summary = "لاله یا یکی از آیکون‌های بلک‌دی برای صفحهٔ گوشی",
-                        isPersian = isPersian,
-                        showDivider = false,
-                        onClick = { onOpen(com.uacspoofer.mobile.ui.shell.Route.APP_ICON) },
-                    )
-                    SettingsHairline()
-                    SettingsNavRow(
                         icon = Icons.Outlined.School,
                         title = "نمایش دوباره‌ی آموزش",
                         summary = "مرور قدم‌به‌قدم بخش‌های برنامه",
@@ -338,8 +328,8 @@ internal fun SettingsScreen(
                     }
                     androidx.compose.foundation.layout.Box(Modifier.tourTarget(TourIds.ADDONS)) { SettingsNavRow(
                         icon = Icons.Outlined.Extension,
-                        title = "افزونه موتورها",
-                        summary = "دانلود و نصب موتورهای جداگانه (Lantern، Geph، OpenVPN و…)",
+                        title = "موتورهای داخل برنامه",
+                        summary = "دانلود موتورها داخل خود برنامه (Lantern، OpenVPN، V2 و…)",
                         isPersian = isPersian,
                         showDivider = false,
                         onClick = { onOpen(com.uacspoofer.mobile.ui.shell.Route.ENGINE_ADDONS) },

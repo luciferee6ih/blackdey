@@ -72,7 +72,7 @@
             android:screenOrientation="portrait"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|fontScale"
             android:windowSoftInputMode="adjustResize">
-            <!-- The launcher entry is one of the activity-aliases below (app-icon picker in Personalize). -->
+            <!-- The launcher entry is the LauncherDefault activity-alias below. -->
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -98,6 +98,9 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
+        <!-- Launcher aliases of the removed icon picker: disabled, default icon. Kept only so a
+             phone where an older build enabled one keeps a launcher entry until
+             AppIconSwitcher.resetOnce restores LauncherDefault. -->
         <activity-alias
             android:name=".ui.LauncherMidnight"
             android:enabled="false"
@@ -126,8 +129,8 @@
             android:name=".ui.LauncherIcon1"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_icon1"
-            android:roundIcon="@mipmap/ic_launcher_icon1_round"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher_round"
             android:targetActivity=".ui.MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -138,8 +141,8 @@
             android:name=".ui.LauncherIcon2"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_icon2"
-            android:roundIcon="@mipmap/ic_launcher_icon2_round"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher_round"
             android:targetActivity=".ui.MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -150,8 +153,8 @@
             android:name=".ui.LauncherIcon3"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_icon3"
-            android:roundIcon="@mipmap/ic_launcher_icon3_round"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher_round"
             android:targetActivity=".ui.MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -162,8 +165,8 @@
             android:name=".ui.LauncherIcon4"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_icon4"
-            android:roundIcon="@mipmap/ic_launcher_icon4_round"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher_round"
             android:targetActivity=".ui.MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -174,8 +177,8 @@
             android:name=".ui.LauncherIcon5"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_icon5"
-            android:roundIcon="@mipmap/ic_launcher_icon5_round"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher_round"
             android:targetActivity=".ui.MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -236,6 +239,33 @@
             android:exported="false"
             android:process=":chainpsiphon"
             android:stopWithTask="false" />
+
+        <!-- In-app engine hosts: one downloaded engine library per process (two Go runtimes cannot
+             share one). Bound by EngineHostPool; see docs/engine-download.md. -->
+        <service
+            android:name=".engine.host.EngineHost0"
+            android:exported="false"
+            android:process=":engine0" />
+        <service
+            android:name=".engine.host.EngineHost1"
+            android:exported="false"
+            android:process=":engine1" />
+        <service
+            android:name=".engine.host.EngineHost2"
+            android:exported="false"
+            android:process=":engine2" />
+        <service
+            android:name=".engine.host.EngineHost3"
+            android:exported="false"
+            android:process=":engine3" />
+        <service
+            android:name=".engine.host.EngineHost4"
+            android:exported="false"
+            android:process=":engine4" />
+        <service
+            android:name=".engine.host.EngineHost5"
+            android:exported="false"
+            android:process=":engine5" />
 
         <service
             android:name=".vpn.UacQuickSettingsTileService"

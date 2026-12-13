@@ -41,7 +41,13 @@ object SingBoxRunConfig {
         }
     }
 
-    fun build(socksPort: Int, found: Found, logLevel: String = "warn"): String {
+    /**
+     * [inboundTag] null leaves the SOCKS inbound untagged. lantern-box's `run` puts its
+     * client-context tracker on every connection from a tagged inbound (it waits up to 5 s for a
+     * client-info frame that only Lantern's own apps send, and logs an error per connection);
+     * an untagged inbound is outside its match, so Lantern passes null.
+     */
+    fun build(socksPort: Int, found: Found, logLevel: String = "warn", inboundTag: String? = "socks-in"): String {
         val outbounds = JSONArray()
         outbounds.put(found.outbound)
         val tags = mutableSetOf(found.tag)
@@ -53,7 +59,7 @@ object SingBoxRunConfig {
             .put(
                 "inbounds",
                 JSONArray().put(
-                    JSONObject().put("type", "socks").put("tag", "socks-in")
+                    JSONObject().put("type", "socks").apply { if (inboundTag != null) put("tag", inboundTag) }
                         .put("listen", "127.0.0.1").put("listen_port", socksPort),
                 ),
             )

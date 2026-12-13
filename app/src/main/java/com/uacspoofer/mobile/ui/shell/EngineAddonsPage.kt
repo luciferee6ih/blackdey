@@ -8,19 +8,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Link
-import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -30,16 +26,14 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.uacspoofer.mobile.engine.EngineMode
 import com.uacspoofer.mobile.engine.addon.AddonInstaller
-import com.uacspoofer.mobile.engine.addon.AddonOp
 import com.uacspoofer.mobile.engine.addon.AddonPrefs
 import com.uacspoofer.mobile.engine.addon.EngineAddon
 import com.uacspoofer.mobile.engine.addon.EngineAddons
 import com.uacspoofer.mobile.engine.addon.NativeBins
-import kotlinx.coroutines.delay
+import com.uacspoofer.mobile.engine.download.EngineDownloads
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.launch
 
 /** Lets any page ask the shell to open the add-on manager (pages only get onBack). */
 internal object AddonNav {
@@ -48,75 +42,57 @@ internal object AddonNav {
     fun openManager() { _requests.tryEmit(Unit) }
 }
 
-/** What one add-on row shows. */
-private enum class AddonStatus { BUNDLED, INSTALLED, UNTRUSTED, MISSING }
 
-private fun statusOf(context: android.content.Context, addon: EngineAddon): AddonStatus = when {
-    NativeBins.isBundledInApp(context, addon.lib) -> AddonStatus.BUNDLED
-    NativeBins.fromAddon(context, addon) != null -> AddonStatus.INSTALLED
-    NativeBins.isUntrusted(context, addon) -> AddonStatus.UNTRUSTED
-    else -> AddonStatus.MISSING
-}
-
-private fun mb(bytes: Long): String = String.format(java.util.Locale.US, "%.1f", bytes / 1_048_576.0)
-
-/** «افزونه موتورها»: each heavy engine as a separately installed add-on. */
+/**
+ * «موتورهای داخل برنامه»: the separate engines, downloaded INTO the app (stored encrypted in its
+ * own storage, decrypted only when one starts). Nothing is installed as a separate app. Add-on
+ * APKs an older version installed are only listed so the user can remove them; they keep working
+ * until removed.
+ */
 @Composable
 internal fun EngineAddonsPage(onBack: () -> Unit) {
     val context = LocalContext.current
     val sx = LocalSx.current
-    val scope = rememberCoroutineScope()
-    val ops by AddonInstaller.ops.collectAsStateWithLifecycle()
-    val changes by AddonInstaller.changes.collectAsStateWithLifecycle()
     var tick by remember { mutableIntStateOf(0) }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
+        // Back from Android's app-info screen (an old add-on removed): read the list again.
         val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) tick++ }
         lifecycle.addObserver(obs)
         onDispose { lifecycle.removeObserver(obs) }
     }
-    // While Android's installer is open, re-read what is installed every second.
-    val installing = ops.values.any { it == AddonOp.Installing }
-    LaunchedEffect(installing) {
-        while (installing) { delay(1_000L); tick++ }
-    }
     val abi = remember(context) { EngineAddons.abi(context) }
-    val addons = EngineAddons.listed
-    val statuses = remember(tick, changes) { addons.associate { it.id to statusOf(context, it) } }
+    val oldAddons = remember(tick) { EngineAddons.all.filter { NativeBins.isInstalled(context, it) } }
     var baseUrl by remember { mutableStateOf(AddonPrefs.baseUrl(context)) }
     var urlSaved by remember { mutableStateOf(false) }
     var worker by remember { mutableStateOf(AddonPrefs.workerProxy(context)) }
     var workerSaved by remember { mutableStateOf(false) }
 
-    SubPage("افزونه موتورها", onBack, subtitle = "موتورهای سنگین جدا نصب می‌شوند تا برنامه سبک بماند") {
+    SubPage(ENGINES_PAGE_TITLE, onBack, subtitle = "موتورها داخل خود برنامه دانلود و رمزگذاری‌شده نگه داشته می‌شوند؛ هیچ برنامهٔ جداگانه‌ای نصب نمی‌شود") {
         item(key = "note") {
-            SNote("هر افزونه یک بستهٔ کوچک بدون کد است که فقط فایل موتور را دارد و با همان امضای برنامه ساخته شده است. بعد از نصب، موتورش بدون نیاز به کار دیگری کار می‌کند. نوع پردازنده: $abi")
+            SNote("هر موتور فقط وقتی لازم است دانلود می‌شود، روی گوشی رمزگذاری‌شده می‌ماند و پیش از هر اجرا با فهرست امضاشده بررسی می‌شود. نوع پردازنده: $abi")
         }
-        if (ops.values.any { it == AddonOp.NeedsPermission } && !AddonInstaller.canInstall(context)) {
-            item(key = "perm") {
-                Column(Modifier.fillMaxWidth()) {
-                    SNote("برای نصب افزونه، اجازهٔ «نصب برنامه‌های ناشناس» را برای بلک دی روشن کنید و دوباره «دانلود و نصب» را بزنید.", tone = sx.warn, icon = Icons.Outlined.WarningAmber)
-                    Spacer(Modifier.height(8.dp))
-                    SButton("باز کردن تنظیمات اجازه", { AddonInstaller.openInstallPermission(context) }, primary = false)
-                }
-            }
-        }
-        item(key = "list") {
-            SGroup("افزونه‌ها") {
-                addons.forEachIndexed { i, addon ->
-                    if (i > 0) RowDivider()
-                    AddonRow(
-                        addon = addon,
-                        status = statuses[addon.id] ?: AddonStatus.MISSING,
-                        op = ops[addon.id],
-                        onInstall = { AddonInstaller.enqueue(context, addon) },
-                        onManage = { AddonInstaller.openAppInfo(context, addon) },
-                    )
+        item(key = "engines") { EngineLibrariesGroup() }
+        if (oldAddons.isNotEmpty()) {
+            item(key = "old") {
+                SGroup("افزونه‌های قدیمی", footer = "نسخهٔ قبلی این‌ها را به‌صورت برنامهٔ جدا نصب کرده بود. تا وقتی حذفشان نکنید کار می‌کنند؛ بعد از دانلود همان موتور در بالا، می‌توانید حذفشان کنید.") {
+                    oldAddons.forEachIndexed { i, addon ->
+                        if (i > 0) RowDivider()
+                        SRow(
+                            icon = Icons.Outlined.Extension,
+                            title = addon.title,
+                            subtitle = if (NativeBins.isUntrusted(context, addon)) "امضای آن با برنامه یکی نیست و اجرا نمی‌شود؛ حذفش کنید." else "برنامهٔ جدا · نسخهٔ قدیمی",
+                            tint = if (NativeBins.isUntrusted(context, addon)) sx.bad else sx.textDim,
+                            titleLtr = true,
+                            trailing = { SChip("حذف", onClick = { AddonInstaller.openAppInfo(context, addon) }) },
+                            onClick = { AddonInstaller.openAppInfo(context, addon) },
+                        )
+                    }
                 }
             }
         }
         item(key = "url") {
-            SGroup("آینهٔ خودتان", footer = "پوشه‌ای که addons.json و فایل‌های blackdey-addon-<id>-<abi>.apk در آن هستند. بعد از آینه‌های داخلی امتحان می‌شود. فقط https.") {
+            SGroup("آینهٔ خودتان", footer = "پوشه‌ای که engines.json، امضای آن و فایل‌های موتور در آن هستند. بعد از آینه‌های داخلی امتحان می‌شود. فقط https.") {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SField(baseUrl, { baseUrl = it; urlSaved = false }, placeholder = AddonPrefs.DEFAULT_BASE_URL, ltr = true)
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -126,6 +102,7 @@ internal fun EngineAddonsPage(onBack: () -> Unit) {
                                 AddonPrefs.setBaseUrl(context, baseUrl)
                                 baseUrl = AddonPrefs.baseUrl(context)
                                 urlSaved = true
+                                EngineDownloads.refreshManifest(context)
                             },
                             Modifier.weight(1f),
                             enabled = AddonPrefs.isAllowedUrl(baseUrl.trim()),
@@ -137,6 +114,7 @@ internal fun EngineAddonsPage(onBack: () -> Unit) {
                                 AddonPrefs.setBaseUrl(context, "")
                                 baseUrl = AddonPrefs.baseUrl(context)
                                 urlSaved = true
+                                EngineDownloads.refreshManifest(context)
                             },
                             Modifier.weight(1f),
                             primary = false,
@@ -146,7 +124,7 @@ internal fun EngineAddonsPage(onBack: () -> Unit) {
             }
         }
         item(key = "worker") {
-            SGroup("پراکسی ورکر کلودفلر", footer = "اگر گیت‌هاب و jsDelivr باز نشدند، دانلود از راه ورکر خودتان انجام می‌شود. نشانی ورکر، یا الگویی با {url}. فقط https.") {
+            SGroup("پراکسی ورکر کلودفلر", footer = "اگر آینه‌ها باز نشدند، دانلود از راه ورکر خودتان انجام می‌شود. نشانی ورکر، یا الگویی با {url}. فقط https.") {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SField(worker, { worker = it; workerSaved = false }, placeholder = "https://addons.example.workers.dev/", ltr = true)
                     SButton(
@@ -155,6 +133,7 @@ internal fun EngineAddonsPage(onBack: () -> Unit) {
                             AddonPrefs.setWorkerProxy(context, worker)
                             worker = AddonPrefs.workerProxy(context)
                             workerSaved = true
+                            EngineDownloads.refreshManifest(context)
                         },
                         Modifier.fillMaxWidth(),
                         enabled = worker.isBlank() || AddonPrefs.isAllowedUrl(worker.trim().replace("{url}", "x")),
@@ -166,60 +145,8 @@ internal fun EngineAddonsPage(onBack: () -> Unit) {
     }
 }
 
-@Composable
-private fun AddonRow(
-    addon: EngineAddon,
-    status: AddonStatus,
-    op: AddonOp?,
-    onInstall: () -> Unit,
-    onManage: () -> Unit,
-) {
-    val context = LocalContext.current
-    val sx = LocalSx.current
-    val installedBytes = remember(status) {
-        if (status == AddonStatus.INSTALLED) NativeBins.fromAddon(context, addon)?.length() ?: 0L else 0L
-    }
-    val subtitle = when {
-        op is AddonOp.Downloading -> if (op.percent != null) "در حال دانلود… ${op.percent}٪" else "در حال دانلود… ${mb(op.bytes)} مگابایت"
-        op == AddonOp.Installing -> "در حال نصب… در پنجرهٔ اندروید «نصب» را بزنید"
-        op is AddonOp.Failed -> op.message
-        status == AddonStatus.BUNDLED -> "داخل خود برنامه است"
-        status == AddonStatus.INSTALLED -> "نصب شده · ${mb(installedBytes)} مگابایت"
-        status == AddonStatus.UNTRUSTED -> "امضای این افزونه با برنامه یکی نیست؛ اجرا نمی‌شود. حذفش کنید و دوباره نصب کنید."
-        else -> "نصب نشده · حدود ${addon.approxMb} مگابایت"
-    }
-    val busy = op is AddonOp.Downloading || op == AddonOp.Installing
-    SRow(
-        icon = when (status) {
-            AddonStatus.BUNDLED, AddonStatus.INSTALLED -> Icons.Outlined.CheckCircle
-            AddonStatus.UNTRUSTED -> Icons.Outlined.WarningAmber
-            AddonStatus.MISSING -> Icons.Outlined.Extension
-        },
-        title = addon.title,
-        subtitle = addon.summaryFa + "\n" + subtitle,
-        tint = when (status) {
-            AddonStatus.BUNDLED, AddonStatus.INSTALLED -> sx.good
-            AddonStatus.UNTRUSTED -> sx.bad
-            AddonStatus.MISSING -> sx.accent
-        },
-        subtitleColor = if (op is AddonOp.Failed) sx.bad else sx.textDim,
-        titleLtr = true,
-        trailing = {
-            when {
-                status == AddonStatus.BUNDLED -> Unit
-                busy -> STag(if (op == AddonOp.Installing) "نصب" else "دانلود")
-                status == AddonStatus.INSTALLED || status == AddonStatus.UNTRUSTED ->
-                    SChip("مدیریت", onClick = onManage)
-                else -> SChip(if (op is AddonOp.Failed) "تلاش دوباره" else "دانلود و نصب", icon = Icons.Outlined.Download, selected = true, onClick = onInstall)
-            }
-        },
-        onClick = when {
-            busy || status == AddonStatus.BUNDLED -> null
-            status == AddonStatus.MISSING -> onInstall
-            else -> onManage
-        },
-    )
-}
+/** Title of the in-app engines page (and the Settings row that opens it). */
+internal const val ENGINES_PAGE_TITLE = "موتورهای داخل برنامه"
 
 /**
  * Shown on an engine's page (and after picking it) when its add-on is not installed:
@@ -237,12 +164,30 @@ internal fun AddonMissingNote(mode: EngineMode, modifier: Modifier = Modifier) {
         lifecycle.addObserver(obs)
         onDispose { lifecycle.removeObserver(obs) }
     }
-    val missing = remember(mode, tick, changes) { EngineAddons.forMode(mode).filter { !NativeBins.isAvailable(context, it) } }
+    val libChanges by com.uacspoofer.mobile.engine.download.EngineDownloads.changes.collectAsStateWithLifecycle()
+    val engineOps by com.uacspoofer.mobile.engine.download.EngineDownloads.ops.collectAsStateWithLifecycle()
+    val missing = remember(mode, tick, changes, libChanges) { EngineAddons.forMode(mode).filter { !NativeBins.isAvailable(context, it) } }
     if (missing.isEmpty()) return
+    val downloadable = remember(missing) { missing.all { com.uacspoofer.mobile.engine.download.EngineDownloads.downloadable(context, it) } }
+    val sizeBytes = remember(missing) {
+        missing.sumOf { com.uacspoofer.mobile.engine.download.EngineDownloads.entryFor(context, it)?.size ?: 0L }
+    }
     Column(modifier.fillMaxWidth()) {
         SNote(NativeBins.missingMessage(missing.first()), tone = sx.warn, icon = Icons.Outlined.Extension)
         Spacer(Modifier.height(8.dp))
-        SButton("نصب افزونه", { AddonNav.openManager() }, icon = Icons.Outlined.Download)
+        val op = engineOps[missing.first().id]
+        when {
+            downloadable && op != null && op !is com.uacspoofer.mobile.engine.download.EngineDownloads.Op.Failed ->
+                EngineProgressLine(op, sizeBytes)
+            downloadable -> SButton(
+                if (sizeBytes > 0) "دانلود موتور (${String.format(java.util.Locale.US, "%.1f", sizeBytes / 1_048_576.0)} مگابایت)" else "دانلود موتور",
+                { com.uacspoofer.mobile.engine.download.EngineDownloads.request(context, missing, connectAfter = false) },
+                icon = Icons.Outlined.Download,
+            )
+            // Not downloadable (downloads off in this build, or not published for this engine):
+            // nothing to install; the note above says why.
+            else -> SButton(ENGINES_PAGE_TITLE, { AddonNav.openManager() }, primary = false, icon = Icons.Outlined.Extension)
+        }
     }
 }
 

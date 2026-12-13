@@ -185,6 +185,25 @@ internal fun SimorghShell(
         val backdrop = if (liveBlur) rememberNavBackdrop() else null
         Box(Modifier.fillMaxSize().sxBackdrop(sx)) {
             val holder = rememberSaveableStateHolder()
+            // A page taken off the stack forgets what it kept (filters, open sheets, "signing in…",
+            // selection mode, scroll): opening it again starts fresh instead of reappearing stuck
+            // in its old state. Pages still on the stack keep theirs for when Back returns to them.
+            val shownStack = remember { arrayOf(stack) }
+            LaunchedEffect(stack) {
+                shownStack[0].filter { it !in stack }.distinct().forEach { holder.removeState(pageKey(it)) }
+                shownStack[0] = stack
+            }
+            // Tapping the tab that is already shown reloads it: a fresh copy of the tab (its data
+            // read again, back at the top) instead of nothing happening.
+            var tabReloads by remember { mutableStateOf(emptyMap<Int, Int>()) }
+            val selectTab: (Int) -> Unit = { i ->
+                if (i == tab) {
+                    holder.removeState(tabKey(i, tabReloads[i] ?: 0))
+                    tabReloads = tabReloads + (i to (tabReloads[i] ?: 0) + 1)
+                } else {
+                    tab = i
+                }
+            }
             // Tab change: the new tab slides in 16 dp from the side of the tab it came from (mirrored
             // in RTL) and fades in; the old one fades out. REDUCED: a short fade; OFF: instant.
             val tabDur = when (sx.anim) { AnimLevel.FULL -> 260; AnimLevel.REDUCED -> 160; AnimLevel.OFF -> 0 }
@@ -207,7 +226,7 @@ internal fun SimorghShell(
                 modifier = Modifier.fillMaxSize().navBackdropSource(backdrop),
                 label = "tab",
             ) { shownTab ->
-                holder.SaveableStateProvider(shownTab) {
+                holder.SaveableStateProvider(tabKey(shownTab, tabReloads[shownTab] ?: 0)) {
                     when (shownTab) {
                         TAB_HOME -> if (classic) {
                             ClassicHomeTab(
@@ -254,15 +273,22 @@ internal fun SimorghShell(
                     ClassicNavBar(
                         tabs = NAV.map { NavSpec(it.label, it.icon, it.selectedIcon) },
                         selected = tab,
-                        onSelect = { tab = it },
+                        onSelect = selectTab,
                         bottomInset = bottom,
                         liveBlur = liveBlur,
                         modifier = Modifier.align(Alignment.BottomCenter).zIndex(3f),
                     )
                 }
             } else {
-                BottomNav(tab, { tab = it }, shellPrefs.glassStyle, Modifier.align(Alignment.BottomCenter).zIndex(3f), bottom, navHeight)
+                BottomNav(tab, selectTab, shellPrefs.glassStyle, Modifier.align(Alignment.BottomCenter).zIndex(3f), bottom, navHeight)
             }
+            // In-app engine downloads: progress card above the bar, the mobile-data question, and
+            // the connect that follows a download started by picking or connecting an engine.
+            EngineDownloadHost(
+                onConnect = { latestConnect() },
+                showCard = top != Route.ENGINE_ADDONS,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = bottom + navHeight + 12.dp).zIndex(5.5f),
+            )
             ThemeFade(sx)
             // Page push / pop: slides in from the end side (left in Persian), back reverses it.
             val pageRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
@@ -273,7 +299,7 @@ internal fun SimorghShell(
                 label = "page",
             ) { route ->
                 if (route != null) {
-                    holder.SaveableStateProvider("page:" + route.name) {
+                    holder.SaveableStateProvider(pageKey(route)) {
                         RouteHost(
                             route = route,
                             state = shown,
@@ -306,6 +332,12 @@ internal fun SimorghShell(
         }
     }
 }
+
+/** Saved-state key of a page on the back stack. */
+internal fun pageKey(route: Route): String = "page:" + route.name
+
+/** Saved-state key of a tab; [reload] grows each time the shown tab is tapped again. */
+internal fun tabKey(tab: Int, reload: Int): String = "tab:$tab:$reload"
 
 /** While Auto walks its list the service is briefly stopped between engines: keep showing CONNECTING. */
 internal fun shownState(state: ConnectionState, autoActive: Boolean): ConnectionState = PowerControl.shownState(state, autoActive)

@@ -89,7 +89,7 @@ private fun V2Intro() {
                 "برای بعضی کانفیگ‌ها افزونهٔ اختیاری «${optional.joinToString("، ") { it.label }}» لازم است؛ تا نصب نشود آن کانفیگ‌ها کنار گذاشته می‌شوند.",
                 tone = LocalSx.current.warn, icon = Icons.Outlined.Extension,
             )
-            SButton("افزونه موتورها", { AddonNav.openManager() }, primary = false, icon = Icons.Outlined.Extension)
+            SButton(ENGINES_PAGE_TITLE, { AddonNav.openManager() }, primary = false, icon = Icons.Outlined.Extension)
         }
     }
 }

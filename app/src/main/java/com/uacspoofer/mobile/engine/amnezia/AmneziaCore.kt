@@ -1,12 +1,11 @@
 package com.uacspoofer.mobile.engine.amnezia
 
-import com.uacspoofer.mobile.runtime.startTracked
+import com.uacspoofer.mobile.engine.addon.EngineRunner
 import com.uacspoofer.mobile.engine.addon.NativeBins
 
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
-import com.uacspoofer.mobile.engine.tor.TorExec
 import com.uacspoofer.mobile.logging.AppLogRepository
 import com.uacspoofer.mobile.logging.LogSource
 import java.io.BufferedReader
@@ -107,36 +106,19 @@ internal class AmneziaCore private constructor(private val process: Process) {
          * the private key: it is written with owner-only access and the core deletes it once read.
          */
         fun start(context: Context, runtime: JSONObject, onExit: (Int) -> Unit): AmneziaCore {
-            val bin = binary(context) ?: throw AmneziaMissingException()
+            binary(context) ?: throw AmneziaMissingException()
             val workDir = dir(context)
             val cfg = File(workDir, "run-${SystemClock.elapsedRealtime()}.json")
             cfg.writeText(runtime.toString())
             cfg.setReadable(false, false)
             cfg.setReadable(true, true)
             val args = listOf("-config", cfg.absolutePath)
-            val attempts = listOfNotNull(
-                TorExec.argv(bin, args),
-                TorExec.detectLinker()?.let { TorExec.argv(bin, args, linker = it) },
-            ).distinct()
             var started: Process? = null
             var lastError: Throwable? = null
-            for (argv in attempts) {
-                val result = runCatching {
-                    ProcessBuilder(argv).directory(workDir).redirectErrorStream(true).also { pb ->
-                        pb.environment().apply {
-                            put("HOME", workDir.absolutePath)
-                            put("TMPDIR", context.cacheDir.absolutePath)
-                            // Small heap target: the core is a long-running background process.
-                            put("GOGC", "50")
-                        }
-                    }.startTracked("amnezia", context)
-                }
-                if (result.isSuccess) {
-                    started = result.getOrThrow()
-                    break
-                }
-                lastError = result.exceptionOrNull()
-            }
+            // Bundled / add-on binary: exec'd as before; downloaded engine: runs in an engine host.
+            runCatching { EngineRunner.start(context, BINARY, "amnezia", args, workDir, mapOf("HOME" to workDir.absolutePath, "TMPDIR" to context.cacheDir.absolutePath, "GOGC" to "50")) }
+                .onSuccess { started = it }
+                .onFailure { lastError = it }
             val process = started ?: run {
                 cfg.delete()
                 throw IllegalStateException("Could not start the Amnezia core", lastError)

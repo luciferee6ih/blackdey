@@ -42,7 +42,7 @@ internal fun NullDpiDirectSection() {
         SToggleRow(
             icon = Icons.Outlined.Shield,
             title = "ضد فیلتر (NullDPI)",
-            subtitle = if (bundled) "جایگزینی مسیر DIRECT با هسته NullDPI" else "افزونهٔ NullDPI نصب نیست (تنظیمات › افزونه موتورها)",
+            subtitle = if (bundled) "جایگزینی مسیر DIRECT با هسته NullDPI" else "موتور NullDPI روی گوشی نیست (تنظیمات › موتورهای داخل برنامه)",
             checked = saved.enabled && bundled,
             enabled = bundled,
         ) { on ->

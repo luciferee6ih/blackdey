@@ -1,10 +1,9 @@
 package com.uacspoofer.mobile.engine.foxy
 
-import com.uacspoofer.mobile.runtime.startTracked
+import com.uacspoofer.mobile.engine.addon.EngineRunner
 import com.uacspoofer.mobile.engine.addon.NativeBins
 
 import android.content.Context
-import com.uacspoofer.mobile.engine.tor.TorExec
 import java.io.File
 import java.net.InetSocketAddress
 import java.net.Proxy
@@ -48,29 +47,16 @@ internal class FoxyBox(context: Context) {
     @Synchronized
     fun start(configJson: String, listenPort: Int, readyTimeoutMs: Long = 8_000L) {
         stopLocked()
-        val bin = binary() ?: throw FoxyBinaryMissingException()
+        binary() ?: throw FoxyBinaryMissingException()
         writePrivate(configFile, configJson)
         tail.clear()
         val args = listOf("run", "-c", configFile.absolutePath, "-D", workDir.absolutePath, "--disable-color")
-        val attempts = listOfNotNull(
-            TorExec.argv(bin, args),
-            TorExec.detectLinker()?.let { TorExec.argv(bin, args, linker = it) },
-        ).distinct()
         var started: Process? = null
         var lastError: Throwable? = null
-        for (argv in attempts) {
-            val result = runCatching {
-                ProcessBuilder(argv).directory(workDir).redirectErrorStream(true).also {
-                    it.environment()["HOME"] = workDir.absolutePath
-                    it.environment()["TMPDIR"] = appContext.cacheDir.absolutePath
-                }.startTracked("foxybox", appContext)
-            }
-            if (result.isSuccess) {
-                started = result.getOrThrow()
-                break
-            }
-            lastError = result.exceptionOrNull()
-        }
+        // Bundled / add-on binary: exec'd as before; downloaded engine: runs in an engine host.
+        runCatching { EngineRunner.start(appContext, BINARY, "foxybox", args, workDir, mapOf("HOME" to workDir.absolutePath, "TMPDIR" to appContext.cacheDir.absolutePath)) }
+            .onSuccess { started = it }
+            .onFailure { lastError = it }
         val proc = started ?: throw IllegalStateException("Could not start Foxy core", lastError)
         process = proc
         port = listenPort

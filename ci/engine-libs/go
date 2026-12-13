@@ -1,0 +1,171 @@
+#!/usr/bin/env python3
+"""`go` stand-in that turns an engine's normal `go build` into an in-app engine library build.
+
+Put this folder first on PATH (ci/build-engine-libs.sh does) with REAL_GO set to the real go
+binary. Every `go build` then:
+
+  * builds with -buildmode=c-shared (any -buildmode the engine's own script passes is dropped),
+  * adds ci/engine-libs/blackdey_export.go to the package being built through -overlay, so the
+    library exports blackdey_start / blackdey_stop (the Blackdey engine C ABI) without touching
+    the engine's source,
+  * forces CGO_ENABLED=1 and GOOS=android, and picks the NDK clang for GOARCH when CC is unset
+    (ANDROID_NDK_ROOT or ANDROID_NDK_HOME, API level ENGINE_LIB_API, default 24),
+  * links with 16 KB page alignment.
+
+Every other go command (mod download, list, env, version, ...) passes straight through.
+BLACKDEY_LIB_HOST_TEST=1 keeps the host GOOS/CC (only for testing the wrapper on a desktop).
+"""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+EXPORT_SRC = os.path.join(HERE, "blackdey_export.go")
+INJECTED_NAME = "zz_blackdey_export.go"
+
+# go build flags that take a value as the next argument (when not written as -flag=value).
+VALUE_FLAGS = {
+    "-o", "-p", "-tags", "-ldflags", "-gcflags", "-asmflags", "-gccgoflags", "-mod", "-modfile",
+    "-overlay", "-pkgdir", "-buildmode", "-compiler", "-installsuffix", "-toolexec", "-pgo", "-C",
+    "-covermode", "-coverpkg", "-exec", "-buildvcs",
+}
+BOOL_ONLY = {"-buildvcs"}  # also accepts -buildvcs=false; never takes a separate value here
+
+
+def real_go():
+    go = os.environ.get("REAL_GO")
+    if not go or os.path.abspath(go) == os.path.abspath(__file__):
+        sys.exit("ci/engine-libs/go: set REAL_GO to the real go binary")
+    return go
+
+
+def ndk_cc(goarch, goarm):
+    ndk = os.environ.get("ANDROID_NDK_ROOT") or os.environ.get("ANDROID_NDK_HOME")
+    if not ndk:
+        return None
+    api = os.environ.get("ENGINE_LIB_API", "24")
+    triple = {
+        "arm64": "aarch64-linux-android",
+        "arm": "armv7a-linux-androideabi",
+        "amd64": "x86_64-linux-android",
+        "386": "i686-linux-android",
+    }.get(goarch)
+    if not triple:
+        return None
+    return os.path.join(ndk, "toolchains", "llvm", "prebuilt", "linux-x86_64", "bin", f"{triple}{api}-clang")
+
+
+def split_build_args(args):
+    """Returns (flags, packages) of a `go build` argument list (everything after `build`)."""
+    flags, pkgs, i = [], [], 0
+    while i < len(args):
+        a = args[i]
+        if a == "--":
+            pkgs.extend(args[i + 1:])
+            break
+        if a.startswith("-"):
+            name = a.split("=", 1)[0]
+            if "=" in a or name not in VALUE_FLAGS or name in BOOL_ONLY:
+                flags.append(a)
+            else:
+                flags.extend([a, args[i + 1] if i + 1 < len(args) else ""])
+                i += 1
+        else:
+            pkgs.append(a)
+        i += 1
+    return flags, pkgs
+
+
+def flag_value(flags, name):
+    for j, f in enumerate(flags):
+        if f == name and j + 1 < len(flags):
+            return flags[j + 1]
+        if f.startswith(name + "="):
+            return f.split("=", 1)[1]
+    return None
+
+
+def drop_flag(flags, name):
+    out, skip = [], False
+    for f in flags:
+        if skip:
+            skip = False
+            continue
+        if f == name:
+            skip = True
+            continue
+        if f.startswith(name + "="):
+            continue
+        out.append(f)
+    return out
+
+
+def main():
+    argv = sys.argv[1:]
+    go = real_go()
+    if not argv or argv[0] != "build":
+        os.execv(go, [go] + argv)
+
+    flags, pkgs = split_build_args(argv[1:])
+    env = dict(os.environ)
+    env["CGO_ENABLED"] = "1"
+    if env.get("BLACKDEY_LIB_HOST_TEST") != "1":
+        env["GOOS"] = "android"
+        if not env.get("CC") or "android" not in os.path.basename(env.get("CC", "")):
+            cc = ndk_cc(env.get("GOARCH", ""), env.get("GOARM", ""))
+            if not cc or not os.path.exists(cc):
+                sys.exit(f"ci/engine-libs/go: no NDK clang for GOARCH={env.get('GOARCH')} (set ANDROID_NDK_ROOT)")
+            env["CC"] = cc
+            env.setdefault("CXX", cc + "++")
+
+    pkg = pkgs[-1] if pkgs else "."
+    if len(pkgs) > 1:
+        sys.exit("ci/engine-libs/go: one main package per build")
+    if pkg.endswith(".go"):
+        sys.exit("ci/engine-libs/go: build a package directory, not single files")
+
+    workdir = flag_value(flags, "-C")
+    list_cmd = [go]
+    if workdir:
+        list_cmd += ["-C", workdir]
+    tags = flag_value(flags, "-tags")
+    list_cmd += ["list"] + (["-tags", tags] if tags else []) + ["-f", "{{.Dir}}|{{.Name}}", pkg]
+    out = subprocess.run(list_cmd, env=env, check=True, capture_output=True, text=True).stdout.strip()
+    pkg_dir, name = out.rsplit("|", 1)
+    if name != "main":
+        sys.exit(f"ci/engine-libs/go: {pkg} is package {name}, not main")
+
+    overlay_map = {os.path.join(pkg_dir, INJECTED_NAME): EXPORT_SRC}
+    old_overlay = flag_value(flags, "-overlay")
+    if old_overlay:
+        with open(old_overlay) as f:
+            overlay_map.update(json.load(f).get("Replace", {}))
+    fd, overlay_path = tempfile.mkstemp(prefix="blackdey-overlay-", suffix=".json")
+    with os.fdopen(fd, "w") as f:
+        json.dump({"Replace": overlay_map}, f)
+
+    flags = drop_flag(drop_flag(flags, "-buildmode"), "-overlay")
+    ldflags = flag_value(flags, "-ldflags") or ""
+    if env.get("BLACKDEY_LIB_HOST_TEST") != "1" and "max-page-size" not in ldflags:
+        ldflags = (ldflags + " -extldflags=-Wl,-z,max-page-size=16384").strip()
+    flags = drop_flag(flags, "-ldflags") + (["-ldflags", ldflags] if ldflags else [])
+
+    cmd = [go, "build", "-buildmode=c-shared", "-overlay=" + overlay_path] + flags + [pkg]
+    sys.stderr.write("engine-lib: " + " ".join(cmd) + "\n")
+    try:
+        rc = subprocess.run(cmd, env=env).returncode
+    finally:
+        os.unlink(overlay_path)
+    # c-shared also writes a C header next to the output; it is not needed.
+    out_file = flag_value(flags, "-o")
+    if out_file and rc == 0:
+        header = os.path.splitext(out_file)[0] + ".h"
+        if os.path.exists(header):
+            os.unlink(header)
+    sys.exit(rc)
+
+
+if __name__ == "__main__":
+    main()

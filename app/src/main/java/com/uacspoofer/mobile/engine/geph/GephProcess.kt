@@ -1,11 +1,10 @@
 package com.uacspoofer.mobile.engine.geph
 
-import com.uacspoofer.mobile.runtime.startTracked
+import com.uacspoofer.mobile.engine.addon.EngineRunner
 import com.uacspoofer.mobile.engine.addon.NativeBins
 
 import android.content.Context
 import android.util.Log
-import com.uacspoofer.mobile.engine.tor.TorExec
 import java.io.BufferedReader
 import java.io.File
 import java.io.InputStreamReader
@@ -58,35 +57,14 @@ internal class GephProcess private constructor(val name: String, private val pro
             onLine: (String) -> Unit,
             onExit: (Int) -> Unit,
         ): GephProcess {
-            val bin = binary(context) ?: throw GephMissingException()
+            binary(context) ?: throw GephMissingException()
             val args = listOf("--config", configFile.absolutePath)
-            val attempts = listOfNotNull(
-                TorExec.argv(bin, args),
-                TorExec.detectLinker()?.let { TorExec.argv(bin, args, linker = it) },
-            ).distinct()
             var started: Process? = null
             var lastError: Throwable? = null
-            for (argv in attempts) {
-                val result = runCatching {
-                    ProcessBuilder(argv).directory(workDir).redirectErrorStream(true).also { pb ->
-                        pb.environment().apply {
-                            // The debug default prints one line per losing path of every route race
-                            // and writes each line into SQLite: info keeps the phone's CPU and
-                            // flash out of it.
-                            put("RUST_LOG", "geph=info,geph5_client=info")
-                            put("NO_COLOR", "1")
-                            put("TERM", "dumb")
-                            put("HOME", workDir.absolutePath)
-                            put("TMPDIR", context.cacheDir.absolutePath)
-                        }
-                    }.startTracked("geph", context)
-                }
-                if (result.isSuccess) {
-                    started = result.getOrThrow()
-                    break
-                }
-                lastError = result.exceptionOrNull()
-            }
+            // Bundled / add-on binary: exec'd as before; downloaded engine: runs in an engine host.
+            runCatching { EngineRunner.start(context, BINARY, "geph", args, workDir, mapOf("RUST_LOG" to "geph=info,geph5_client=info", "NO_COLOR" to "1", "TERM" to "dumb", "HOME" to workDir.absolutePath, "TMPDIR" to context.cacheDir.absolutePath)) }
+                .onSuccess { started = it }
+                .onFailure { lastError = it }
             val process = started ?: throw IllegalStateException("Could not start Geph", lastError)
             val gp = GephProcess(name, process)
             Thread({

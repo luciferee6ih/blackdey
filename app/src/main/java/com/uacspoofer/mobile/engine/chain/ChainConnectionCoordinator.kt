@@ -98,7 +98,15 @@ internal class ChainConnectionCoordinator(private val service: VpnService) {
         opMutex.withLock {
             stopLocked()
             val spec = ChainSpecs.of(mode) ?: throw ChainMissingException("${mode.label} is not a chain engine")
-            ChainAvailability.missing(app, spec)?.let { throw ChainMissingException("${mode.label}: $it") }
+            ChainAvailability.missing(app, spec)?.let {
+                AppLogRepository.warning(LogSource.SERVICE, "${spec.tag} not started: $it")
+                throw ChainMissingException("${mode.label}: $it")
+            }
+            // An engine that ships empty and has no config yet: say so instead of "nothing to try".
+            ChainAvailability.inputsMissing(app, mode)?.let {
+                AppLogRepository.warning(LogSource.SERVICE, "${spec.tag} not started: no config/server/account set for ${mode.label}")
+                throw ChainMissingException(it)
+            }
             ChainStatusStore.update { ChainStatus(ChainPhase.OUTER, "شروع ${mode.label}", mode.id) }
             val legLog: (String) -> Unit = { AppLogRepository.info(LogSource.SERVICE, "${spec.tag} $it") }
             val o: OuterLeg = when (spec.outer) {
@@ -116,7 +124,7 @@ internal class ChainConnectionCoordinator(private val service: VpnService) {
                 ChainInner.UNBOUNDED -> UnboundedInnerLeg(app, legLog)
                 ChainInner.URNETWORK -> com.uacspoofer.mobile.engine.chain.legs.UrnetworkInnerLeg(app, legLog)
                 ChainInner.V2 -> com.uacspoofer.mobile.engine.chain.legs.V2InnerLeg(app, legLog)
-                ChainInner.LANTERN -> SingBoxInnerLeg(app, "Lantern", "liblantern.so", { LanternConfigs.candidates(CoreInputStore.get(app).of(EngineMode.LANTERN).items) }, { cfg -> listOf("run", "--config", cfg, "--geo-city-url=", "--geo-isp-url=") }, legLog)
+                ChainInner.LANTERN -> SingBoxInnerLeg(app, "Lantern", "liblantern.so", { LanternConfigs.candidates(CoreInputStore.get(app).of(EngineMode.LANTERN).items) }, { cfg -> listOf("run", "--config", cfg, "--geo-city-url=", "--geo-isp-url=") }, legLog, inboundTag = null)
             }
             outer = o
             inner = i

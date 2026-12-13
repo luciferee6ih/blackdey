@@ -82,7 +82,6 @@ internal class OperaProxyProcess private constructor(
                     libName = LIB_NAME,
                     name = "opera",
                     args = args,
-                    executable = bin,
                     onLine = { line ->
                         AppLogRepository.info(LogSource.PROXY, "$LOG_TAG $line")
                         onLine?.invoke(line)

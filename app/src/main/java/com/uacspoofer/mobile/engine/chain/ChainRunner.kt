@@ -40,8 +40,10 @@ class ChainRunner(
         val bad = memory.bad(started)
         val plan = ChainOrder.order(inner.attempts(), bad, memory.lastGood, maxAttempts)
         if (plan.isEmpty()) {
-            onPhase(ChainPhase.FAILED, "${inner.name}: nothing to try")
-            throw ChainException("${inner.name} has nothing to try", ChainPhase.INNER)
+            val all = inner.attempts().size
+            log.warn("$tag ${inner.name}: no attempt to run (${all} configured, ${bad.size} marked bad, max $maxAttempts)")
+            onPhase(ChainPhase.FAILED, "${inner.name}: کانفیگی برای امتحان نیست")
+            throw ChainException("${inner.name}: کانفیگی برای امتحان نیست؛ در صفحهٔ این موتور کانفیگ اضافه کنید", ChainPhase.INNER)
         }
         log.info(
             (if (spec.outer == ChainOuter.NONE) "$tag start: ${inner.name}, ${plan.size} attempt(s)"

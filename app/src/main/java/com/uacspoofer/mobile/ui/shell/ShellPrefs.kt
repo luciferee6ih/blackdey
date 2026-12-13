@@ -186,7 +186,9 @@ class ShellPrefsStore private constructor(context: Context) {
             cards = cards,
             hidden = prefs.getString(KEY_HIDDEN, null)?.split(',')?.mapNotNull { n -> HomeCard.entries.firstOrNull { it.name == n } }?.toSet()
                 ?: ShellPrefs.DEFAULT_HIDDEN,
-            appIcon = enumOr(prefs.getString(KEY_APP_ICON, null), AppIcon.DEFAULT),
+            // The launcher-icon picker was removed: the launcher always shows the default icon,
+            // so a logo that follows the app icon follows the default one.
+            appIcon = AppIcon.DEFAULT,
         )
     }.getOrDefault(ShellPrefs())
 

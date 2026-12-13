@@ -30,3 +30,7 @@ signing/
 *.jks
 *.keystore
 signing.properties
+
+# Ed25519 key that signs engines.json (ci/engines-keygen.sh): never committed
+engines-signing-key.pem
+*.engines-key.pem

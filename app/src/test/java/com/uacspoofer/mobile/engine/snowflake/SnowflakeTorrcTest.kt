@@ -36,4 +36,14 @@ class SnowflakeTorrcTest {
         assertEquals(2, rc.lines().count { it.startsWith("Bridge snowflake ") })
         assertEquals(45, SnowflakeTorrc.bootstrapPercent("Dec 04 [notice] Bootstrapped 45% (loading_descriptors): x"))
     }
+
+    @Test
+    fun inAppClientIsReachedOverSocks() {
+        val rc = SnowflakeTorrc.render("/d", 9150, emptyList(), SnowflakeTorrc.OFFICIAL, "/d/sf.log", ptSocks = "127.0.0.1:43123")
+        assertTrue("ClientTransportPlugin snowflake socks5 127.0.0.1:43123" in rc)
+        assertTrue(rc.lines().none { it.contains(" exec ") })
+        assertEquals("127.0.0.1:43123", SnowflakeTorrc.cmethodAddress("CMETHOD snowflake socks5 127.0.0.1:43123"))
+        assertEquals(null, SnowflakeTorrc.cmethodAddress("CMETHOD snowflake socks5 10.0.0.1:43123"))
+        assertEquals(null, SnowflakeTorrc.cmethodAddress("CMETHODS DONE"))
+    }
 }

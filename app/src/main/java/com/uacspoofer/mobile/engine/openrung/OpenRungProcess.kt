@@ -1,6 +1,6 @@
 package com.uacspoofer.mobile.engine.openrung
 
-import com.uacspoofer.mobile.runtime.startTracked
+import com.uacspoofer.mobile.engine.addon.EngineRunner
 import com.uacspoofer.mobile.engine.addon.NativeBins
 
 import android.content.Context
@@ -76,13 +76,10 @@ internal class OpenRungProcess private constructor(
             context: Context,
             upstreamProxy: String? = null,
         ): List<OpenRungRelay> = withContext(Dispatchers.IO) {
-            val bin = binary(context) ?: throw OpenRungMissingException()
+            binary(context) ?: throw OpenRungMissingException()
             val dir = stateDir(context)
             val args = OpenRungArgs.buildList(dir.absolutePath, upstreamProxy)
-            val proc = ProcessBuilder(listOf(bin.absolutePath) + args)
-                .directory(dir)
-                .redirectErrorStream(false)
-                .startTracked("openrung-list")
+            val proc = EngineRunner.start(context, LIB_NAME, "openrung-list", args, dir, linkerFallback = false, mergeStderr = false)
             try {
                 val stdout = proc.inputStream.bufferedReader().use { it.readText() }
                 val finished = proc.waitFor(30, TimeUnit.SECONDS)
@@ -161,14 +158,13 @@ internal class OpenRungProcess private constructor(
                 LogSource.PROXY,
                 "$LOG_TAG starting on 127.0.0.1:$socksPort (relay=${settings.selectedRelay.ifBlank { "auto" }})",
             )
-            val pb = ProcessBuilder(listOf(bin.absolutePath) + args)
-                .directory(dir)
-                .redirectErrorStream(true)
-            pb.environment()["HOME"] = dir.absolutePath
-            pb.environment()["OPENRUNG_STATE_DIR"] = dir.absolutePath
-            pb.environment()["TMPDIR"] = File(dir, "tmp").apply { mkdirs() }.absolutePath
-
-            val proc = withContext(Dispatchers.IO) { pb.startTracked("openrung") }
+            val env = mapOf(
+                "HOME" to dir.absolutePath,
+                "OPENRUNG_STATE_DIR" to dir.absolutePath,
+                "TMPDIR" to File(dir, "tmp").apply { mkdirs() }.absolutePath,
+            )
+            // Bundled / add-on binary: exec'd as before; downloaded engine: runs in an engine host.
+            val proc = withContext(Dispatchers.IO) { EngineRunner.start(context, LIB_NAME, "openrung", args, dir, env, linkerFallback = false) }
             val reader = Thread {
                 runCatching {
                     proc.inputStream.bufferedReader().useLines { lines ->

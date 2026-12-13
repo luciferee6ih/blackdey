@@ -60,7 +60,5 @@ class P8Shots {
     @Config(qualifiers = "w412dp-h1500dp-xhdpi") @Test fun game2DarkFa() = shot("game2-dark-fa", UiDesign.CLASSIC, true) { GameScreen {} }
     @Config(qualifiers = "w412dp-h1500dp-xhdpi") @Test fun game1LightEn() = shot("game1-light-en", UiDesign.BLACKDEY, false, english = true) { GameScreen {} }
     @Config(qualifiers = "w412dp-h1100dp-xhdpi") @Test fun designPickerLightFa() = shot("personalize-designs-light-fa", UiDesign.BLACKDEY, false) { PersonalizeScreen({}, page) }
-    @Config(qualifiers = "w412dp-h915dp-xhdpi") @Test fun appIcons1LightFa() = shot("app-icons1-light-fa", UiDesign.BLACKDEY, false) { AppIconPage {} }
-    @Config(qualifiers = "w412dp-h915dp-xhdpi") @Test fun appIcons2DarkEn() = shot("app-icons2-dark-en", UiDesign.CLASSIC, true, english = true) { AppIconPage {} }
     @Config(qualifiers = "w412dp-h1500dp-xhdpi") @Test fun urnetwork1LightFa() = shot("urnetwork1-light-fa", UiDesign.BLACKDEY, false) { UrnetworkPage({}, {}) }
 }

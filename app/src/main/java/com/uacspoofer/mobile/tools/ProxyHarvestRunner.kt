@@ -1,6 +1,6 @@
 package com.uacspoofer.mobile.tools
 
-import com.uacspoofer.mobile.runtime.startTracked
+import com.uacspoofer.mobile.engine.addon.EngineRunner
 import com.uacspoofer.mobile.engine.addon.NativeBins
 
 import android.content.Context
@@ -36,7 +36,7 @@ internal object ProxyHarvestRunner {
         context: Context,
         onProgress: (String) -> Unit,
     ): Int = withContext(Dispatchers.IO) {
-        val bin = binary(context) ?: error("فایل libproxyharvest.so در این بیلد موجود نیست")
+        binary(context) ?: error("فایل libproxyharvest.so در این بیلد موجود نیست")
         val outFile = File(context.applicationContext.cacheDir, "proxies.txt")
         runCatching { outFile.delete() }
 
@@ -53,10 +53,7 @@ internal object ProxyHarvestRunner {
             concurrency = 50,
         )
         AppLogRepository.info(LogSource.PROXY, "$LOG_TAG starting (upstream=${upstreamPort ?: "direct"})")
-        val proc = ProcessBuilder(listOf(bin.absolutePath) + args)
-            .directory(context.applicationContext.cacheDir)
-            .redirectErrorStream(true)
-            .startTracked("harvest", context)
+        val proc = EngineRunner.start(context, LIB_NAME, "harvest", args, context.applicationContext.cacheDir, linkerFallback = false)
 
         try {
             withTimeout(MAX_RUN_MS) {

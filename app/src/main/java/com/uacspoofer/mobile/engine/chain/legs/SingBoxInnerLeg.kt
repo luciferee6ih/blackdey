@@ -23,6 +23,8 @@ internal class SingBoxInnerLeg(
     private val candidates: () -> List<SingBoxCandidate>,
     private val argv: (configPath: String) -> List<String>,
     private val log: (String) -> Unit,
+    /** Tag of the loopback SOCKS inbound; null = untagged (see [SingBoxRunConfig.build]). */
+    private val inboundTag: String? = "socks-in",
 ) : InnerLeg {
     private var core: CoreProcess? = null
     private var configFile: File? = null
@@ -34,22 +36,25 @@ internal class SingBoxInnerLeg(
         val c = list.firstOrNull { it.key == attempt.key } ?: error("unknown $name attempt")
         val dir = CoreProcess.workDir(context, name.lowercase().filter { it.isLetterOrDigit() })
         val file = File(dir, "run.json").apply {
-            writeText(SingBoxRunConfig.build(port, c.found))
+            writeText(SingBoxRunConfig.build(port, c.found, inboundTag = inboundTag))
             setReadable(false, false)
             setReadable(true, true)
         }
         configFile = file
         log("$name: ${c.found.type} ${c.found.server.ifBlank { c.found.tag }}")
         val p = CoreProcess.start(context, libName, name, argv(file.absolutePath)) { line ->
-            if (line.contains("ERROR", ignoreCase = false) || line.contains("FATAL")) log("$name core: ${line.take(200)}")
+            if (line.contains("ERROR", ignoreCase = false) || line.contains("FATAL") || line.contains("panic:")) log("$name core: ${line.take(200)}")
         }
         core = p
+        val t0 = android.os.SystemClock.elapsedRealtime()
         try {
             p.awaitSocks(port, READY_MS)
         } catch (error: Throwable) {
+            log("$name: ${attempt.label} did not start: ${error.message?.take(240)}")
             cleanup()
             throw error
         }
+        log("$name: SOCKS up on 127.0.0.1:$port in ${android.os.SystemClock.elapsedRealtime() - t0} ms")
         port
     }
 

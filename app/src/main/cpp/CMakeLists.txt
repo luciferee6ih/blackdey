@@ -27,3 +27,14 @@ if(EXISTS "${DIRECT_SO}")
         "-Wl,-z,common-page-size=16384")
     target_link_libraries(direct_jni PRIVATE Direct)
 endif()
+
+# In-app engine host bridge: dlopens a downloaded engine library inside an engine host process and
+# calls its C ABI (blackdey_start / blackdey_stop). Always built; see docs/engine-download.md.
+add_library(blackdey_engine_bridge SHARED
+    "${CMAKE_CURRENT_LIST_DIR}/engine_host/engine_host.c"
+    "${CMAKE_CURRENT_LIST_DIR}/engine_host/engine_bridge_jni.c")
+target_link_options(blackdey_engine_bridge PRIVATE
+    "-Wl,-z,max-page-size=16384"
+    "-Wl,-z,common-page-size=16384")
+find_library(engine-log-lib log)
+target_link_libraries(blackdey_engine_bridge ${engine-log-lib} dl)

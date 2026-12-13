@@ -1,6 +1,6 @@
 package com.uacspoofer.mobile.engine.sstp
 
-import com.uacspoofer.mobile.runtime.startTracked
+import com.uacspoofer.mobile.engine.addon.EngineRunner
 import com.uacspoofer.mobile.engine.addon.NativeBins
 
 import android.content.Context
@@ -81,11 +81,9 @@ internal class SstpProcess private constructor(
                 LogSource.PROXY,
                 "$LOG_TAG starting on 127.0.0.1:$port (server=${server.address}, fp=${settings.fingerprint.ifBlank { "default" }})",
             )
+            // Bundled / add-on binary: exec'd as before; downloaded engine: runs in an engine host.
             val proc = withContext(Dispatchers.IO) {
-                ProcessBuilder(listOf(bin.absolutePath) + args)
-                    .directory(work)
-                    .redirectErrorStream(true)
-                    .startTracked("sstp")
+                EngineRunner.start(context, LIB_NAME, "sstp", args, work, linkerFallback = false)
             }
             val reader = Thread {
                 runCatching {

@@ -52,7 +52,12 @@ object SnowflakeTorrc {
     fun withIce(line: String, ice: String): String =
         line.split(' ').joinToString(" ") { if (it.startsWith("ice=")) "ice=$ice" else it }
 
-    fun render(dataDir: String, socksPort: Int, plugin: List<String>, bridges: List<String>, ptLog: String): String = buildString {
+    /**
+     * [ptSocks] set ("127.0.0.1:port"): the Snowflake client already runs (an in-app engine in its
+     * own host process, which tor cannot exec) and tor reaches it as a SOCKS5 transport;
+     * otherwise tor starts [plugin] itself.
+     */
+    fun render(dataDir: String, socksPort: Int, plugin: List<String>, bridges: List<String>, ptLog: String, ptSocks: String? = null): String = buildString {
         require(bridges.isNotEmpty()) { "no snowflake bridge line" }
         appendLine("DataDirectory $dataDir")
         appendLine("RunAsDaemon 0")
@@ -68,11 +73,16 @@ object SnowflakeTorrc {
         appendLine("LearnCircuitBuildTimeout 1")
         appendLine("CircuitBuildTimeout 120")
         appendLine("KeepalivePeriod 60")
-        appendLine("ClientTransportPlugin snowflake exec ${plugin.joinToString(" ")} -log $ptLog")
+        if (ptSocks != null) appendLine("ClientTransportPlugin snowflake socks5 $ptSocks")
+        else appendLine("ClientTransportPlugin snowflake exec ${plugin.joinToString(" ")} -log $ptLog")
         bridges.forEach { appendLine("Bridge $it") }
     }
 
     /** "Bootstrapped 45% (...)" -> 45. */
     fun bootstrapPercent(line: String): Int? =
         Regex("Bootstrapped (\\d{1,3})%").find(line)?.groupValues?.get(1)?.toIntOrNull()
+
+    /** "CMETHOD snowflake socks5 127.0.0.1:43123" (managed transport protocol) -> "127.0.0.1:43123". */
+    fun cmethodAddress(line: String): String? =
+        Regex("^CMETHOD snowflake socks5 (127\\.0\\.0\\.1:\\d{1,5})\\s*$").find(line.trim())?.groupValues?.get(1)
 }

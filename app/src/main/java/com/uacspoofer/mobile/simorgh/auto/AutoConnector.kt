@@ -133,6 +133,9 @@ object AutoConnector {
         val netKey = runCatching { PowNetworkScoreboard.networkKey(app) }.getOrNull()
         val board = NetworkEngineBoard.Store.get(app)
         val basePlan = store.snapshot().plan(netKey)
+        // "Allow auto-download" on: engines of the plan that are not on the phone are fetched in
+        // the background (never blocking this attempt); off: they are simply skipped below.
+        runCatching { com.uacspoofer.mobile.engine.download.EngineDownloads.prefetchForAuto(app, basePlan) }
         val ordered = (if (store.snapshot().networkMemory) NetworkEngineBoard.reorder(basePlan, board.board(netKey), System.currentTimeMillis()) else basePlan)
             .filterNot { it in exclude }
             // An engine with nothing to run (no WireGuard tunnel added yet) is not an attempt.
@@ -171,7 +174,8 @@ object AutoConnector {
                         !runCatching { com.uacspoofer.mobile.engine.chain.ChainAvailability.hasInputs(app, spec) }.getOrDefault(false)
                     )
             }
-            // An engine whose binary ships as an add-on is only tried once that add-on is installed.
+            // An engine whose binary is not in the base APK is only tried once it is on the phone
+            // (downloaded in-app or its add-on installed).
             .filterNot { mode ->
                 com.uacspoofer.mobile.engine.addon.EngineAddons.forMode(mode)
                     .any { !com.uacspoofer.mobile.engine.addon.NativeBins.isAvailable(app, it) }

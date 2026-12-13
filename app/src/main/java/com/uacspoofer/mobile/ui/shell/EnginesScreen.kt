@@ -101,13 +101,15 @@ internal fun EnginesScreen(onBack: () -> Unit, onOpen: (Route) -> Unit, contentP
             return
         }
         val runs = com.uacspoofer.mobile.simorgh.ChainOptionsStore.get(context).snapshot().resolve(choice)?.mode ?: choice.mode
-        addonPrompt = missingAddons(context, runs).firstOrNull()
+        val missing = missingAddons(context, runs)
+        // Not on the phone but downloadable: download in the background and connect when done.
+        addonPrompt = if (startEngineDownloadForPick(context, missing)) null else missing.firstOrNull()
     }
     addonPrompt?.let { addon ->
         SConfirmDialog(
-            title = "افزونه لازم است",
+            title = "موتور لازم است",
             text = com.uacspoofer.mobile.engine.addon.NativeBins.missingMessage(addon),
-            confirm = "نصب افزونه",
+            confirm = ENGINES_PAGE_TITLE,
             onConfirm = { addonPrompt = null; onOpen(Route.ENGINE_ADDONS) },
             onDismiss = { addonPrompt = null },
         )

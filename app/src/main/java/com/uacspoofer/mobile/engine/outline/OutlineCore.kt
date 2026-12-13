@@ -1,12 +1,11 @@
 package com.uacspoofer.mobile.engine.outline
 
-import com.uacspoofer.mobile.runtime.startTracked
+import com.uacspoofer.mobile.engine.addon.EngineRunner
 import com.uacspoofer.mobile.engine.addon.NativeBins
 
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
-import com.uacspoofer.mobile.engine.tor.TorExec
 import com.uacspoofer.mobile.logging.AppLogRepository
 import com.uacspoofer.mobile.logging.LogSource
 import java.io.BufferedReader
@@ -150,7 +149,7 @@ internal class OutlineCore private constructor(
             quiet: Boolean = false,
             onExit: (Int) -> Unit,
         ): OutlineCore {
-            val bin = binary(context) ?: throw OutlineMissingException()
+            binary(context) ?: throw OutlineMissingException()
             val workDir = dir(context)
             val seq = configSeq.incrementAndGet()
             val cfg = File(workDir, "run-${SystemClock.elapsedRealtime()}-$seq.json")
@@ -158,29 +157,12 @@ internal class OutlineCore private constructor(
             cfg.setReadable(false, false)
             cfg.setReadable(true, true)
             val args = listOf("-config", cfg.absolutePath)
-            val attempts = listOfNotNull(
-                TorExec.argv(bin, args),
-                TorExec.detectLinker()?.let { TorExec.argv(bin, args, linker = it) },
-            ).distinct()
             var started: Process? = null
             var lastError: Throwable? = null
-            for (argv in attempts) {
-                val result = runCatching {
-                    ProcessBuilder(argv).directory(workDir).redirectErrorStream(true).also { pb ->
-                        pb.environment().apply {
-                            put("HOME", workDir.absolutePath)
-                            put("TMPDIR", context.cacheDir.absolutePath)
-                            // Small heap target: the core is a long-running background process.
-                            put("GOGC", "50")
-                        }
-                    }.startTracked("outline", context)
-                }
-                if (result.isSuccess) {
-                    started = result.getOrThrow()
-                    break
-                }
-                lastError = result.exceptionOrNull()
-            }
+            // Bundled / add-on binary: exec'd as before; downloaded engine: runs in an engine host.
+            runCatching { EngineRunner.start(context, BINARY, "outline", args, workDir, mapOf("HOME" to workDir.absolutePath, "TMPDIR" to context.cacheDir.absolutePath, "GOGC" to "50")) }
+                .onSuccess { started = it }
+                .onFailure { lastError = it }
             val process = started ?: run {
                 cfg.delete()
                 throw IllegalStateException("Could not start the Outline core", lastError)

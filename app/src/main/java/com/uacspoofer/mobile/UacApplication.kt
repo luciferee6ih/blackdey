@@ -18,6 +18,10 @@ class UacApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         CrashReportStore.install(this)
+        // An engine host process (:engineN) only loads one engine library: none of the app's state.
+        val processName = if (android.os.Build.VERSION.SDK_INT >= 28) getProcessName() else
+            runCatching { java.io.File("/proc/self/cmdline").readText().substringBefore('\u0000').trim() }.getOrNull()
+        if (com.uacspoofer.mobile.engine.host.EngineHostService.isHostProcess(processName)) return
         AppThemeStore.get(this)
         EngineModeStore.get(this)
         com.uacspoofer.mobile.extras.SimorghExtras.init(this)

@@ -1,11 +1,10 @@
 package com.uacspoofer.mobile.engine.foxy.arman
 
-import com.uacspoofer.mobile.runtime.startTracked
+import com.uacspoofer.mobile.engine.addon.EngineRunner
 import com.uacspoofer.mobile.engine.addon.NativeBins
 
 import android.content.Context
 import com.uacspoofer.mobile.engine.foxy.AppLogger
-import com.uacspoofer.mobile.engine.tor.TorExec
 import java.io.File
 import java.io.OutputStream
 import java.net.InetAddress
@@ -84,7 +83,7 @@ internal class ArmanCore(context: Context) {
         readyTimeoutMs: Long = DEFAULT_READY_TIMEOUT_MS,
     ): ArmanApi {
         stopLocked()
-        val bin = binary() ?: throw ArmanBinaryMissingException()
+        binary() ?: throw ArmanBinaryMissingException()
 
         val chosenDashboardPort = if (dashboardPort in 1024..65535) {
             dashboardPort
@@ -107,30 +106,12 @@ internal class ArmanCore(context: Context) {
         appErrorLine = null
 
         val args = listOf("-data-dir", dataDir.absolutePath, "-app")
-        val attempts = listOfNotNull(
-            TorExec.argv(bin, args),
-            TorExec.detectLinker()?.let { TorExec.argv(bin, args, linker = it) },
-        ).distinct()
-
         var started: Process? = null
         var lastError: Throwable? = null
-        for (argv in attempts) {
-            val result = runCatching {
-                ProcessBuilder(argv)
-                    .directory(dataDir)
-                    .redirectErrorStream(true)
-                    .also { pb ->
-                        pb.environment()["HOME"] = dataDir.absolutePath
-                        pb.environment()["TMPDIR"] = appContext.cacheDir.absolutePath
-                    }
-                    .startTracked("arman", appContext)
-            }
-            if (result.isSuccess) {
-                started = result.getOrThrow()
-                break
-            }
-            lastError = result.exceptionOrNull()
-        }
+        // Bundled / add-on binary: exec'd as before; downloaded engine: runs in an engine host.
+        runCatching { EngineRunner.start(appContext, BINARY, "arman", args, dataDir, mapOf("HOME" to dataDir.absolutePath, "TMPDIR" to appContext.cacheDir.absolutePath)) }
+            .onSuccess { started = it }
+            .onFailure { lastError = it }
         val proc = started ?: throw ArmanCoreStartException(
             code = "exec_failed",
             message = "Could not start Arman core",

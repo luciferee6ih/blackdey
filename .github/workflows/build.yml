@@ -22,6 +22,12 @@ jobs:
     uses: ./.github/workflows/proxyharvest-binary.yml
   nulldpi_binary:
     uses: ./.github/workflows/nulldpi-binary.yml
+  # In-app engine libraries + signed engines.json (manual runs and tags only; never blocks the APK).
+  engine_libs:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+    uses: ./.github/workflows/engine-libs.yml
+    secrets:
+      ENGINES_SIGNING_KEY: ${{ secrets.ENGINES_SIGNING_KEY }}
   build:
     needs: [fluxcore_binary, opera_proxy_binary, openrung_proxy_binary, sstp_proxy_binary, proxyharvest_binary, nulldpi_binary]
     if: ${{ !cancelled() }}
@@ -212,6 +218,8 @@ jobs:
       - name: Assemble release
         env:
           SIGNING_PROPERTIES: ${{ runner.temp }}/signing/signing.properties
+          # Public key that checks engines.json (empty: in-app engine downloads stay off).
+          ENGINES_PUBKEY: ${{ vars.ENGINES_PUBKEY }}
         run: |
           chmod +x gradlew
           ./gradlew :app:assembleRelease --stacktrace --no-daemon

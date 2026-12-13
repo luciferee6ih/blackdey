@@ -76,6 +76,39 @@ internal object ChainAvailability {
     fun available(context: Context, spec: ChainSpec): Boolean = missing(context, spec) == null
 
     /**
+     * Why an engine that ships empty cannot connect yet (the user has not given it a config,
+     * server or account), in the words the home screen shows; null when it has something to run
+     * or is not such an engine. Checked before the VPN starts, so the user gets a clear reason
+     * instead of a connect that drops at once with "has nothing to try".
+     */
+    fun inputsMissing(context: Context, mode: com.uacspoofer.mobile.engine.EngineMode): String? {
+        val spec = ChainSpecs.of(mode) ?: return null
+        val has = runCatching {
+            // V2: only whether configs exist (cheap; which core runs each is decided at connect).
+            if (spec.inner == ChainInner.V2) com.uacspoofer.mobile.engine.v2.V2Engine.nodes(context).isNotEmpty()
+            else hasInputs(context, spec)
+        }.getOrDefault(true)
+        if (has) return null
+        return when (spec.inner) {
+            ChainInner.LANTERN -> NO_INPUT_LANTERN
+            ChainInner.V2 -> NO_INPUT_V2
+            ChainInner.DNSTT -> NO_INPUT_DNSTT
+            ChainInner.DONATED_QUIC -> if (com.uacspoofer.mobile.engine.donated.DonatedQuicSource.accepted(context)) NO_INPUT_QUIC else NO_INPUT_QUIC_WARNING
+            ChainInner.UNBOUNDED -> NO_INPUT_UNBOUNDED
+            ChainInner.URNETWORK -> NO_INPUT_URNETWORK
+            else -> null
+        }
+    }
+
+    const val NO_INPUT_LANTERN = "Lantern هنوز کانفیگی ندارد. در صفحهٔ Lantern یک کانفیگ lantern-box (JSON) اضافه کنید."
+    const val NO_INPUT_V2 = "موتور V2 هنوز کانفیگی ندارد. در صفحهٔ V2 لینک یا کانفیگ خودتان را اضافه کنید."
+    const val NO_INPUT_DNSTT = "DNS Tunnel هنوز تنظیم نشده است. دامنهٔ سرور و کلید عمومی را در صفحهٔ DNS Tunnel وارد کنید."
+    const val NO_INPUT_QUIC = "Hysteria2 / TUIC هنوز سروری ندارد. در صفحهٔ آن یک لینک hy2:// یا tuic:// اضافه کنید."
+    const val NO_INPUT_QUIC_WARNING = "Hysteria2 / TUIC: اول هشدار صفحهٔ این موتور را بخوانید و بپذیرید، بعد لینک سرور اضافه کنید."
+    const val NO_INPUT_UNBOUNDED = "Lantern Unbounded هنوز تنظیم نشده است. نشانی سیگنالینگ و خروجی را در صفحهٔ آن وارد کنید."
+    const val NO_INPUT_URNETWORK = "URnetwork هنوز حساب ندارد. در صفحهٔ URnetwork وارد حساب خودتان شوید."
+
+    /**
      * Whether a single-core engine has something to run: an engine that ships empty (the user
      * or the owner supplies its servers) is skipped by Auto until it has. Chains always have.
      */

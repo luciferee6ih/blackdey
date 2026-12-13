@@ -70,10 +70,10 @@ class AddonPageShots {
         assertTrue("\"$expect\" not shown on $name; texts: ${texts.take(12)}", found)
     }
 
-    @Test fun addonsBlackdeyFa() = shot(Route.ENGINE_ADDONS, UiDesign.BLACKDEY, false, "افزونه موتورها", "page-addons-blackdey-fa")
-    @Test fun addonsClassicFa() = shot(Route.ENGINE_ADDONS, UiDesign.CLASSIC, false, "افزونه موتورها", "page-addons-classic-fa")
-    @Test fun addonsBlackdeyEn() = shot(Route.ENGINE_ADDONS, UiDesign.BLACKDEY, true, "Engine add-ons", "page-addons-blackdey-en")
-    @Test fun addonsClassicEn() = shot(Route.ENGINE_ADDONS, UiDesign.CLASSIC, true, "Engine add-ons", "page-addons-classic-en")
-    @Test fun addonsRowsEn() = shot(Route.ENGINE_ADDONS, UiDesign.BLACKDEY, true, "Not installed", "page-addons-rows-en")
+    @Test fun addonsBlackdeyFa() = shot(Route.ENGINE_ADDONS, UiDesign.BLACKDEY, false, "موتورهای داخل برنامه", "page-addons-blackdey-fa")
+    @Test fun addonsClassicFa() = shot(Route.ENGINE_ADDONS, UiDesign.CLASSIC, false, "موتورهای داخل برنامه", "page-addons-classic-fa")
+    @Test fun addonsBlackdeyEn() = shot(Route.ENGINE_ADDONS, UiDesign.BLACKDEY, true, "In-app engines", "page-addons-blackdey-en")
+    @Test fun addonsClassicEn() = shot(Route.ENGINE_ADDONS, UiDesign.CLASSIC, true, "In-app engines", "page-addons-classic-en")
+    @Test fun addonsRowsEn() = shot(Route.ENGINE_ADDONS, UiDesign.BLACKDEY, true, "nothing is installed as a separate app", "page-addons-rows-en")
     @Test fun personalizeDesignsFa() = shot(Route.PERSONALIZE, UiDesign.CLASSIC, false, "طراحی ۲", "page-personalize-classic-fa")
 }
