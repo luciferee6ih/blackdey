@@ -188,10 +188,14 @@ internal fun SimorghShell(
             // A page taken off the stack forgets what it kept (filters, open sheets, "signing in…",
             // selection mode, scroll): opening it again starts fresh instead of reappearing stuck
             // in its old state. Pages still on the stack keep theirs for when Back returns to them.
+            // Done after every composition, not in a LaunchedEffect: a quick Back-then-reopen
+            // could cancel the effect before it ran and keep the old state.
             val shownStack = remember { arrayOf(stack) }
-            LaunchedEffect(stack) {
-                shownStack[0].filter { it !in stack }.distinct().forEach { holder.removeState(pageKey(it)) }
-                shownStack[0] = stack
+            SideEffect {
+                if (shownStack[0] != stack) {
+                    droppedPages(shownStack[0], stack).forEach { holder.removeState(pageKey(it)) }
+                    shownStack[0] = stack
+                }
             }
             // Tapping the tab that is already shown reloads it: a fresh copy of the tab (its data
             // read again, back at the top) instead of nothing happening.
@@ -332,6 +336,10 @@ internal fun SimorghShell(
         }
     }
 }
+
+/** Pages that were on [before] and are no longer on [after]: their saved state is dropped. */
+internal fun droppedPages(before: List<Route>, after: List<Route>): List<Route> =
+    before.filter { it !in after }.distinct()
 
 /** Saved-state key of a page on the back stack. */
 internal fun pageKey(route: Route): String = "page:" + route.name
