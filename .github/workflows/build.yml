@@ -32,7 +32,7 @@ jobs:
     needs: [fluxcore_binary, opera_proxy_binary, openrung_proxy_binary, sstp_proxy_binary, proxyharvest_binary, nulldpi_binary]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 150
     steps:
       - name: Free disk space
         run: |
