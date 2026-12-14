@@ -4,6 +4,11 @@ on:
     branches: [main, ci-fix]
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      publish_engines:
+        description: Publish the signed engine files to the `engines` release (in-app downloads)
+        type: boolean
+        default: false
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
@@ -28,6 +33,37 @@ jobs:
     uses: ./.github/workflows/engine-libs.yml
     secrets:
       ENGINES_SIGNING_KEY: ${{ secrets.ENGINES_SIGNING_KEY }}
+  # The app downloads engines only from GitHub: releases/download/engines/ on this repository.
+  publish_engines:
+    needs: [engine_libs]
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_engines
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Blackdey-engines
+          path: engines-out
+      - name: Publish to the engines release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd engines-out
+          test -s engines.json.sig || { echo "::error::engines.json is not signed"; exit 1; }
+          ls -l
+          if ! gh release view engines >/dev/null 2>&1; then
+            gh release create engines --title "Blackdey engines" --prerelease --latest=false --target "$GITHUB_SHA" \
+              --notes "Engine files for in-app downloads. The app checks engines.json.sig and every file's size and SHA-256."
+          fi
+          # Libraries first, the signed list last, so the list never names a file that is not there yet.
+          gh release upload engines blackdey-engine-*.so --clobber
+          gh release upload engines engines.json engines.json.sig --clobber
+          # Drop files from older lists.
+          gh release view engines --json assets -q '.assets[].name' | while read -r a; do
+            [ -f "$a" ] || gh release delete-asset engines "$a" -y
+          done
+          gh release view engines --json assets -q '.assets | length'
   build:
     needs: [fluxcore_binary, opera_proxy_binary, openrung_proxy_binary, sstp_proxy_binary, proxyharvest_binary, nulldpi_binary]
     if: ${{ !cancelled() }}
