@@ -1,6 +1,6 @@
 # In-app engine download
 
-The separate engines (Lantern, sing-box for Firefox VPN / Hysteria2 / TUIC, OpenRung, Unbounded,
+The separate engines (Lantern, sing-box for Firefox VPN / Hysteria2 / TUIC, OpenRung, Unbounded, Geph,
 OpenVPN, SSTP, Fluxcore, DNS Tunnel, NullDPI, Outline, Amnezia, ProxyHarvest, V2 cores, URnetwork)
 can now be downloaded inside the app: the user picks the engine, a progress card shows the download,
 and the app connects when it is done. No install screen, no "install unknown apps" permission.
@@ -56,6 +56,10 @@ runtime only sees the environment the process started with), applies GOGC / GOMA
 GOMEMLIMIT, runs `main()` on a goroutine and returns when it returns; `blackdey_stop` sends SIGTERM to
 the host process (engines that handle SIGTERM exit cleanly, the rest end with the process).
 
+Geph (Rust) gets the same ABI from `ci/engine-libs/geph/blackdey_export.rs`, added to the pinned
+geph5-client crate (which already builds a `cdylib`): it parses `--config`, starts the client and
+blocks until it ends, like the binary's `main()`.
+
 Known limits of the wrapper: code in an engine's `init()` that reads `os.Args` sees an empty list;
 an engine that exits on stdin EOF does not fit (stdin is /dev/null in a host). Arman closes stdin to
 stop and is therefore marked `inApp = false`.
@@ -64,7 +68,6 @@ stop and is therefore marked `inApp = false`.
 
 | engine | why | what it would need |
 |---|---|---|
-| geph | Rust (geph5-client) | a `cdylib` target exporting `blackdey_start`/`blackdey_stop` that calls the client's main with argv and a stop flag |
 | opera | upstream ships a prebuilt binary, not built from pinned source here | build opera-proxy from a pinned commit with the Go wrapper |
 | snowflake | tor starts it by path as its pluggable transport (`ClientTransportPlugin … exec`) | run it in a host as a managed PT (TOR_PT_* environment) and point tor at its SOCKS port instead of exec |
 | arman | no pinned source in CI; stops by closing stdin | a pin, and a stop that does not depend on stdin |

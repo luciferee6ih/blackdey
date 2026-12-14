@@ -24,7 +24,7 @@ class EngineLibsCiTest {
         assertTrue("arman", rows.none { it[0] == "arman" })
         // Snowflake runs in-app as a managed transport tor reaches over SOCKS5.
         assertTrue("snowflake", rows.any { it[0] == "snowflake" })
-        // Every in-app engine but Geph (Rust, no wrapper yet) is built.
-        EngineAddons.all.filter { it.inApp && it.id != "geph" }.forEach { a -> assertTrue("${a.id} not built", rows.any { it[0] == a.id }) }
+        // Every in-app engine is built, Geph (Rust) included.
+        EngineAddons.all.filter { it.inApp }.forEach { a -> assertTrue("${a.id} not built", rows.any { it[0] == a.id }) }
     }
 }

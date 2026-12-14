@@ -31,11 +31,28 @@ jobs:
         with:
           go-version: '1.25.x'
           cache: false
+      # Geph library (Rust): cached per pinned commit + toolchain + wrapper, so only the first run builds it.
+      - name: Restore Geph library
+        id: geph-lib-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/geph-lib
+          key: geph5-client-lib-cf2d90fbbd933b145c6fe1e426b4c908cdb9ca35-rust1.100.1-ndk26.3-api24-${{ hashFiles('ci/engine-libs/geph/blackdey_export.rs') }}
+      - name: Install Rust for Geph
+        if: steps.geph-lib-cache.outputs.cache-hit != 'true'
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+          targets: aarch64-linux-android,armv7-linux-androideabi
+      - name: Install cargo-ndk
+        if: steps.geph-lib-cache.outputs.cache-hit != 'true'
+        run: cargo install cargo-ndk --version 4.1.2 --locked
       - name: Build engine libraries
         env:
           GOTOOLCHAIN: auto
         run: |
           export ANDROID_NDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/ndk/26.3.11579264"
+          export GEPH_LIB_DIR="$RUNNER_TEMP/geph-lib"
           bash ci/build-engine-libs.sh build "$RUNNER_TEMP/engines-out"
       - name: Sign engines.json
         env:

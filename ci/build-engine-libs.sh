@@ -21,8 +21,10 @@
 #   ci/build-engine-libs.sh verify <out-dir> <public-key-base64>
 #       Checks engines.json.sig and every file's size and SHA-256 against engines.json.
 #
-# Not built here: geph (Rust; needs a wrapper exporting the C ABI) and arman (no pinned source in
-# CI, stops by closing stdin). Snowflake and Opera Proxy are built here.
+# Geph is built from the same pinned geph5-client source as the bundled binary, as the crate's own
+# cdylib with ci/engine-libs/geph/blackdey_export.rs added (needs Rust and cargo-ndk; set
+# GEPH_LIB_DIR to a folder holding <abi>/libgeph.so to reuse an earlier build). Not built here:
+# arman (no pinned source in CI, stops by closing stdin). Snowflake and Opera Proxy are built here.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -49,7 +51,8 @@ v2meta:libv2meta.so:1.19.34
 v2juicity:libv2juicity.so:0.5.0
 urnetwork:liburnetwork.so:$APP_VERSION
 snowflake:libsnowflake.so:v2.15.4
-opera:libopera_proxy.so:v1.32.0"
+opera:libopera_proxy.so:v1.32.0
+geph:libgeph.so:0.5.5"
 
 lib_of() { echo "$ENGINES" | awk -F: -v id="$1" '$1==id {print $2}'; }
 version_of() { echo "$ENGINES" | awk -F: -v id="$1" '$1==id {print $3}'; }
@@ -105,6 +108,40 @@ from_workflow() {
   local tc=auto
   [[ "$gov" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && tc="go$gov"
   build_pkg "$id" "$dir/$sub" "$pkg" "$tags" "$tc"
+}
+
+# Geph: geph5-client v0.5.5 (commit pinned, MPL-2.0) as a shared library with the engine C ABI.
+GEPH_REPO=https://github.com/geph-official/geph5.git
+GEPH_TAG=geph5-client-v0.5.5
+GEPH_SHA=cf2d90fbbd933b145c6fe1e426b4c908cdb9ca35
+build_geph() {
+  local abi cache="${GEPH_LIB_DIR:-}" src triple strip
+  if [ -n "$cache" ] && [ -f "$cache/arm64-v8a/libgeph.so" ] && [ -f "$cache/armeabi-v7a/libgeph.so" ]; then
+    for abi in $ABIS; do mkdir -p "$JNI/$abi"; cp "$cache/$abi/libgeph.so" "$JNI/$abi/libgeph.so"; ls -l "$JNI/$abi/libgeph.so"; done
+    return 0
+  fi
+  src="${TMPDIR:-/tmp}/engine-src-geph-$GEPH_SHA"
+  [ -d "$src/.git" ] || git clone -q --depth 1 --branch "$GEPH_TAG" "$GEPH_REPO" "$src"
+  test "$(git -C "$src" rev-parse HEAD)" = "$GEPH_SHA" || { echo "geph5 is not at $GEPH_SHA" >&2; exit 1; }
+  local crate="$src/binaries/geph5-client"
+  cp "$SHIM_DIR/geph/blackdey_export.rs" "$crate/src/blackdey_export.rs"
+  grep -q '^mod blackdey_export;' "$crate/src/lib.rs" || printf '\nmod blackdey_export;\n' >> "$crate/src/lib.rs"
+  export ANDROID_NDK_HOME="$ANDROID_NDK_ROOT"
+  "${REAL_GO:-go}" clean -cache >/dev/null 2>&1 || true   # room for the Rust build
+  local targets=""
+  for abi in $ABIS; do targets="$targets -t $abi"; done
+  (cd "$src" && cargo ndk $targets --platform 24 build --release --locked -p geph5-client --lib)
+  strip="$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip"
+  for abi in $ABIS; do
+    case "$abi" in arm64-v8a) triple=aarch64-linux-android ;; armeabi-v7a) triple=armv7-linux-androideabi ;;
+      x86_64) triple=x86_64-linux-android ;; x86) triple=i686-linux-android ;; esac
+    mkdir -p "$JNI/$abi"
+    cp "$src/target/$triple/release/libgeph5_client.so" "$JNI/$abi/libgeph.so"
+    "$strip" --strip-unneeded "$JNI/$abi/libgeph.so"
+    ls -l "$JNI/$abi/libgeph.so"
+    if [ -n "$cache" ]; then mkdir -p "$cache/$abi"; cp "$JNI/$abi/libgeph.so" "$cache/$abi/libgeph.so"; fi
+  done
+  rm -rf "$src/target"
 }
 
 collect() { # <out-dir>: jniLibs/<abi>/<lib> -> <out>/blackdey-engine-<id>-<abi>-<version>.so
@@ -239,6 +276,7 @@ case "$cmd" in
     op="${TMPDIR:-/tmp}/engine-src-opera-41ae319812170ca1bcbc7e4e35ada2aad46509ea"
     fetch_pinned https://github.com/Alexey71/opera-proxy.git 41ae319812170ca1bcbc7e4e35ada2aad46509ea "$op"
     build_pkg opera "$op" . "" auto
+    echo "== geph";         build_geph
     collect "$out"
     write_manifest "$out"
     ;;
