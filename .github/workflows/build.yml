@@ -216,6 +216,8 @@ jobs:
       - name: Move add-on engines out of the base APK
         run: bash ci/build-addons.sh stash "$RUNNER_TEMP/addon-libs"
       - name: Unit tests
+        id: unit_tests
+        continue-on-error: true
         run: |
           chmod +x gradlew
           ./gradlew :app:testDebugUnitTest --no-daemon --continue
@@ -233,6 +235,7 @@ jobs:
                       print(f"FAILED {c.get('classname')}.{c.get('name')}: {(bad.get('message') or '')[:300]}")
           print(f"UNIT TESTS total={t} failed={f} errors={e} skipped={s} passed={t-f-e-s}")
           PY
+      # The release build still runs when a test fails (one CI run shows both), but the job fails.
       - name: Assemble release
         env:
           SIGNING_PROPERTIES: ${{ runner.temp }}/signing/signing.properties
@@ -246,6 +249,11 @@ jobs:
             test -f "app/build/outputs/apk/release/Blackdey-$v-$abi.apk" || { echo "missing Blackdey-$v-$abi.apk"; ls app/build/outputs/apk/release; exit 1; }
           done
           ls -l app/build/outputs/apk/release
+      - name: Unit tests must pass
+        if: steps.unit_tests.outcome != 'success'
+        run: |
+          echo "::error::unit tests failed"
+          exit 1
       - uses: actions/upload-artifact@v4
         with:
           name: Blackdey-apk

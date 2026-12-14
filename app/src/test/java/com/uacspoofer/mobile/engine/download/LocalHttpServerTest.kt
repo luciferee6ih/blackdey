@@ -1,6 +1,5 @@
 package com.uacspoofer.mobile.engine.download
 
-import com.sun.net.httpserver.HttpServer
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -9,7 +8,10 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.net.InetSocketAddress
+import java.io.OutputStream
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
 import java.util.Collections
 import kotlin.random.Random
 
@@ -23,44 +25,72 @@ class LocalHttpServerTest {
 
     private val bytes = Random(3).nextBytes(200_000)
     private val sha = TestKeys.sha256(bytes)
-    private lateinit var server: HttpServer
+    private lateinit var server: ServerSocket
     private val ranges: MutableList<String?> = Collections.synchronizedList(ArrayList())
     private var base = ""
 
+    // A small HTTP/1.1 server on a plain socket: the JDK's com.sun.net.httpserver is not on the
+    // Android unit-test classpath. One request per connection (Connection: close).
     @Before
     fun start() {
-        server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        server.createContext("/ranged/lib.so") { ex ->
-            val range = ex.requestHeaders.getFirst("Range")
-            ranges += range
-            val from = range?.removePrefix("bytes=")?.removeSuffix("-")?.toIntOrNull()
-            ex.responseHeaders.add("Content-Type", "application/octet-stream")
-            if (from != null && from in 1 until bytes.size) {
-                ex.responseHeaders.add("Content-Range", "bytes $from-${bytes.size - 1}/${bytes.size}")
-                ex.sendResponseHeaders(206, (bytes.size - from).toLong())
-                ex.responseBody.use { it.write(bytes, from, bytes.size - from) }
-            } else {
-                ex.sendResponseHeaders(200, bytes.size.toLong())
-                ex.responseBody.use { it.write(bytes) }
+        server = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
+        Thread({
+            while (!server.isClosed) {
+                val socket = runCatching { server.accept() }.getOrNull() ?: break
+                Thread({ runCatching { serve(socket) }; runCatching { socket.close() } }, "test-http").apply { isDaemon = true }.start()
+            }
+        }, "test-http-accept").apply { isDaemon = true }.start()
+        base = "http://127.0.0.1:${server.localPort}"
+    }
+
+    private fun serve(socket: Socket) {
+        val input = socket.getInputStream().bufferedReader(Charsets.ISO_8859_1)
+        val path = input.readLine()?.split(' ')?.getOrNull(1) ?: return
+        var range: String? = null
+        while (true) {
+            val line = input.readLine() ?: break
+            if (line.isEmpty()) break
+            val colon = line.indexOf(':')
+            if (colon > 0 && line.substring(0, colon).trim().equals("Range", ignoreCase = true)) {
+                range = line.substring(colon + 1).trim()
             }
         }
-        server.createContext("/plain/lib.so") { ex ->
-            ranges += ex.requestHeaders.getFirst("Range")
-            ex.responseHeaders.add("Content-Type", "application/octet-stream")
-            ex.sendResponseHeaders(200, bytes.size.toLong())
-            ex.responseBody.use { it.write(bytes) }
+        val out = socket.getOutputStream()
+        when (path) {
+            "/ranged/lib.so" -> {
+                ranges += range
+                val from = range?.removePrefix("bytes=")?.removeSuffix("-")?.toIntOrNull()
+                if (from != null && from in 1 until bytes.size) {
+                    respond(out, "206 Partial Content", bytes, from, "Content-Range: bytes $from-${bytes.size - 1}/${bytes.size}")
+                } else {
+                    respond(out, "200 OK", bytes, 0)
+                }
+            }
+            "/plain/lib.so" -> {
+                ranges += range
+                respond(out, "200 OK", bytes, 0)
+            }
+            else -> respond(out, "404 Not Found", ByteArray(0), 0)
         }
-        server.createContext("/gone/lib.so") { ex ->
-            ex.sendResponseHeaders(404, -1)
-            ex.close()
+    }
+
+    private fun respond(out: OutputStream, status: String, body: ByteArray, from: Int, extra: String? = null) {
+        val length = body.size - from
+        val head = buildString {
+            append("HTTP/1.1 ").append(status).append("\r\n")
+            append("Content-Type: application/octet-stream\r\n")
+            append("Content-Length: ").append(length).append("\r\n")
+            if (extra != null) append(extra).append("\r\n")
+            append("Connection: close\r\n\r\n")
         }
-        server.start()
-        base = "http://127.0.0.1:${server.address.port}"
+        out.write(head.toByteArray(Charsets.ISO_8859_1))
+        out.write(body, from, length)
+        out.flush()
     }
 
     @After
     fun stop() {
-        server.stop(0)
+        server.close()
     }
 
     private val client = OkHttpClient()
