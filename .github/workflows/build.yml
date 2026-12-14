@@ -220,7 +220,19 @@ jobs:
         continue-on-error: true
         run: |
           chmod +x gradlew
-          ./gradlew :app:testDebugUnitTest --no-daemon --continue
+          # Maven Central sometimes answers 429 (Too Many Requests) while test libraries download;
+          # only that kind of failure is retried, a real test failure is not.
+          for attempt in 1 2 3; do
+            set +e
+            ./gradlew :app:testDebugUnitTest --no-daemon --continue 2>&1 | tee "$RUNNER_TEMP/unit.log"
+            rc=${PIPESTATUS[0]}
+            set -e
+            [ "$rc" = 0 ] && exit 0
+            grep -Eq 'status code 429|Could not (GET|download) ' "$RUNNER_TEMP/unit.log" || exit "$rc"
+            [ "$attempt" = 3 ] && exit "$rc"
+            echo "dependency download throttled; retrying in $((attempt * 90))s"
+            sleep $((attempt * 90))
+          done
       - name: Unit test totals
         if: always()
         run: |
