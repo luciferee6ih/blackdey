@@ -29,6 +29,15 @@
 
 **بلک دی** یک کلاینت VPN اندروید، فارسی و راست‌به‌چپ است که چند موتور اتصال را در یک برنامه جمع کرده و خودش بهترین راه را برای شبکه‌ی شما پیدا می‌کند. به یاد ۱۸ و ۱۹ دی.
 
+### نسخه‌ی فعلی: ۱.۰.۵
+[دانلود Blackdey 1.0.5 (نسخه‌ی universal)](https://github.com/luciferee6ih/blackdey/releases/download/v1.0.5/Blackdey-1.0.5-universal.apk) · [همه‌ی فایل‌ها در Releases](https://github.com/luciferee6ih/blackdey/releases/latest)
+
+تازه‌ها:
+- رفع مشکلات WARP و DIRECT
+- فایروال دستی
+- ۱۸ موتور داخل خود برنامه دانلود می‌شوند و دیگر به نصب APK جداگانه نیازی نیست
+- رفع مشکلات پایداری
+
 ### موتورها
 - **Auto**: موتورها را به ترتیب امتحان می‌کند و راهی را که روی شبکه‌ی شما جواب داده به خاطر می‌سپارد.
 - **Xray**: کانفیگ و اشتراک خودتان (VLESS، VMess، Trojan، Shadowsocks، Reality، WS، gRPC و …).
@@ -47,7 +56,7 @@
 - به‌روزرسانی داخل برنامه از همین مخزن
 
 ### دانلود و نصب
-آخرین نسخه را از بخش [Releases](https://github.com/luciferee6ih/blackdey/releases/latest) بگیرید و برای گوشی‌های ۶۴ بیتی فایل `Blackdey-<نسخه>-arm64-v8a.apk` و برای گوشی‌های ۳۲ بیتی قدیمی‌تر `Blackdey-<نسخه>-armeabi-v7a.apk` را نصب کنید (اندروید ۷ به بالا). اگر مطمئن نیستید، اول arm64-v8a را امتحان کنید.
+آخرین نسخه را از بخش [Releases](https://github.com/luciferee6ih/blackdey/releases/latest) بگیرید و برای گوشی‌های ۶۴ بیتی فایل `Blackdey-<نسخه>-arm64-v8a.apk` و برای گوشی‌های ۳۲ بیتی قدیمی‌تر `Blackdey-<نسخه>-armeabi-v7a.apk` را نصب کنید (اندروید ۷ به بالا). اگر مطمئن نیستید، فایل `Blackdey-<نسخه>-universal.apk` روی همه‌ی گوشی‌ها نصب می‌شود.
 
 ### پشتیبانی
 - کانال: [@theacproject](https://t.me/theacproject)
@@ -71,6 +80,15 @@
 
 **Blackdey** is a Persian-first (RTL) Android VPN client that bundles several connection engines in one app and picks the route that works on your network. Named in memory of 18–19 Dey.
 
+### Current version: 1.0.5
+[Download Blackdey 1.0.5 (universal APK)](https://github.com/luciferee6ih/blackdey/releases/download/v1.0.5/Blackdey-1.0.5-universal.apk) · [All files on Releases](https://github.com/luciferee6ih/blackdey/releases/latest)
+
+What's new:
+- WARP and DIRECT fixes
+- Manual firewall
+- 18 engines are downloaded inside the app, no separate APK needed
+- Stability fixes
+
 ### Engines
 - **Auto**: tries engines in order and remembers what worked on your network.
 - **Xray**: your own configs and subscriptions (VLESS, VMess, Trojan, Shadowsocks, Reality, WS, gRPC, …).
@@ -89,7 +107,7 @@
 - In-app updates from this repository
 
 ### Download
-Get `Blackdey-<version>-arm64-v8a.apk` (64-bit phones) or `Blackdey-<version>-armeabi-v7a.apk` (older 32-bit phones) from [Releases](https://github.com/luciferee6ih/blackdey/releases/latest). Android 7.0+. The in-app updater picks the right one.
+Get `Blackdey-<version>-arm64-v8a.apk` (64-bit phones) or `Blackdey-<version>-armeabi-v7a.apk` (older 32-bit phones) from [Releases](https://github.com/luciferee6ih/blackdey/releases/latest). If unsure, `Blackdey-<version>-universal.apk` works on all phones. Android 7.0+. The in-app updater picks the right one.
 
 ### Support
 - Channel: [@theacproject](https://t.me/theacproject)
