@@ -1,0 +1,80 @@
+name: Geph engine
+
+# Builds only the Geph in-app engine library (arm64-v8a + armeabi-v7a), adds it to the signed
+# engines.json of the existing `engines` release and uploads it. Every engine already listed stays
+# exactly as it is. No app build. See docs/engine-download.md.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: engines-release
+  cancel-in-progress: false
+
+jobs:
+  geph:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'ndk;26.3.11579264'
+      - name: Restore Geph library
+        id: geph-lib-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/geph-lib
+          key: geph5-client-lib-cf2d90fbbd933b145c6fe1e426b4c908cdb9ca35-rust1.100.1-ndk26.3-api24-${{ hashFiles('ci/engine-libs/geph/blackdey_export.rs') }}
+      - name: Install Rust for Geph
+        if: steps.geph-lib-cache.outputs.cache-hit != 'true'
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+          targets: aarch64-linux-android,armv7-linux-androideabi
+      - name: Install cargo-ndk
+        if: steps.geph-lib-cache.outputs.cache-hit != 'true'
+        run: cargo install cargo-ndk --version 4.1.2 --locked
+      - name: Fetch the current engines release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/engines-out"
+          gh release download engines -D "$RUNNER_TEMP/engines-out"
+          ls -l "$RUNNER_TEMP/engines-out"
+          bash ci/build-engine-libs.sh verify "$RUNNER_TEMP/engines-out" "${{ vars.ENGINES_PUBKEY }}"
+      - name: Build Geph library
+        run: |
+          export ANDROID_NDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/ndk/26.3.11579264"
+          export GEPH_LIB_DIR="$RUNNER_TEMP/geph-lib"
+          rm -f "$RUNNER_TEMP"/engines-out/blackdey-engine-geph-*.so
+          bash ci/build-engine-libs.sh geph "$RUNNER_TEMP/engines-out"
+      - name: Add Geph to engines.json and sign
+        env:
+          ENGINES_SIGNING_KEY: ${{ secrets.ENGINES_SIGNING_KEY }}
+        run: |
+          out="$RUNNER_TEMP/engines-out"
+          test -n "$ENGINES_SIGNING_KEY" || { echo "::error::ENGINES_SIGNING_KEY is not set"; exit 1; }
+          python3 - "$out/engines.json" <<'PY'
+          import json, sys
+          p = sys.argv[1]; m = json.load(open(p))
+          m["engines"] = [e for e in m["engines"] if e["id"] != "geph"]
+          json.dump(m, open(p, "w"))
+          PY
+          bash ci/build-engine-libs.sh add "$out"
+          bash ci/build-engine-libs.sh sign "$out"
+          bash ci/build-engine-libs.sh verify "$out" "${{ vars.ENGINES_PUBKEY }}"
+          python3 -c "import json,sys; m=json.load(open(sys.argv[1])); g=[e['abi'] for e in m['engines'] if e['id']=='geph']; print(len(m['engines']),'entries; geph:',g); assert sorted(g)==['arm64-v8a','armeabi-v7a']" "$out/engines.json"
+      - name: Upload to the engines release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd "$RUNNER_TEMP/engines-out"
+          # Library first, the signed list last, so the list never names a file that is not there yet.
+          gh release upload engines blackdey-engine-geph-*.so --clobber
+          gh release upload engines engines.json engines.json.sig --clobber
+          gh release view engines --json assets -q '.assets | length'

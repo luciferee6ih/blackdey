@@ -18,6 +18,11 @@
 #       Signs engines.json with the Ed25519 private key in ENGINES_SIGNING_KEY (PEM text, kept as a
 #       CI secret, never in the repository) into engines.json.sig (base64 of the 64-byte signature),
 #       then checks the signature with the public key it derives and prints that key.
+#   ci/build-engine-libs.sh geph <out-dir>
+#       Builds only the Geph library (both ABIs) into <out-dir>/blackdey-engine-geph-<abi>-<version>.so.
+#   ci/build-engine-libs.sh add <out-dir>
+#       Adds every blackdey-engine-*.so in <out-dir> that engines.json (already in <out-dir>) does
+#       not list, keeping the listed entries as they are and raising the serial. Sign afterwards.
 #   ci/build-engine-libs.sh verify <out-dir> <public-key-base64>
 #       Checks engines.json.sig and every file's size and SHA-256 against engines.json.
 #
@@ -280,10 +285,43 @@ case "$cmd" in
     collect "$out"
     write_manifest "$out"
     ;;
+  geph)
+    out="$1"
+    : "${ANDROID_NDK_ROOT:=${ANDROID_NDK_HOME:-${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}/ndk/26.3.11579264}}"
+    export ANDROID_NDK_ROOT
+    test -d "$ANDROID_NDK_ROOT" || { echo "Android NDK not found (ANDROID_NDK_ROOT)" >&2; exit 1; }
+    build_geph
+    ENGINES="$(echo "$ENGINES" | grep '^geph:')"
+    collect "$out"
+    ;;
+  add)
+    python3 - "$1" "${ENGINES_SERIAL:-$(date -u +%s)}" "$ENGINES" <<'PY'
+import hashlib, json, os, re, sys
+out, serial, table = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+libs = {l.split(":")[0]: l.split(":")[1] for l in table.split() if l}
+path = os.path.join(out, "engines.json")
+m = json.load(open(path))
+listed = {e["file"] for e in m["engines"]}
+for f in sorted(os.listdir(out)):
+    g = re.fullmatch(r"blackdey-engine-([a-z0-9]+)-(arm64-v8a|armeabi-v7a|x86_64|x86)-(.+)\.so", f)
+    if not g or f in listed:
+        continue
+    data = open(os.path.join(out, f), "rb").read()
+    m["engines"].append({"id": g[1], "version": g[3], "abi": g[2], "lib": libs[g[1]], "file": f,
+                         "size": len(data), "sha256": hashlib.sha256(data).hexdigest(), "urls": []})
+    print("added", f)
+m["serial"] = max(serial, m["serial"] + 1)
+with open(path, "w") as fh:
+    fh.write("{\n  \"schema\": %d,\n  \"serial\": %d,\n  \"version\": %s,\n  \"engines\": [" % (m["schema"], m["serial"], json.dumps(m["version"])))
+    fh.write(",".join("\n    " + json.dumps(e) for e in m["engines"]))
+    fh.write("\n  ]\n}\n")
+print(open(path).read())
+PY
+    ;;
   manifest) write_manifest "$1" ;;
   sign) sign_manifest "$1" ;;
   verify) verify_sig "$1" "$2"; verify_files "$1" ;;
   *)
-    echo "usage: $0 build <out-dir> | manifest <out-dir> | sign <out-dir> | verify <out-dir> <pubkey-b64>" >&2
+    echo "usage: $0 build <out-dir> | geph <out-dir> | add <out-dir> | manifest <out-dir> | sign <out-dir> | verify <out-dir> <pubkey-b64>" >&2
     exit 2 ;;
 esac
